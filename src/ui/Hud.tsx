@@ -228,8 +228,12 @@ export function Hud() {
 
       {/* вступление */}
       {intro && (
-        <div className="absolute inset-x-0 top-1/3 text-center px-20">
-          {INTRO.map((t, i) => <div key={i} className="text-lg text-stone-200/90 mb-3" style={{ opacity: 0, animation: `fadeUp 4.5s ${i * 4.2}s forwards`, textShadow: '0 0 12px #000' }}>{t}</div>)}
+        <div className="absolute inset-0 intro-gate pointer-events-none">
+          <div className="absolute inset-x-0 top-[38%] text-center px-24">
+            {INTRO.map((t, i) => (
+              <div key={i} className="intro-line" style={{ opacity: 0, animation: `introLine 5.2s ${i * 4.2}s forwards` }}>{t}</div>
+            ))}
+          </div>
         </div>
       )}
       {hudMsg && <div className="absolute bottom-40 inset-x-0 text-center text-amber-200">{hudMsg}</div>}
@@ -240,7 +244,7 @@ export function Hud() {
         if (!step) return null
         const done = tutorialProgress(flags)
         return (
-          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 w-[420px] panel px-3 py-2 border-l-2 border-amber-500/70">
+          <div className="absolute bottom-24 left-4 w-[330px] tut-card">
             <div className="flex items-baseline justify-between">
               <div className="text-[10px] tracking-widest uppercase text-amber-500">Обучение {done + 1}/{TUTORIAL_TOTAL}</div>
               <div className="flex gap-0.5">{Array.from({ length: TUTORIAL_TOTAL }, (_, i) => <span key={i} className={`w-1.5 h-1.5 ${i <= done ? 'bg-amber-500' : 'bg-stone-700'}`} />)}</div>

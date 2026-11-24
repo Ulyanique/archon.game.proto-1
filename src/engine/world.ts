@@ -204,8 +204,8 @@ export class World {
 // ───────────────────────── Атмосфера ─────────────────────────
 const col = (h: string) => new THREE.Color(h)
 const PAL = {
-  day: { top: col('#6d8387'), hor: col('#b5ad98'), hemiS: col('#c9d0cc'), hemiG: col('#5a5444') },
-  dusk: { top: col('#3a3c4c'), hor: col('#d27c3c'), hemiS: col('#c79868'), hemiG: col('#3a3028') },
+  day: { top: col('#5f7c86'), hor: col('#c4b394'), hemiS: col('#cbd2cc'), hemiG: col('#5f5540') },
+  dusk: { top: col('#33384e'), hor: col('#e0803a'), hemiS: col('#d09a6a'), hemiG: col('#3a3028') },
   night: { top: col('#04070c'), hor: col('#141e26'), hemiS: col('#35486a'), hemiG: col('#14171a') },
 }
 
@@ -213,7 +213,7 @@ export class Atmosphere {
   dome: THREE.Mesh; stars: THREE.Points; ring: THREE.Mesh
   sun = new THREE.DirectionalLight(0xffffff, 1)
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.8)
-  fog = new THREE.FogExp2(0x999988, 0.0035)
+  fog = new THREE.FogExp2(0x9a9384, 0.0046)
   uniforms = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() } }
   night = 0
   elev = 1
@@ -261,10 +261,10 @@ export class Atmosphere {
     const dir = new THREE.Vector3(Math.cos(a) * 0.8, e, 0.45).normalize()
     this.uniforms.sunDir.value.copy(dir)
     blend('hemiS', this.hemi.color); blend('hemiG', this.hemi.groundColor)
-    this.hemi.intensity = 0.38 + day * 0.55 + dusk * 0.1
+    this.hemi.intensity = 0.3 + day * 0.44 + dusk * 0.08
     const moon = e < 0
     this.sun.color.set(moon ? '#8ea4d0' : '#ffe6c4').lerp(col('#ff9a50'), dusk * 0.7)
-    this.sun.intensity = moon ? 0.28 * (1 - smooth(-0.9, -0.1, e) * 0.2) : 2.4 * smooth(0.0, 0.3, e) + 0.1
+    this.sun.intensity = moon ? 0.3 * (1 - smooth(-0.9, -0.1, e) * 0.2) : 3.1 * smooth(0.0, 0.3, e) + 0.12
     const ld = moon ? dir.clone().negate().setY(Math.abs(dir.y)) : dir
     const snap = (v: number) => Math.round(v / 2) * 2
     this.sun.target.position.set(snap(cam.x), 0, snap(cam.z))
@@ -274,7 +274,8 @@ export class Atmosphere {
     this.tmp.copy(this.uniforms.hor.value).multiplyScalar(0.9)
     this.tmp.lerp(col('#7a9a3a'), rad * 0.5).lerp(col('#a09a8c'), this.storm * 0.4)
     this.fogCol.copy(this.tmp); this.fog.color.copy(this.tmp)
-    const target = 0.0033 + this.night * 0.0008 + rad * 0.0022 + this.storm * 0.004
+    // базовая плотность выше прежней: дальние объекты «уходят в воздух», а не висят плоско
+    const target = 0.0044 + this.night * 0.0018 + rad * 0.0022 + this.storm * 0.004
     this.fog.density += (target - this.fog.density) * Math.min(1, dt * 0.8)
     this.dome.position.copy(cam); this.stars.position.copy(cam); this.ring.position.copy(cam)
     ;(this.stars.material as THREE.PointsMaterial).opacity = this.night * 0.9
@@ -331,7 +332,8 @@ export class MegaManager {
       } else if (!near && b.col) { this.phys.removeCollider(b.col); b.col = undefined }
     }
     for (const [id, b] of this.built) if (!keep.has(id)) { this.group.remove(b.g); b.g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); if (b.col) this.phys.removeCollider(b.col); this.built.delete(id) }
-    this.silMat.color.setRGB(0.1, 0.13, 0.15).lerp(fog, 0.62)
+    // Силуэт, а не «белый памятник»: слабее подмешиваем туман и держим тон холодным.
+    this.silMat.color.setRGB(0.055, 0.07, 0.082).lerp(fog, 0.34)
     this.lightMat.color.setRGB(1, 0.7, 0.32).multiplyScalar(0.25 + night * 0.9).lerp(fog, 0.25 * (1 - night))
   }
 }

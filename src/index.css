@@ -30,7 +30,9 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 
 /* ───────────────────────── титульный экран ───────────────────────── */
 /* Фон рисует canvas движка (3D-сцена). Здесь — только свет, зерно и UI. */
-.title-root { background: #07080a; }
+/* ВАЖНО: фон прозрачный — под ним canvas с 3D-сценой титула.
+   Плотный цвет здесь убивал бы всю сцену. */
+.title-root { background: transparent; }
 .title-grade {
   position: fixed; inset: 0; pointer-events: none;
   background:
@@ -99,6 +101,11 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 }
 .title-row:hover:not(:disabled) .title-row-label { color: #fff3d8; letter-spacing: .23em; }
 .title-row:hover:not(:disabled) .title-row-arrow { color: #e8b25c; transform: translateX(3px); }
+.title-row.is-focused:not(:disabled) {
+  background: linear-gradient(90deg, rgba(217, 150, 43, .14), rgba(18, 17, 15, .12) 70%, transparent);
+  border-color: rgba(217, 150, 43, .42); border-left-color: #e8b25c; outline: none;
+}
+.title-row.is-focused .title-row-label { color: #fff3d8; }
 .title-row.is-primary { border-left-color: #6fa86a; background: linear-gradient(90deg, rgba(111, 168, 106, .16), rgba(20, 26, 20, .1) 70%, transparent); }
 .title-row.is-primary .title-row-label { color: #d6eccb; }
 .title-row.is-primary:hover:not(:disabled) { background: linear-gradient(90deg, rgba(111, 168, 106, .26), rgba(111, 168, 106, .05) 65%, transparent); border-color: rgba(111, 168, 106, .55); border-left-color: #9bd08f; box-shadow: -14px 0 40px -18px rgba(111, 168, 106, .8); }
@@ -135,3 +142,28 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .create-step:hover { color: #cdc4b0; }
 .create-step.is-on { color: #f0d49a; border-color: rgba(217, 150, 43, .45); background: rgba(217, 150, 43, .1); }
 @media (max-width: 1100px) { .title-card { display: none } }
+
+/* ───────────── внутриигровые подсказки и вступление ───────────── */
+.tut-card {
+  background: linear-gradient(180deg, rgba(18, 17, 15, .82), rgba(10, 11, 11, .78));
+  border: 1px solid rgba(217, 150, 43, .22); border-left: 2px solid rgba(217, 150, 43, .8);
+  padding: 8px 11px; backdrop-filter: blur(3px);
+  box-shadow: 0 10px 30px -18px #000;
+}
+.tut-card .text-sm { font-size: 12.5px; line-height: 1.35; }
+.intro-gate {
+  background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, .55) 0%, rgba(0, 0, 0, .15) 45%, transparent 70%);
+  animation: introFade 4.2s ease-out forwards;
+}
+@keyframes introFade { 0% { opacity: 0 } 12% { opacity: 1 } 78% { opacity: 1 } 100% { opacity: 0 } }
+.intro-line {
+  font-size: clamp(15px, 1.55vw, 21px); letter-spacing: .06em; color: #e8dfc9; margin-bottom: 14px;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, .95), 0 0 3px rgba(0, 0, 0, .9);
+  line-height: 1.5;
+}
+@keyframes introLine {
+  0% { opacity: 0; transform: translateY(12px); filter: blur(4px) }
+  10% { opacity: 1; transform: none; filter: none }
+  82% { opacity: 1 }
+  100% { opacity: 0; filter: blur(2px) }
+}

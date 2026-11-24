@@ -85,6 +85,21 @@ class AudioManager {
     this.timer = setInterval(() => this.schedule(), 100)
     this.nextT = c.currentTime + 0.2
   }
+  /**
+   * Атмосфера титульного экрана: только ветер и низкий гул, без музыки боя.
+   * Вызывается из меню; при входе в игру гаснет через update() с реальным стейтом.
+   */
+  titleAmbient(on: boolean) {
+    if (!this.ready) return
+    const T = this.ctx.currentTime
+    const set = (n: string, v: number, tc = 2) => this.g[n]?.gain.setTargetAtTime(v, T, tc)
+    if (on) {
+      set('wind', 0.1); set('hum', 0.02); set('drone', 0.05); set('pad', 0.03); set('arch', 0); set('sub', 0); set('voices', 0); set('metal', 0.008)
+    } else {
+      set('pad', 0); set('drone', 0.035); set('metal', 0)
+    }
+  }
+
   setVolumes(s: Settings) {
     this.vol = { master: s.volMaster, music: s.volMusic, sfx: s.volSfx, amb: s.volAmb, voice: s.volVoice }
     if (!this.ready) return

@@ -45,6 +45,14 @@ let vm: { group: THREE.Group; muzzle: THREE.Object3D; id: string; flash: THREE.M
 let vmRoot: THREE.Group
 export function initViewModel() {
   vmRoot = new THREE.Group(); X.camera.add(vmRoot); X.scene.add(X.camera)
+  // Оружие в руках живёт в «своём» свете: сцена может быть тёмной, но модель должна читаться.
+  // Ближний заполняющий свет + слабый «контровой» снизу-сзади, чтобы силуэт не был чёрным пятном.
+  const fill = new THREE.PointLight(0xfff0dc, 3.2, 2.4, 1.6)
+  fill.position.set(0.45, 0.35, 0.15)
+  X.camera.add(fill)
+  const rim = new THREE.PointLight(0x8fb0d0, 1.4, 2.0, 1.8)
+  rim.position.set(-0.5, -0.15, -0.35)
+  X.camera.add(rim)
 }
 function ensureVM() {
   const w = currentWeapon()
@@ -58,6 +66,8 @@ function ensureVM() {
   vm = { group: holder, muzzle, id: w.id, flash }
   group.traverse((o) => { o.renderOrder = 10; (o as THREE.Mesh).frustumCulled = false })
   X.player.swap = 1
+  // сразу ставим модель на её место: иначе первый кадр — геометрия в самой камере
+  holder.position.set(0.2, -0.2, -0.42)
 }
 let flashT = 0
 const vmPos = new THREE.Vector3()

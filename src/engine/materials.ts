@@ -27,7 +27,18 @@ let M: Record<string, THREE.Material> | null = null
 
 export function materials(): Record<string, THREE.Material> {
   if (M) return M
-  const ground = tex(256, (c, s, r) => { c.fillStyle = '#9a9a96'; c.fillRect(0, 0, s, s); speckle(c, s, r, 5000, '#ffffff', '#222', 4); for (let i = 0; i < 25; i++) { c.strokeStyle = 'rgba(20,20,20,.25)'; c.beginPath(); c.moveTo(r() * s, r() * s); c.lineTo(r() * s, r() * s); c.stroke() } }, 1, 1)
+  // Земля: тёплая пыль с прожилками и трещинами. Раньше была почти белой — отсюда «выжженная» картинка.
+  const ground = tex(256, (c, s, r) => {
+    c.fillStyle = '#8a7a5f'; c.fillRect(0, 0, s, s)
+    for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(${120 + r() * 50 | 0},${100 + r() * 40 | 0},${70 + r() * 30 | 0},.18)`; c.beginPath(); c.arc(r() * s, r() * s, 6 + r() * 26, 0, 7); c.fill() }
+    speckle(c, s, r, 4200, '#c9b58c', '#3a2f20', 3)
+    for (let i = 0; i < 22; i++) {
+      c.strokeStyle = `rgba(30,24,16,${0.12 + r() * 0.18})`; c.lineWidth = 0.6 + r() * 1.4
+      c.beginPath(); let x = r() * s, y = r() * s; c.moveTo(x, y)
+      for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 30; y += (r() - 0.5) * 30; c.lineTo(x, y) }
+      c.stroke()
+    }
+  }, 1, 1)
   const concrete = tex(256, (c, s, r) => {
     c.fillStyle = '#9d9e9a'; c.fillRect(0, 0, s, s); speckle(c, s, r, 6000, '#fff', '#111', 3)
     c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2; c.strokeRect(1, 1, s - 2, s - 2); c.beginPath(); c.moveTo(0, s / 2); c.lineTo(s, s / 2); c.stroke()
@@ -46,8 +57,8 @@ export function materials(): Record<string, THREE.Material> {
 
   M = {
     ground: new THREE.MeshStandardMaterial({ map: ground, vertexColors: true, roughness: 0.96, metalness: 0.0, flatShading: true }),
-    concrete: new THREE.MeshStandardMaterial({ map: concrete, color: '#cfd0cb', roughness: 0.92, metalness: 0.02 }),
-    concrete2: new THREE.MeshStandardMaterial({ map: concrete, color: '#8d8a82', roughness: 0.95, metalness: 0.02 }),
+    concrete: new THREE.MeshStandardMaterial({ map: concrete, color: '#b3ada0', roughness: 0.94, metalness: 0.02 }),
+    concrete2: new THREE.MeshStandardMaterial({ map: concrete, color: '#837c70', roughness: 0.96, metalness: 0.02 }),
     plasterB: new THREE.MeshStandardMaterial({ map: concrete, color: '#a4837a', roughness: 0.95 }),
     metal: new THREE.MeshStandardMaterial({ map: metal, color: '#c4cacc', roughness: 0.55, metalness: 0.75 }),
     rust: new THREE.MeshStandardMaterial({ map: rust, color: '#b69078', roughness: 0.85, metalness: 0.35 }),
@@ -56,7 +67,7 @@ export function materials(): Record<string, THREE.Material> {
     glass: new THREE.MeshStandardMaterial({ color: '#7fa6a0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35 }),
     bio: new THREE.MeshStandardMaterial({ color: '#2c5a38', emissive: '#58ff8a', emissiveIntensity: 0.45, roughness: 0.3, transparent: true, opacity: 0.8 }),
     rubber: new THREE.MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.95 }),
-    rock: new THREE.MeshStandardMaterial({ map: rock, color: '#9a9690', roughness: 1, flatShading: true }),
+    rock: new THREE.MeshStandardMaterial({ map: rock, color: '#7e786e', roughness: 1, flatShading: true }),
     hazard: new THREE.MeshStandardMaterial({ map: hazard, roughness: 0.7 }),
     cloth: new THREE.MeshStandardMaterial({ map: cloth, color: '#9a8c6a', roughness: 1, side: THREE.DoubleSide }),
     screen: new THREE.MeshStandardMaterial({ color: '#102018', emissive: '#42ff9a', emissiveIntensity: 1.1, roughness: 0.3 }),

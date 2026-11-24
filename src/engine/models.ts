@@ -164,7 +164,9 @@ export function deviceMesh(dev: string): { g: THREE.Group; size: [number, number
 
 // ───── оружие от первого лица ─────
 export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.Object3D } {
-  const g = new THREE.Group(); const body = std(w.color, { r: 0.45, m: 0.8 }), dark = std('#111214', { r: 0.5, m: 0.8 })
+  // Параметры подобраны под «оружейный» свет в player.ts: высокий metalness в тёмной сцене
+  // превращал оружие в чёрный силуэт, поэтому металл ниже, шероховатость выше.
+  const g = new THREE.Group(); const body = std(w.color, { r: 0.62, m: 0.35 }), dark = std('#22262a', { r: 0.7, m: 0.25 })
   const muzzle = new THREE.Object3D()
   const add = (o: THREE.Mesh) => { o.castShadow = false; g.add(o); return o }
   switch (w.type) {

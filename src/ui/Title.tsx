@@ -31,6 +31,45 @@ export function Title({ ready }: { ready: boolean }) {
   // фон знает, какой «план» показывать
   useEffect(() => { engine.titleBg?.setView(mode === 'menu' ? 0 : mode === 'create' ? 1 : 0.6) }, [mode])
 
+  // Клавиатура: стрелки/WASD — выбор строки, Enter — активировать, Esc — назад.
+  // Мышь остаётся основным способом, но меню должно работать и с клавиатуры.
+  const rows = useMemo(() => [
+    { key: 'n', need: ready, act: () => setMode('create') },
+    { key: 'c', need: !!saves.length, act: () => { const s = saves.find((x) => x.slot === 'auto') ?? saves[0]; if (s) engine.loadGame(s.slot) } },
+    { key: 'з', need: !!saves.length, act: () => setMode('load') },
+    { key: 'o', need: true, act: () => setMode('settings') },
+    { key: 'а', need: true, act: () => setMode('about') },
+  ], [saves, ready])
+  const [sel, setSel] = useState(0)
+  useEffect(() => {
+    if (mode !== 'menu') return
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase()
+      if (k === 'arrowdown' || k === 's' && e.altKey) { e.preventDefault(); setSel((v) => (v + 1) % rows.length) }
+      else if (k === 'arrowup') { e.preventDefault(); setSel((v) => (v - 1 + rows.length) % rows.length) }
+      else if (k === 'enter') { const r = rows[sel]; if (r?.need) { e.preventDefault(); r.act() } }
+      else {
+        const i = rows.findIndex((r) => r.key === k)
+        if (i >= 0 && rows[i].need) { e.preventDefault(); setSel(i); rows[i].act() }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, rows, sel])
+
+  // Звук титула: тихий ветер и гул — включается при первом действии пользователя
+  // (браузеры не дают запускать звук до ввода), выключается при входе в игру.
+  useEffect(() => {
+    if (screen !== 'title') return
+    let on = false
+    const arm = () => { if (on) return; on = true; import('../engine/audio').then((m) => { m.audio.init(); m.audio.titleAmbient(true) }).catch(() => {}) }
+    window.addEventListener('pointerdown', arm, { once: true })
+    window.addEventListener('keydown', arm, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', arm); window.removeEventListener('keydown', arm)
+    }
+  }, [screen])
+
   const compat = useMemo(() => [
     ['WebGL2', engine.gl2], ['Pointer Lock', typeof document !== 'undefined' && 'pointerLockElement' in document],
     ['Web Audio', typeof window !== 'undefined' && !!(window.AudioContext || (window as any).webkitAudioContext)],
@@ -74,16 +113,16 @@ export function Title({ ready }: { ready: boolean }) {
               <nav className="mt-9 flex flex-col gap-[6px] title-rise" style={{ animationDelay: '180ms' }} aria-label="Главное меню">
                 <MenuRow
                   i={0} hotkey="N" label={ready ? 'Новая игра' : 'Загрузка физики…'} hint={ready ? 'Создать персонажа' : `${Math.round(readyProgress(ready))}%`}
-                  primary disabled={!ready} onClick={() => setMode('create')}
+                  primary focused={sel === 0} disabled={!ready} onClick={() => setMode('create')}
                 />
                 <MenuRow
-                  i={1} hotkey="C" label="Продолжить" disabled={!ready || !lastSave}
+                  i={1} hotkey="C" label="Продолжить" focused={sel === 1} disabled={!ready || !lastSave}
                   hint={lastSave ? `${lastSave.label} · ${new Date(lastSave.ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'сохранений нет'}
                   onClick={() => lastSave && engine.loadGame(lastSave.slot)}
                 />
-                <MenuRow i={2} hotkey="З" label="Загрузить" disabled={!ready || !saves.length} hint={`${saves.length} слот(ов)`} onClick={() => setMode('load')} />
-                <MenuRow i={3} hotkey="О" label="Настройки" hint={`графика: ${qualityName(settings.quality)} · звук · интерфейс`} onClick={() => setMode('settings')} />
-                <MenuRow i={4} hotkey="А" label="Об игре и управление" hint="сюжет · клавиши · технологии" onClick={() => setMode('about')} />
+                <MenuRow i={2} hotkey="З" label="Загрузить" focused={sel === 2} disabled={!ready || !saves.length} hint={`${saves.length} слот(ов)`} onClick={() => setMode('load')} />
+                <MenuRow i={3} hotkey="О" label="Настройки" focused={sel === 3} hint={`графика: ${qualityName(settings.quality)} · звук · интерфейс`} onClick={() => setMode('settings')} />
+                <MenuRow i={4} hotkey="А" label="Об игре и управление" focused={sel === 4} hint="сюжет · клавиши · технологии" onClick={() => setMode('about')} />
               </nav>
             </div>
 
@@ -137,12 +176,12 @@ export function Title({ ready }: { ready: boolean }) {
 const qualityName = (q: string) => ({ low: 'низкое', medium: 'среднее', high: 'высокое', ultra: 'ультра' }[q] ?? q)
 const readyProgress = (ready: boolean) => (ready ? 100 : 65)
 
-function MenuRow({ i, hotkey, label, hint, primary, disabled, onClick }: {
-  i: number; hotkey: string; label: string; hint?: string; primary?: boolean; disabled?: boolean; onClick: () => void
+function MenuRow({ i, hotkey, label, hint, primary, focused, disabled, onClick }: {
+  i: number; hotkey: string; label: string; hint?: string; primary?: boolean; focused?: boolean; disabled?: boolean; onClick: () => void
 }) {
   return (
     <button
-      className={`title-row ${primary ? 'is-primary' : ''}`} disabled={disabled} onClick={onClick}
+      className={`title-row ${primary ? 'is-primary' : ''} ${focused ? 'is-focused' : ''}`} disabled={disabled} onClick={onClick}
       style={{ animationDelay: `${200 + i * 45}ms` }}
     >
       <span className="title-row-key">{hotkey}</span>
@@ -233,24 +272,30 @@ function Create({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="grid grid-cols-[320px_1fr_290px] gap-5 p-5 overflow-y-auto">
-        {/* левая колонка: имя и внешность (всегда) */}
+        {/* левая колонка: личность и сводка выбора (списки — в центре, чтобы не дублировать) */}
         <div>
           <div className="text-[10px] uppercase tracking-widest text-stone-500">Имя</div>
           <input value={ch.name} onChange={(e) => setCh({ ...ch, name: e.target.value })} placeholder="Безымянный" maxLength={20}
             className="w-full bg-black/60 border border-stone-700 focus:border-amber-500 outline-none px-2 py-1.5 text-amber-200 mb-3" />
-          <div className="text-[10px] uppercase tracking-widest text-stone-500 mb-1">Пол · Внешность</div>
-          <div className="flex gap-1 mb-2">{(['m', 'f', 'x'] as const).map((g) => (
-            <button key={g} className={`btn ${ch.gender === g ? 'good' : ''}`} onClick={() => setCh({ ...ch, gender: g })}>{{ m: 'Муж.', f: 'Жен.', x: 'Иное' }[g]}</button>
+          <div className="text-[10px] uppercase tracking-widest text-stone-500 mb-1">Пол</div>
+          <div className="flex gap-1 mb-3">{(['m', 'f', 'x'] as const).map((g) => (
+            <button key={g} className={`btn flex-1 ${ch.gender === g ? 'good' : ''}`} onClick={() => setCh({ ...ch, gender: g })}>{{ m: 'Муж.', f: 'Жен.', x: 'Иное' }[g]}</button>
           ))}</div>
-          <div className="flex gap-1 mb-3">{LOOKS.map((c, i) => (
-            <button key={i} onClick={() => setCh({ ...ch, look: i })} className={`w-7 h-7 border-2 ${ch.look === i ? 'border-amber-400' : 'border-stone-700'}`} style={{ background: c }} />
-          ))}</div>
-          <div className="text-[10px] uppercase tracking-widest text-stone-500 mb-1">Архетип</div>
-          <div className="space-y-1">{ARCHETYPES.map((a) => (
-            <button key={a.id} onClick={() => setArc(a.id)} className={`row w-full text-left px-2 py-1.5 text-xs border ${arc === a.id ? 'border-amber-500 bg-amber-500/10' : 'border-stone-800'}`}>
-              <div className="text-amber-200">{a.name}</div><div className="text-[10px] text-stone-500">{a.desc}</div>
-            </button>
-          ))}</div>
+          <div className="text-[10px] uppercase tracking-widest text-stone-500 mb-1">Оттенок кожи</div>
+          <div className="flex gap-1 mb-4">{LOOKS.map((c, i) => (
+            <button key={i} onClick={() => setCh({ ...ch, look: i })} aria-label={`Оттенок ${i + 1}`}
+              className={`w-7 h-7 border-2 ${ch.look === i ? 'border-amber-400' : 'border-stone-700 hover:border-stone-500'}`} style={{ background: c }} />
+          ))}
+          <div className="h-px bg-amber-700/20 my-3" />
+          <div className="text-[10px] uppercase tracking-widest text-stone-500 mb-2">Выбрано</div>
+          <div className="title-card-row"><span>Архетип</span><b>{archetype.name}</b></div>
+          <div className="title-card-row"><span>Было</span><b>{bg.name}</b></div>
+          <div className="title-card-row"><span>Навыки</span><b>{ch.tagged.length}</b></div>
+          <div className="flex gap-1 flex-wrap mt-2">{ch.tagged.map((t) => <Tag key={t}>{SKILLS.find((s) => s.id === t)!.name}</Tag>)}</div>
+          <div className="mt-3 flex gap-1">
+            <button className="btn flex-1 !text-[10px]" onClick={() => setStep(0)}>Архетип</button>
+            <button className="btn flex-1 !text-[10px]" onClick={() => setStep(1)}>Было</button>
+          </div>
         </div>
 
         {/* центральная колонка: зависит от шага */}
@@ -334,7 +379,13 @@ function Create({ onBack }: { onBack: () => void }) {
           <div className="text-[11px] text-stone-400 leading-snug">{bg.perkHint}</div>
         </div>
       </div>
-    </div>
+      {/* итоговая строка: старт всегда под рукой */}
+      <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-amber-700/25">
+        <div className="text-[11px] text-stone-500">Персонаж: <span className="text-amber-200">{ch.name || 'Безымянный'}</span> · {archetype.name} · {bg.name}</div>
+        <button className="btn good" disabled={!canStart} onClick={start}>{canStart ? 'Войти в мир →' : `Распределите очки (${free})`}</button>
+      </div>
+      </div>
+      </div>
   )
 }
 
