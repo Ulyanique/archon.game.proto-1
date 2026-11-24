@@ -275,10 +275,21 @@ function chunkColor(cx: number, cz: number): string {
   const R = Math.round(255 * (l * 0.85 + r * 0.1)), G = Math.round(255 * (l * 0.9 + r * 0.25)), B = Math.round(255 * (l * 0.8 - r * 0.1))
   c = `rgb(${R},${G},${B})`; colCache.set(k, c); return c
 }
+const MAP_KINDS = [
+  { id: 'hub', name: 'Поселения', color: '#6fa86a' },
+  { id: 'archive', name: 'Объект К', color: '#c0463a' },
+  { id: 'hostile', name: 'Опасные', color: '#b8603a' },
+  { id: 'site', name: 'Прочие сайты', color: '#d9962b' },
+] as const
+type MapKind = typeof MAP_KINDS[number]['id']
+const kindOf = (type: string): MapKind => type === 'hub' || type === 'hamlet' ? 'hub' : type === 'archive' ? 'archive' : type === 'raidcamp' || type === 'camp' ? 'hostile' : 'site'
+
 function MapTab() {
   const s = useGame()
   const ref = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState({ x: s.pose.x, z: s.pose.z, zoom: 0.5 })
+  const [kinds, setKinds] = useState<Record<MapKind, boolean>>({ hub: true, archive: true, hostile: true, site: true })
+  const [showQuests, setShowQuests] = useState(true)
   const drag = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => {
     const c = ref.current; if (!c) return
@@ -296,6 +307,7 @@ function MapTab() {
     g.font = '11px monospace'
     for (let j = cj0; j <= cj1; j++) for (let i = ci0; i <= ci1; i++) {
       const st = siteForCell(i, j); if (!st) continue
+      if (!kinds[kindOf(st.type)]) continue
       const key = Math.floor(st.x / CHUNK) + ',' + Math.floor(st.z / CHUNK)
       if (!s.discovered.includes(key) && st.type !== 'hub') continue
       const px = toX(st.x), py = toY(st.z)
@@ -303,19 +315,26 @@ function MapTab() {
       g.beginPath(); g.arc(px, py, st.type === 'hub' ? 7 : 5, 0, 7); g.fill(); g.stroke()
       g.fillStyle = '#e8dcc0'; g.fillText(st.name, px + 9, py + 4)
     }
-    for (const m of questMarkers()) { const px = toX(m.x), py = toY(m.z); g.fillStyle = '#ffd060'; g.save(); g.translate(px, py); g.rotate(Math.PI / 4); g.fillRect(-5, -5, 10, 10); g.restore(); g.fillStyle = '#ffe9a0'; g.fillText(m.title, px + 10, py - 8) }
+    if (showQuests) for (const m of questMarkers()) { const px = toX(m.x), py = toY(m.z); g.fillStyle = '#ffd060'; g.save(); g.translate(px, py); g.rotate(Math.PI / 4); g.fillRect(-5, -5, 10, 10); g.restore(); g.fillStyle = '#ffe9a0'; g.fillText(m.title, px + 10, py - 8) }
     const ppx = toX(s.pose.x), ppy = toY(s.pose.z)
     g.save(); g.translate(ppx, ppy); g.rotate(-s.pose.yaw + Math.PI); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, 9); g.lineTo(6, -6); g.lineTo(-6, -6); g.closePath(); g.fill(); g.restore()
-  }, [view, s.discovered, s.pose, s.quests])
+  }, [view, s.discovered, s.pose, s.quests, kinds, showQuests])
   return (
     <div className="h-full flex flex-col">
       <div className="flex justify-between items-center mb-2"><Title>Карта мира · бесконечна · исследовано {s.discovered.length} секторов</Title>
-        <div className="flex gap-1"><button className="btn" onClick={() => setView({ x: s.pose.x, z: s.pose.z, zoom: view.zoom })}>◎ Я</button><button className="btn" onClick={() => setView({ ...view, zoom: Math.min(2, view.zoom * 1.4) })}>+</button><button className="btn" onClick={() => setView({ ...view, zoom: Math.max(0.08, view.zoom / 1.4) })}>−</button></div></div>
+        <div className="flex gap-1 items-center">
+          {MAP_KINDS.map((k) => (
+            <button key={k.id} className={`btn text-[10px] ${kinds[k.id] ? 'border-amber-500' : 'opacity-40'}`} onClick={() => setKinds((m) => ({ ...m, [k.id]: !m[k.id] }))}>
+              <span className="inline-block w-2 h-2 mr-1 align-middle" style={{ background: k.color }} />{k.name}
+            </button>
+          ))}
+          <button className={`btn text-[10px] ${showQuests ? 'border-amber-500' : 'opacity-40'}`} onClick={() => setShowQuests((v) => !v)}>◆ Задания</button>
+          <button className="btn" onClick={() => setView({ x: s.pose.x, z: s.pose.z, zoom: view.zoom })}>◎ Я</button><button className="btn" onClick={() => setView({ ...view, zoom: Math.min(2, view.zoom * 1.4) })}>+</button><button className="btn" onClick={() => setView({ ...view, zoom: Math.max(0.08, view.zoom / 1.4) })}>−</button></div></div>
       <canvas ref={ref} width={1180} height={600} className="border border-amber-700/30 w-full flex-1 min-h-0 cursor-grab bg-black" style={{ objectFit: 'contain' }}
         onMouseDown={(e) => { drag.current = { x: e.clientX, y: e.clientY } }} onMouseUp={() => { drag.current = null }} onMouseLeave={() => { drag.current = null }}
         onMouseMove={(e) => { if (!drag.current) return; const sc = 1180 / (e.currentTarget.clientWidth || 1180); setView((v) => ({ ...v, x: v.x - (e.clientX - drag.current!.x) * sc / v.zoom, z: v.z - (e.clientY - drag.current!.y) * sc / v.zoom })); drag.current = { x: e.clientX, y: e.clientY } }}
         onWheel={(e) => setView((v) => ({ ...v, zoom: Math.max(0.08, Math.min(2, v.zoom * (e.deltaY < 0 ? 1.15 : 0.87))) }))} />
-      <div className="text-[11px] text-stone-500 mt-1">Перетаскивание — сдвиг, колесо — масштаб. Неисследованные области скрыты; мир продолжается во все стороны. Зелёные пятна — зоны радиации.</div>
+      <div className="text-[11px] text-stone-500 mt-1">Перетаскивание — сдвиг, колесо — масштаб. Неисследованные области скрыты; мир продолжается во все стороны. Зелёные пятна — зоны радиации, ◆ — активные задания. Фильтры сверху включают и выключают слои.</div>
     </div>
   )
 }

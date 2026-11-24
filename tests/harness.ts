@@ -52,6 +52,7 @@ const z0 = P.pos.z
 step(300)
 console.log('walked z', (z0 - P.pos.z).toFixed(1), 'pos', P.pos.toArray().map((v) => +v.toFixed(1)), 'hp', G().hp)
 check('W двигает игрока вперёд', z0 - P.pos.z > 3, (z0 - P.pos.z).toFixed(1) + ' м')
+check('обучение засчитало шаг «движение»', !!G().flags.tut_move)
 Input.keys.delete('KeyW')
 // гейт: бегом на север сквозь забор?
 console.log('sites near gate: actors', X.actors.map((x) => x.name).join(','))
@@ -91,6 +92,7 @@ const cr = spawnProp('crate_t', 'crate', 'rust', 0, heightAt(0, 72) + 0.6, 72.5,
 useGame.setState({ hp: 135 }); P.dead = false; useGame.setState({ gameOver: false }); step(60); P.pitch = -0.2; cam()
 P.pitch = -0.6; cam(); tryGrab(); console.log('held', !!P.held, 'mass', Math.round(cr.mass))
 check('ящик берётся в руки', !!P.held, 'mass ' + Math.round(cr.mass))
+check('обучение засчитало шаг «взять предмет»', !!G().flags.tut_grab)
 step(60)
 const t = cr.body.translation(); console.log('crate pos', t.x.toFixed(1), t.y.toFixed(1), t.z.toFixed(1), 'player', P.pos.x.toFixed(1), P.pos.y.toFixed(1), P.pos.z.toFixed(1))
 // стриминг

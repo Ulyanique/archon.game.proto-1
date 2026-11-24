@@ -45,7 +45,7 @@ export const newCharacter = (): Character => ({
   special: { ...ARCHETYPES[4].special }, invested: {}, tagged: [], level: 1, xp: 0, skillPoints: 0, perkPoints: 0, perks: [],
 })
 
-export interface DialogueState { npc: string; node: string; lastCheck?: string }
+export interface DialogueState { npc: string; node: string; lastCheck?: string; /** история реплик текущего разговора */ history?: { name: string; text: string }[] }
 export interface ShopState { id: string; npcName: string }
 
 export interface GameState {

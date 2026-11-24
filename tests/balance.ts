@@ -3,6 +3,10 @@
 import './stubs'
 import { priceOf, xpForLevel, levelFromXp, skillValue, SKILL_CAP, MAX_LEVEL, calcDamage, checkChance, rollCheck, derived, ARCHETYPES } from '../src/game/rules'
 import { dangerTier } from '../src/engine/actors'
+import { TUTORIAL, TUTORIAL_TOTAL, tutorialProgress, tutorialStep } from '../src/game/tutorial'
+import { useGame } from '../src/game/store'
+import { choiceViews } from '../src/game/logic'
+import { DIALOGUES } from '../src/game/story'
 
 let fails = 0
 const ok = (cond: boolean, name: string, info = '') => {
@@ -70,6 +74,34 @@ ok(d.hpMax > 0 && d.apMax >= 7, 'производные характеристи
 let succ = 0
 for (let i = 0; i < 2000; i++) if (rollCheck(ch, 'smallArms', 40).result !== 'fail') succ++;
 ok(succ > 1200, 'навык ~90 против сложности 40 проходит заметно чаще половины', `${(succ / 20).toFixed(0)}%`)
+
+// ───── обучение ─────
+ok(TUTORIAL_TOTAL === 7, 'в обучении 7 шагов', String(TUTORIAL_TOTAL))
+ok(tutorialProgress({}) === 0, 'обучение начинается с первого шага')
+ok(tutorialProgress({ [TUTORIAL[0].flag]: true }) === 1, 'первый флаг двигает обучение дальше')
+const allFlags = Object.fromEntries(TUTORIAL.map((s) => [s.flag, true]))
+ok(tutorialProgress(allFlags) === TUTORIAL_TOTAL, 'все флаги закрывают обучение')
+ok(tutorialStep(allFlags) === null, 'после обучения подсказки нет')
+ok(tutorialStep({ [TUTORIAL[0].flag]: true })?.id === TUTORIAL[1].id, 'текущий шаг последователен')
+
+// ───── диалоги: серые требования и история ─────
+{
+  const a2 = ARCHETYPES[0]
+  useGame.setState({
+    screen: 'game', money: 0, rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 }, flags: {},
+    character: { name: 'T', gender: 'x', look: 0, archetype: a2.id, background: 'courier', special: a2.special, invested: {}, tagged: a2.tagged, level: 1, xp: 0, skillPoints: 0, perkPoints: 0, perks: [] },
+  })
+  let lockedSeen = 0; let withReq = 0
+  for (const [npc, d] of Object.entries(DIALOGUES)) for (const node of Object.keys(d.nodes)) {
+    useGame.setState({ dialogue: { npc, node } })
+    const vs = choiceViews()
+    for (const v of vs) if (v.disabled) lockedSeen++
+    for (const v of vs) if (v.req) withReq++
+  }
+  ok(withReq > 0, 'недоступные реплики показываются с требованием, а не прячутся', `${withReq} шт.`)
+  ok(lockedSeen >= withReq, 'все реплики с требованием действительно заблокированы')
+  useGame.setState({ dialogue: null })
+}
 
 console.log(fails ? `\nBALANCE FAILS ${fails}` : '\nBALANCE OK')
 process.exit(fails ? 1 : 0)

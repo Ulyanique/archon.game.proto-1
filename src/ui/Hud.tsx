@@ -4,6 +4,7 @@ import { derived, fmtTime, PART_NAMES } from '../game/rules'
 import { WEAPONS, FISTS, ITEMS } from '../game/data'
 import { bus, questMarkers, weightOf, carryMax } from '../game/logic'
 import { QUESTS, INTRO } from '../game/story'
+import { tutorialStep, tutorialProgress, TUTORIAL_TOTAL } from '../game/tutorial'
 import { Bar } from './kit'
 import { siteAt } from '../engine/terrain'
 import { engine } from '../engine/engine'
@@ -100,6 +101,7 @@ export function Hud() {
   const target = useGame((s) => s.target)
   const interactPrompt = useGame((s) => s.interactPrompt)
   const holdPrompt = useGame((s) => s.holdPrompt)
+  const flags = useGame((s) => s.flags)
   const d = derived(character)
   const w = WEAPONS[equippedWeapon] ?? FISTS
   const reserve = w.ammo ? inventory[w.ammo] ?? 0 : 0
@@ -223,6 +225,23 @@ export function Hud() {
         </div>
       )}
       {hudMsg && <div className="absolute bottom-40 inset-x-0 text-center text-amber-200">{hudMsg}</div>}
+
+      {/* обучение: один шаг за раз, без модальных окон */}
+      {!flags.tut_done && (() => {
+        const step = tutorialStep(flags)
+        if (!step) return null
+        const done = tutorialProgress(flags)
+        return (
+          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 w-[420px] panel px-3 py-2 border-l-2 border-amber-500/70">
+            <div className="flex items-baseline justify-between">
+              <div className="text-[10px] tracking-widest uppercase text-amber-500">Обучение {done + 1}/{TUTORIAL_TOTAL}</div>
+              <div className="flex gap-0.5">{Array.from({ length: TUTORIAL_TOTAL }, (_, i) => <span key={i} className={`w-1.5 h-1.5 ${i <= done ? 'bg-amber-500' : 'bg-stone-700'}`} />)}</div>
+            </div>
+            <div className="text-sm text-stone-200 mt-0.5">{step.text}</div>
+            <div className="text-[11px] text-stone-500">{step.hint}</div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

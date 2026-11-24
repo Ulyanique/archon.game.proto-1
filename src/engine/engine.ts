@@ -14,7 +14,7 @@ import {
   tryGrab, releaseHeld, currentWeapon, camForward, eyeOffset, tacticalTarget, Carry, down,
 } from './player'
 import { G, useGame, type TabId } from '../game/store'
-import { bus, advanceTime, weightOf, carryMax, openDialogue, hasPerk, equipWeapon } from '../game/logic'
+import { bus, advanceTime, weightOf, carryMax, openDialogue, hasPerk, equipWeapon, setFlag, flag } from '../game/logic'
 import { derived, type Character } from '../game/rules'
 import { writeSave, readSave } from './saves'
 import { noise2, smooth } from './noise'
@@ -145,7 +145,7 @@ export class Engine {
     bus.on('recruit', () => spawnCompanion())
     bus.on('companion_leave', () => removeCompanion())
     bus.on('openShop', (id: string) => useGame.setState({ shop: { id, npcName: id }, dialogue: null }))
-    bus.on('dialogue', (npc: string, node: string) => { useGame.setState({ terminal: null }); openDialogue(npc, node) })
+    bus.on('dialogue', (npc: string, node: string) => { useGame.setState({ terminal: null }); setFlag('tut_talk'); openDialogue(npc, node) })
     bus.on('usePressed', () => this.useAction())
     bus.on('dialogueOpen', () => { document.exitPointerLock?.() })
     bus.on('dialogueClose', () => { const s = G(); if (s.screen === 'game' && !s.gameOver && !s.menu && !s.terminal && !s.shop) setTimeout(() => { if (!G().dialogue && !G().shop && !G().terminal && !G().menu) this.lock() }, 30) })
@@ -164,6 +164,7 @@ export class Engine {
     const s = G()
     if (s.dialogue || s.terminal || s.shop || s.gameOver) return
     if (s.menu === tab) { this.closeUI(); return }
+    setFlag('tut_menu')
     useGame.setState({ menu: tab, paused: false }); this.unlock()
   }
   closeUI() {
@@ -240,6 +241,7 @@ export class Engine {
     const hit = X.phys.raycast(new THREE.Vector3(p.x, gy + 60, p.z), new THREE.Vector3(0, -1, 0), 200, undefined, (c) => X.phys.owners.get(c.handle)?.kind !== 'actor')
     if (hit) { P.pos.y = hit.point.y + 0.95; P.prev.copy(P.pos); P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true) }
     if (G().companion.active) spawnCompanion()
+    this.startPos.set(p.x, p.y, p.z)
     this.running = true
     useGame.setState({ screen: 'game' })
     this.acc = 0
@@ -338,6 +340,7 @@ export class Engine {
     X.phys.step()
     syncProps()
     X.noises = X.noises.filter((n) => X.now - n.t < 1.2)
+    this.tutorial()
   }
 
   survival(dt: number) {
@@ -417,6 +420,7 @@ export class Engine {
     X.renderer.render(X.scene, cam)
   }
   combat = false
+  startPos = new THREE.Vector3(0, 0, 58)
   isIndoor() {
     const P = X.player; const hit = X.phys.raycast(P.pos, new THREE.Vector3(0, 1, 0), 12, P.body, (c) => { const o = X.phys.owners.get(c.handle); return !!o && o.kind === 'static' })
     return !!hit && hit.dist < 6
@@ -498,6 +502,19 @@ export class Engine {
     if (P.held) hold = '[ЛКМ] бросить · [F] отпустить'
     else if (!best) { const h = X.phys.raycast(cam, this._f, 3.2, P.body, (c) => X.phys.owners.get(c.handle)?.kind !== 'actor'); if (h?.owner?.kind === 'prop' && (h.owner.ref as any).kind !== 'grenade') hold = `[${G().settings.bindings.grab.replace('Key', '')}] схватить (${Math.round((h.owner.ref as any).mass)} кг)` }
     if (text !== s.interactPrompt || hold !== s.holdPrompt) useGame.setState({ interactPrompt: text, holdPrompt: hold })
+  }
+
+  /** Обучение: флаги ставятся по факту действия, шаги читает HUD */
+  tutorial() {
+    const s = G(); if (s.flags.tut_done) return
+    const P = X.player
+    if (!flag('tut_move') && (Math.abs(P.pos.x - this.startPos.x) > 4 || Math.abs(P.pos.z - this.startPos.z) > 4)) setFlag('tut_move')
+    if (!flag('tut_tac') && s.tactical) setFlag('tut_tac')
+    if (!flag('tut_quest') && Object.values(s.quests).some((q) => q.status === 'active')) setFlag('tut_quest')
+    // все шаги закрыты — свернуть подсказку и запомнить в сейве
+    if (!flag('tut_done') && ['tut_move', 'tut_menu', 'tut_talk', 'tut_shot', 'tut_tac', 'tut_grab', 'tut_quest'].every((k) => flag(k))) {
+      setFlag('tut_done'); s.note('Обучение пройдено — удачи в пустоши', 'good')
+    }
   }
 
   hud(dt: number) {

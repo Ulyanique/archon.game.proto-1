@@ -2,7 +2,7 @@
 import { useGame, G } from './store'
 import { ITEMS, RECIPES, SCRAP_YIELD, type Recipe } from './data'
 import {
-  PERKS, SKILLS, checkChance, derived, levelFromXp, priceOf, rollCheck, skillValue, xpForLevel, FACTIONS,
+  PERKS, SKILLS, SPECIAL_INFO, BACKGROUNDS, checkChance, derived, levelFromXp, priceOf, rollCheck, skillValue, xpForLevel, FACTIONS,
   type SkillId, type Perk,
 } from './rules'
 import { DIALOGUES, NPCS, QUESTS, SHOPS, LORE, type Choice, type Cond, type Eff, type DNode } from './story'
@@ -258,13 +258,33 @@ export function currentNode(): DNode | null {
 }
 export function nodeText(n: DNode) { return typeof n.t === 'function' ? n.t() : n.t }
 
-export interface ChoiceView { idx: number; choice: Choice; label: string; disabled: boolean; tag?: string }
+export interface ChoiceView { idx: number; choice: Choice; label: string; disabled: boolean; tag?: string; /** видна, но недоступна: чего не хватает */ req?: string }
+
+/** Прогрессионное условие, которое стоит показать игроку серым вместо скрытия */
+function reqLabel(c: Cond): string | null {
+  const parts: string[] = []
+  if (c.skill) parts.push(`${SKILLS.find((k) => k.id === c.skill![0])?.name} ${c.skill[1]}`)
+  if (c.sp) parts.push(`${SPECIAL_INFO.find((x) => x.key === c.sp![0])?.name ?? c.sp[0]} ${c.sp[1]}`)
+  if (c.perk) parts.push(`перк «${PERKS.find((p) => p.id === c.perk)?.name}»`)
+  if (c.rep) parts.push(`репутация ${FACTIONS.find((f) => f.id === c.rep![0])?.name ?? c.rep[0]} ${c.rep[1]}`)
+  if (c.money) parts.push(`${c.money} кр.`)
+  if (c.item) parts.push(ITEMS[c.item]?.name ?? c.item)
+  if (c.bg) parts.push(`предыстория «${BACKGROUNDS.find((b) => b.id === c.bg)?.name}»`)
+  if (c.companion) parts.push('компаньон')
+  return parts.length ? parts.join(', ') : null
+}
 export function choiceViews(): ChoiceView[] {
   const n = currentNode(); if (!n) return []
   const s = G(); const out: ChoiceView[] = []
   n.c.forEach((c, idx) => {
     if (c.once && s.flags[c.once]) return
-    if (!evalCond(c.if)) return
+    if (!evalCond(c.if)) {
+      // условия-«спойлеры» (флаги, этапы квестов) скрываем, а требования
+      // к прокачке/деньгам/репутации показываем серым — это мотивирует расти
+      const req = reqLabel(c.if ?? {})
+      if (req) out.push({ idx, choice: c, label: c.text, disabled: true, req })
+      return
+    }
     let tag: string | undefined; let disabled = false
     if (c.check) {
       const sk = SKILLS.find((k) => k.id === c.check!.skill)!
@@ -282,6 +302,8 @@ export function chooseDialogue(idx: number) {
   const s = G(); const dlg = s.dialogue; if (!dlg) return
   const d = DIALOGUES[dlg.npc]; const node = d.nodes[dlg.node]
   const c = node.c[idx]; if (!c) return
+  // история: реплика собеседника + наш ответ (нужно, чтобы перечитать разговор)
+  const history = [...(dlg.history ?? []), { name: node.who ?? NPCS[dlg.npc]?.name ?? dlg.npc, text: nodeText(node) }, { name: 'Вы', text: c.text }].slice(-24)
   if (c.once) setFlag(c.once)
   let result: 'success' | 'partial' | 'fail' = 'success'
   let lastCheck: string | undefined
@@ -304,12 +326,12 @@ export function chooseDialogue(idx: number) {
   // после эффектов диалог мог быть закрыт/переоткрыт
   if (G().dialogue?.npc !== dlg.npc) return
   const target = result === 'success' ? c.next : result === 'partial' ? (c.partial ?? c.next) : c.fail
-  if (result === 'fail' && !c.fail) { useGame.setState({ dialogue: { ...dlg, lastCheck } }); return }
+  if (result === 'fail' && !c.fail) { useGame.setState({ dialogue: { ...dlg, lastCheck, history } }); return }
   if (c.end && !target) { closeDialogue(); return }
   if (!target) { closeDialogue(); return }
   const nn = d.nodes[target]
   if (!nn) { closeDialogue(); return }
-  useGame.setState({ dialogue: { npc: dlg.npc, node: target, lastCheck } })
+  useGame.setState({ dialogue: { npc: dlg.npc, node: target, lastCheck, history } })
   applyEffects(nn.eff)
   if (c.end) closeDialogue()
 }

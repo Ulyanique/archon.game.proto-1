@@ -6,7 +6,7 @@ import { RAPIER } from './physics'
 import { weaponModel } from './models'
 import { WEAPONS, FISTS, ITEMS, type WeaponDef } from '../game/data'
 import { G, useGame } from '../game/store'
-import { bus, count, removeItem, skillNow, useItem, equipWeapon, gainXp } from '../game/logic'
+import { bus, count, removeItem, skillNow, useItem, equipWeapon, gainXp, setFlag } from '../game/logic'
 import { derived } from '../game/rules'
 import { fireProjectile, damagePlayer, impulseProp } from './combat'
 import { audio } from './audio'
@@ -176,6 +176,7 @@ export function tryFire() {
   flashLight(_o, 0xffc070, 7, 0.06)
   audio.shot(w.type, null); makeNoise(X.player.pos, w.noise * (w.type === 'energy' ? 1 : 1))
   bus.emit('shot', w.type)
+  setFlag('tut_shot')
   if (mag - 1 <= 0 && count(w.ammo!) > 0) setTimeout(() => reload(), 250)
 }
 
@@ -273,6 +274,7 @@ export function tryGrab() {
   const max = 25 + 22 * s.character.special.S
   if (pr.mass > max) { s.note(`Слишком тяжело (${Math.round(pr.mass)} кг; ваш предел ≈ ${max} кг — нужна Сила)`, 'warn'); return }
   P.held = pr; pr.held = true; pr.moved = true
+  setFlag('tut_grab')
   pr.body.setAngularDamping(6); pr.body.wakeUp()
 }
 export function releaseHeld(throwIt: boolean) {
