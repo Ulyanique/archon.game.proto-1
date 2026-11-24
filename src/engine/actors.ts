@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { X, makeNoise, sparks, flashLight } from './ctx'
 import { RAPIER } from './physics'
-import { humanoid, hound, drone, turret, type ActorModel } from './models'
+import { humanoid, hound, swarmBeast, drone, turret, type ActorModel } from './models'
 import { ENEMIES, type EnemyDef } from '../game/data'
 import { NPCS, type NpcDef } from '../game/story'
 import { G, useGame } from '../game/store'
@@ -32,7 +32,7 @@ export class Actor {
   state = 'idle'; stateT = 0; lastKnown: THREE.Vector3 | null = null; seenT = -99
   vy = 0; grounded = false; patrol?: [number, number][]; patrolIdx = 0; wander = false; guard?: string; raid = false; alertSpec = false; home = new THREE.Vector3()
   stun = 0; slow = 0; armDebuff = 0; fireCd = 0.6; coverPos: THREE.Vector3 | null = null; coverT = 0; strafe = 1; strafeT = 0; steerCache = new THREE.Vector3(); steerT = 0; blockedT = 0
-  anim = new AnimStateMachine(); reloadT = 0; shotsLeft = 8; walkPhase = 0; talking = false; lastHurt = -99; downed = 0; lastNoise = 0; hasLos = false; losT = 0; dist = 99; chunk?: string; idleT = 0; speedNow = 0
+  anim = new AnimStateMachine(); reloadT = 0; shotsLeft = 8; talking = false; lastHurt = -99; downed = 0; lastNoise = 0; hasLos = false; losT = 0; dist = 99; chunk?: string; idleT = 0; speedNow = 0
   hover = 0; wanderT = 0; healT = 0; chatT = 40; wasHit = false; unarmed = false; lastPos = new THREE.Vector3(); stuckT = 0; muzzlePos = new THREE.Vector3()
   /** множитель урона от «яруса опасности» (растёт с удалением от хаба) */
   dmgMul = 1; tier = 1
@@ -135,7 +135,6 @@ export class Actor {
     this.pos.x += m.x; this.pos.y += m.y; this.pos.z += m.z
     this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + this.cOff, z: this.pos.z })
     this.speedNow = Math.hypot(m.x, m.z) / dt
-    this.walkPhase += this.speedNow * dt * 2.2
   }
   private gh = 0; private ghT = 0
   groundHint() { if (X.now - this.ghT > 0.4) { this.ghT = X.now; const h = X.phys.raycast(_a.set(this.pos.x, this.pos.y + 20, this.pos.z), _b.set(0, -1, 0), 60, undefined, (c) => { const o = X.phys.owners.get(c.handle); return !!o && (o.kind === 'terrain' || o.kind === 'static') }); this.gh = h ? h.point.y : this.pos.y - this.hover } return this.gh }
@@ -583,8 +582,9 @@ export function spawnEnemy(spec: Spec, chunk: string): Actor | null {
   const base = ENEMIES[spec.type]; if (!base) return null
   if (spec.guard === 'archive' && f.archive_dead) return null
   const { def, tier, dmgMul } = scaleEnemy(base, spec)
-  const model = def.kind === 'beast' ? hound(def.color, def.accent, def.scale ?? 1) : def.kind === 'drone' ? drone(def.color, def.accent) : def.kind === 'turret' ? turret(def.color, def.accent)
-    : humanoid({ color: def.color, accent: def.accent, skin: '#b89878', scale: def.scale ?? 1, robot: def.machine, heavy: def.id === 'walker' || def.id === 'raider_heavy' })
+  const model = def.kind === 'beast' ? (def.build === 'swarm' ? swarmBeast(def.color, def.accent, def.scale ?? 1) : hound(def.color, def.accent, def.scale ?? 1))
+    : def.kind === 'drone' ? drone(def.color, def.accent) : def.kind === 'turret' ? turret(def.color, def.accent)
+    : humanoid({ color: def.color, accent: def.accent, skin: '#b89878', scale: def.scale ?? 1, robot: def.machine, heavy: def.build === 'heavy' || def.id === 'walker' || def.id === 'raider_heavy' })
   const y = spec.y + (spec.pad ? 1.2 : 0.15) + (def.kind === 'drone' ? 2.4 : 0)
   const a = makeActor('enemy', spec.id, def.name, model, def.scale ?? 1, spec.x, y, spec.z, def.hp)
   a.def = def; a.chunk = chunk; a.tier = tier; a.dmgMul = dmgMul; a.guard = spec.guard; a.raid = !!spec.raid; a.alertSpec = !!spec.alert; a.wander = !!spec.wander; a.hover = def.hover ?? 0

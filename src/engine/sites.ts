@@ -239,7 +239,7 @@ function buildProc(b: B) {
   const r = b.r, t = b.s.type
   const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)]
   const loot = (): [string, number][] => {
-    const pool: [string, number, number][] = [['a_9mm', 6, 20], ['a_762', 4, 10], ['a_12g', 3, 8], ['f_ration', 1, 2], ['d_water', 1, 2], ['m_bandage', 1, 3], ['m_stim', 1, 1], ['c_scrap', 2, 6], ['c_circuit', 1, 3], ['c_chem', 1, 3], ['c_powder', 1, 4], ['e_battery', 1, 1], ['t_lockpick', 1, 1], ['m_antibio', 1, 1], ['g_frag', 1, 2], ['a_cell', 2, 6], ['e_relay', 1, 1], ['w_pistol', 1, 1], ['w_crowbar', 1, 1]]
+    const pool: [string, number, number][] = [['a_9mm', 6, 20], ['a_762', 4, 10], ['a_12g', 3, 8], ['f_ration', 1, 2], ['d_water', 1, 2], ['m_bandage', 1, 3], ['m_stim', 1, 1], ['c_scrap', 2, 6], ['c_circuit', 1, 3], ['c_chem', 1, 3], ['c_powder', 1, 4], ['e_battery', 1, 1], ['t_lockpick', 1, 1], ['m_antibio', 1, 1], ['g_frag', 1, 2], ['a_cell', 2, 6], ['e_relay', 1, 1], ['w_pistol', 1, 1], ['w_crowbar', 1, 1], ['f_jerky', 1, 3], ['c_resin', 1, 2], ['m_antidote', 1, 1]]
     const out: [string, number][] = []
     for (let i = 0; i < 2 + Math.floor(r() * 3); i++) { const p = pick(pool); out.push([p[0], p[1] + Math.floor(r() * (p[2] - p[1] + 1))]) }
     return out
@@ -259,6 +259,8 @@ function buildProc(b: B) {
     b.container(4, 5, 0, 0, 'Мешок добычи', loot(), { id: b.id('c') }); for (let i = 0; i < 6; i++) b.crate((r() - 0.5) * 20, (r() - 0.5) * 20)
     b.enemy('raider', -5, 4, { raid: true, alert: true }); b.enemy('raider', 6, -8, { raid: true, alert: true, patrol: [[6, -8], [-6, -8], [0, 6]] })
     if (danger > 0.25 || r() < 0.4) b.enemy('raider_heavy', 0, -12, { raid: true, alert: true })
+    // логово роевиков рядом с лагерем — быстрый зверь, требует дистанции
+    if (r() < 0.3 + danger * 0.4) { b.enemy('swarm', 10, 8, {}); b.enemy('swarm', 12, 6, {}) }
   } else if (t === 'bunker') {
     b.building(0, 0, 12, 10, 3.6, 's', 'concrete', { doorW: 2.4 })
     b.door(0, 5, 2.4, 2.8, 0, { mode: 'slide', name: 'Люк бункера', lock: { pick: 35 + Math.floor(r() * 35), hack: 'bunker' + b.s.id }, id: b.id('d') })
@@ -276,12 +278,16 @@ function buildProc(b: B) {
     for (let i = 0; i < 4; i++) b.box(Math.cos(i * 1.57 + 0.7) * 12, 0.8, Math.sin(i * 1.57 + 0.7) * 12, 3.5, 1.6, 0.7, 'concrete2', { ry: i * 1.57 + 0.7 })
     b.enemy('sentry', 8, 0, { guard: 'free', patrol: [[8, 0], [0, 10], [-10, 0], [0, -10]] }); b.enemy('sentry', -8, 2, { guard: 'free', patrol: [[-8, 2], [-2, -9], [9, -2]] })
     if (r() < 0.3 + danger * 0.5) b.enemy('walker', 0, 8, { guard: 'free' })
+    // снайпер на вышке: держит дальний подход, заставляет пользоваться укрытиями
+    if (r() < 0.25 + danger * 0.45) b.enemy('sniper_cult', 0, 1.2, { guard: 'free', pad: true })
   } else if (t === 'lab') {
     b.building(0, 0, 14, 10, 3.8, 'e', 'concrete', { doorW: 2.4, roof: true })
     for (let i = -2; i <= 2; i++) b.box(i * 2.4, 1.5, -3, 1.2, 2.8, 1.2, 'bio')
     b.container(5, 3, 0, 0, 'Лабораторный шкаф', [['c_chem', 4], ['m_antibio', 1], ['m_radaway', 1], ['m_stim', 1]], { id: b.id('c') })
     b.terminal(-5.4, 2, 1.57, termId(), 0); b.ceilLamp(0, 0, 3.3, 'green'); b.lamp(10, 8, 'green', 3.4)
     b.enemy('hound', 4, 8, {}); b.enemy('hound', -5, 8, {}); if (danger > 0.3) b.enemy('hound', 0, 12, {})
+    // «Эхо» — мутант-стрелок с залпом; на дальних лабораториях становится хозяином площадки
+    if (danger > 0.35 || r() < 0.3) b.enemy('echo', -8, -8, {})
   } else if (t === 'hamlet') {
     b.building(-10, -4, 8, 7, 3.4, 's', 'concrete2'); b.building(10, 2, 7, 7, 3.4, 'w', 'rust')
     b.box(0, 0.5, 8, 4, 1, 1, 'metal'); b.lamp(0, 0, 'amber', 4); b.lamp(14, -6, 'amber', 4)
@@ -304,6 +310,13 @@ export function siteSpecsFor(site: Site): Map<string, Spec[]> {
     case 'raidcamp': buildRaid(b); break
     case 'relay': buildRelay(b); break
     default: buildProc(b)
+  }
+  // «Хранитель» — мини-босс: только на самых дальних сайтах (800 м+), один на сайт
+  const keeperDist = Math.hypot(site.x, site.z)
+  // редкость мини-босса: 3% сайтов за 900 м, до 7% на дальних рубежах (>2,7 км)
+  const keeperRoll = Math.floor(hash2(site.ci, site.cj, SEED + 31) * 1e9) % 100
+  if (site.type !== 'hub' && keeperDist > 900 && keeperRoll < 3 + Math.min(4, Math.floor((keeperDist - 900) / 450))) {
+    b.enemy('keeper', 6, -6, { guard: 'free' })
   }
   m = new Map()
   for (const sp of b.specs) {

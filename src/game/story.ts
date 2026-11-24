@@ -60,12 +60,12 @@ export const NPCS: Record<string, NpcDef> = {
 export const SHOPS: Record<string, { name: string; stock: [string, number][]; res: Record<string, string>; cash: number }> = {
   oskar: {
     name: 'Лавка «Всё, что не прибито»', cash: 600,
-    stock: [['w_pistol', 1], ['w_smg', 1], ['w_shotgun', 1], ['w_rifle', 1], ['a_9mm', 80], ['a_762', 40], ['a_12g', 30], ['a_cell', 10], ['g_frag', 4], ['t_lockpick', 3], ['t_toolkit', 1], ['t_hackkit', 1], ['e_relay', 1], ['e_battery', 3], ['c_scrap', 20], ['c_circuit', 6], ['ar_plates', 1], ['ar_coat', 1], ['doc_recipe_ammo', 1], ['t_scanner', 1]],
+    stock: [['w_pistol', 1], ['w_smg', 1], ['w_shotgun', 1], ['w_rifle', 1], ['a_9mm', 80], ['a_762', 40], ['a_12g', 30], ['a_cell', 10], ['g_frag', 4], ['t_lockpick', 3], ['t_toolkit', 1], ['t_hackkit', 1], ['e_relay', 1], ['e_battery', 3], ['c_scrap', 20], ['c_circuit', 6], ['ar_plates', 1], ['ar_plate_carrier', 1], ['ar_coat', 1], ['doc_recipe_ammo', 1], ['t_scanner', 1], ['e_scope', 1]],
     res: { w: 'metal', a: 'metal', e: 'electronics', c: 'electronics', t: 'electronics', g: 'metal', d: 'metal', ar: 'metal' },
   },
   mama: {
     name: 'Шов и Ко: еда, бинты, сочувствие', cash: 400,
-    stock: [['f_ration', 20], ['f_noodle', 20], ['d_water', 15], ['d_volt', 8], ['m_stim', 5], ['m_bandage', 12], ['m_antibio', 4], ['m_radaway', 4], ['c_chem', 10], ['ar_jumpsuit', 2]],
+    stock: [['f_ration', 20], ['f_noodle', 20], ['d_water', 15], ['d_volt', 8], ['m_stim', 5], ['m_bandage', 12], ['m_antibio', 4], ['m_antidote', 3], ['m_radaway', 4], ['c_chem', 10], ['f_jerky', 8], ['ar_jumpsuit', 2]],
     res: { f: 'food', d: 'water', m: 'medical', c: 'medical', a: 'medical' },
   },
 }

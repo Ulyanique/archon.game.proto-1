@@ -216,5 +216,34 @@ ok(tutorialStep({ [TUTORIAL[0].flag]: true })?.id === TUTORIAL[1].id, 'теку�
   useGame.setState({ dialogue: null })
 }
 
+
+// ───── новые враги и предметы M1 ─────
+{
+  const { ENEMIES, ITEMS, SCRAP_YIELD } = await import('../src/game/data')
+  const newFoes = ['sniper_cult', 'swarm', 'keeper', 'echo']
+  for (const id of newFoes) {
+    const e = ENEMIES[id]
+    ok(!!e, `враг «${id}» описан`, e ? e.name : 'нет')
+    if (!e) continue
+    ok(e.hp > 0 && e.speed >= 0 && e.xp > 0, `у «${id}» корректные hp/speed/xp`, `${e.hp} hp, ${e.speed} м/с, ${e.xp} XP`)
+    ok(e.loot.length > 0, `у «${id}» есть лут`, `${e.loot.length} позиций`)
+    const all = e.loot.every(([lootId]: [string, number, number]) => !!ITEMS[lootId])
+    ok(all, `весь лут «${id}» существует в ITEMS`)
+    // опыт за врага должен быть сопоставим с его угрозой
+    const dps = (e.weapon.dmg * (e.weapon.pellets ?? 1) * e.weapon.rpm) / 60
+    ok(e.xp / Math.max(1, dps) > 0.05, `награда «${id}» оправдывает его DPS`, `${Math.round(dps)} DPS → ${e.xp} XP`)
+  }
+  const newItems = ['m_antidote', 'f_jerky', 'c_resin', 'e_scope', 'ar_plate_carrier', 'doc_keeper_log']
+  for (const id of newItems) ok(!!ITEMS[id], `предмет «${id}» описан`, ITEMS[id]?.name ?? 'нет')
+  ok(ITEMS.ar_plate_carrier.dr === 5 && ITEMS.ar_plate_carrier.dr < ITEMS.ar_plates.dr, 'разгрузка слабее бронежилета, но легче', `${ITEMS.ar_plate_carrier.dr} против ${ITEMS.ar_plates.dr}`)
+  ok(ITEMS.ar_plate_carrier.weight < ITEMS.ar_plates.weight, 'разгрузка легче бронежилета')
+  ok(ITEMS.m_antidote.value > ITEMS.m_bandage.value && ITEMS.m_antidote.value < ITEMS.m_stim.value * 2, 'антидот по цене между бинтом и стимпаком', `${ITEMS.m_antidote.value}`)
+  ok(ITEMS.f_jerky.use!.food! > ITEMS.f_ration.use!.food!, 'вяленое мясо сытнее пайка')
+  ok(!!SCRAP_YIELD.e_scope && !!SCRAP_YIELD.ar_plate_carrier, 'новые предметы разбираются на детали')
+  // «Хранитель» — мини-босс: заметно прочнее обычного бота, но не неубиваемый
+  ok(ENEMIES.keeper.hp > ENEMIES.walker.hp * 1.5 && ENEMIES.keeper.hp < ENEMIES.walker.hp * 3, '«Хранитель» — мини-босс по прочности', `${ENEMIES.keeper.hp} hp против ${ENEMIES.walker.hp}`)
+  ok(ENEMIES.sniper_cult.weapon.range > 100, 'снайпер бьёт дальше всех', `${ENEMIES.sniper_cult.weapon.range} м`)
+}
+
 console.log(fails ? `\nBALANCE FAILS ${fails}` : '\nBALANCE OK')
 process.exit(fails ? 1 : 0)

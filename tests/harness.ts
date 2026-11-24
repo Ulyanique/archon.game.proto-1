@@ -189,6 +189,28 @@ check('проход в заборе проходим', P.pos.x < -52, `x ${P.pos
   }
 }
 
+
+// новые враги M1 действительно появляются в мире и модели строятся без ошибок
+{
+  const { siteAt } = await import('../src/engine/terrain')
+  const { siteSpecsFor } = await import('../src/engine/sites')
+  const counts: Record<string, number> = {}
+  const seen = new Set<string>()
+  for (let i = -26; i <= 26; i++) for (let j = -26; j <= 26; j++) {
+    const site = siteAt(i * 128 + 64, j * 128 + 64)
+    if (!site || seen.has(site.id)) continue
+    seen.add(site.id)
+    for (const arr of siteSpecsFor(site).values()) for (const sp of arr) if (sp.k === 'enemy') counts[sp.type as string] = (counts[sp.type as string] ?? 0) + 1
+  }
+  console.log('composition', JSON.stringify(counts))
+  for (const id of ['sniper_cult', 'swarm', 'keeper', 'echo']) check(`в мире появляется враг «${id}»`, (counts[id] ?? 0) > 0, String(counts[id] ?? 0))
+  // модели новых силуэтов собираются
+  const { swarmBeast, hound } = await import('../src/engine/models')
+  const sw = swarmBeast('#3a4a3c', '#8aff4a', 0.8)
+  check('модель роевика: шесть лап', sw.legs.length === 6, String(sw.legs.length))
+  check('модель роевика ниже гончака', sw.height < hound('#3a4636', '#a8ff7a', 0.9).height)
+}
+
 console.log(fails ? `\nSIM FAILS ${fails}` : '\nSIM OK')
 process.exit(fails ? 1 : 0)
 
