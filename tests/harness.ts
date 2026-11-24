@@ -110,6 +110,23 @@ console.log('specs hub chunk0,0', chunkSpecs(0, 0).length, 'archive chunk', chun
 const sp = X.props.length; P.fireCd = 0; const { count } = await import('../src/game/logic'); useGame.setState({ inventory: { ...G().inventory, g_frag: 1 } }); throwGrenade(); step(220); console.log('grenade thrown props', sp, '->', X.props.length, 'frag left', count('g_frag'))
 console.log('snapshot keys', Object.keys(eng.snapshot()).length)
 check('снапшот состояния не пустой', Object.keys(eng.snapshot()).length > 10)
+// события мира: уводим игрока далеко и прокручиваем время
+{
+  const P2 = X.player
+  const before = ((G().flags.evt_log as any[]) ?? []).length
+  P2.pos.set(1200, heightAt(1200, 900) + 1, 900); P2.prev.copy(P2.pos); P2.body.setTranslation({ x: 1200, y: P2.pos.y, z: 900 }, true)
+  X.world.update(1200, 900, 1)
+  let spawnedEvents = 0
+  for (let i = 0; i < 40; i++) {
+    useGame.setState({ time: G().time + 0.7 })
+    P2.pos.set(1200 + i * 130, heightAt(1200 + i * 130, 900) + 1, 900); P2.prev.copy(P2.pos)
+    X.world.update(P2.pos.x, 900, 1)
+    for (let k = 0; k < 5; k++) eng.fixedStep(1 / 60)
+    spawnedEvents = ((G().flags.evt_log as any[]) ?? []).length
+  }
+  check('в дальней пустоши происходят события', spawnedEvents > before, `${before} → ${spawnedEvents}`)
+  check('события не спамят журнал', spawnedEvents - before <= 20, String(spawnedEvents - before))
+}
 
 // проход через «технологический проём» забора хаба
 {

@@ -102,6 +102,8 @@ export function Hud() {
   const interactPrompt = useGame((s) => s.interactPrompt)
   const holdPrompt = useGame((s) => s.holdPrompt)
   const flags = useGame((s) => s.flags)
+  const [nearEvent, setNearEvent] = useState(engine.events.near)
+  useEffect(() => { const i = setInterval(() => setNearEvent(engine.events.near), 700); return () => clearInterval(i) }, [])
   const d = derived(character)
   const w = WEAPONS[equippedWeapon] ?? FISTS
   const reserve = w.ammo ? inventory[w.ammo] ?? 0 : 0
@@ -144,6 +146,12 @@ export function Hud() {
       {/* правый верх: миникарта и задания */}
       <div className="absolute top-3 right-4 w-[240px] flex flex-col items-end gap-2">
         {settings.showMinimap && <Minimap />}
+        {nearEvent && nearEvent.d < 80 && (
+          <div className={`panel px-2 py-1 w-full text-right border-l-2 ${nearEvent.kind === 'ambush' ? 'border-red-500' : nearEvent.kind === 'anomaly' ? 'border-lime-500' : 'border-amber-500'}`}>
+            <div className="text-[10px] tracking-widest uppercase text-stone-400">Событие рядом · {Math.round(nearEvent.d)} м</div>
+            <div className="text-[11px] text-stone-200">{nearEvent.name}</div>
+          </div>
+        )}
         {settings.showFps && <div className="text-[10px] text-stone-500">{fps} FPS · {engine.gl2 ? 'WebGL2' : 'WebGL1'}</div>}
         {settings.showMarkers && quest.slice(0, 3).map(([id, q]) => (
           <div key={id} className="panel px-2 py-1 w-full text-right">

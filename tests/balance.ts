@@ -5,6 +5,7 @@ import { priceOf, xpForLevel, levelFromXp, skillValue, SKILL_CAP, MAX_LEVEL, cal
 import { dangerTier } from '../src/engine/actors'
 import { TUTORIAL, TUTORIAL_TOTAL, tutorialProgress, tutorialStep } from '../src/game/tutorial'
 import { useGame } from '../src/game/store'
+import { EVENTS, rollEvent, eventCooldownLeft, EVENT_BY_ID, eventNote } from '../src/game/events'
 import { shopCash, shopPrice, sellItem, buyItem, shopStock, equipWeapon } from '../src/game/logic'
 import { choiceViews } from '../src/game/logic'
 import { DIALOGUES } from '../src/game/story'
@@ -75,6 +76,28 @@ ok(d.hpMax > 0 && d.apMax >= 7, 'производные характеристи
 let succ = 0
 for (let i = 0; i < 2000; i++) if (rollCheck(ch, 'smallArms', 40).result !== 'fail') succ++;
 ok(succ > 1200, 'навык ~90 против сложности 40 проходит заметно чаще половины', `${(succ / 20).toFixed(0)}%`)
+
+// ───── динамические события ─────
+{
+  ok(EVENTS.length === 4, 'заданы 4 типа событий', EVENTS.map((e) => e.id).join(','))
+  const near = rollEvent(0, 0, 10, 40)
+  ok(near === null, 'рядом с хабом событий нет')
+  let found = 0
+  for (let i = 0; i < 500; i++) for (const t of [3, 7, 12, 18]) if (rollEvent(i, -i, t, 400)) found++
+  ok(found > 50, 'на периферии события случаются регулярно', `${found} из 2000 клетко-часов`)
+  ok(found < 1200, 'события не перегружают мир', `${found} из 2000`)
+  // типы: у каждого свои условия
+  const kinds = new Set<string>()
+  for (let i = 0; i < 400; i++) for (const t of [2, 9, 15, 21]) { const k = rollEvent(i * 3, i, t, 900); if (k) kinds.add(k) }
+  ok(kinds.size >= 3, 'встречаются разные типы событий', [...kinds].join(','))
+  ok(EVENTS.every((e) => e.weight > 0 && e.minDist > 0), 'у событий есть вес и дистанция')
+  ok(eventCooldownLeft('ambush', 10, 9) > 0, 'у события есть кулдаун', String(eventCooldownLeft('ambush', 10, 9)))
+  ok(eventCooldownLeft('ambush', 30, 9) === 0, 'спустя время кулдаун истекает')
+  ok(eventCooldownLeft('trader', 10, undefined) === 0, 'без прошлой записи кулдауна нет')
+  const note = eventNote('ambush', 300, 400)
+  ok(note.note.includes('500') || /\d+ м/.test(note.note), 'заметка о событии указывает дистанцию', note.note)
+  ok(EVENT_BY_ID.caravan.name === 'Караван', 'у события есть читаемое имя')
+}
 
 // ───── касса торговца ─────
 {

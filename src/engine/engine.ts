@@ -18,6 +18,7 @@ import { bus, advanceTime, weightOf, carryMax, openDialogue, hasPerk, equipWeapo
 import { derived, type Character } from '../game/rules'
 import { writeSave, readSave } from './saves'
 import { noise2, smooth } from './noise'
+import { WorldEvents } from './events'
 import { CHUNK } from './terrain'
 
 const STEP = 1 / 60
@@ -245,6 +246,7 @@ export class Engine {
     if (hit) { P.pos.y = hit.point.y + 0.95; P.prev.copy(P.pos); P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true) }
     if (G().companion.active) spawnCompanion()
     this.startPos.set(p.x, p.y, p.z)
+    this.events = new WorldEvents()
     this.running = true
     useGame.setState({ screen: 'game' })
     this.acc = 0
@@ -344,6 +346,7 @@ export class Engine {
     syncProps()
     X.noises = X.noises.filter((n) => X.now - n.t < 1.2)
     this.tutorial()
+    this.events.update()
   }
 
   survival(dt: number) {
@@ -424,6 +427,7 @@ export class Engine {
   }
   combat = false
   startPos = new THREE.Vector3(0, 0, 58)
+  events = new WorldEvents()
   isIndoor() {
     const P = X.player; const hit = X.phys.raycast(P.pos, new THREE.Vector3(0, 1, 0), 12, P.body, (c) => { const o = X.phys.owners.get(c.handle); return !!o && o.kind === 'static' })
     return !!hit && hit.dist < 6
