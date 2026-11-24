@@ -176,5 +176,41 @@ check('проход в заборе проходим', P.pos.x < -52, `x ${P.pos
   Input.keys.clear()
   console.log('vent route: final x', (P.pos.x - ax).toFixed(1), 'z', (P.pos.z - az).toFixed(1), 'maxY', maxY.toFixed(2), '(inside if x > -14.6)', 'crates', X.props.filter((p) => p.kind === 'crate').length)
 }
+// «охота» не должна включаться у мирных: NPC в хабе остаётся на месте
+{
+  const npc = X.actors.find((a) => a.kind === 'npc' && !a.hostile)
+  if (npc) {
+    const st0 = npc.state
+    P.pos.set(npc.pos.x + 3, npc.pos.y + 0.9, npc.pos.z + 3); P.prev.copy(P.pos)
+    P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true)
+    for (let i = 0; i < 240; i++) eng.fixedStep(1 / 60)
+    console.log('мирный NPC: state', st0, '→', npc.state, 'hostile', npc.hostileNow())
+    check('мирный NPC не переходит в погоню', !npc.hostileNow() && npc.state !== 'engage', npc.state)
+  }
+}
+
 console.log(fails ? `\nSIM FAILS ${fails}` : '\nSIM OK')
 process.exit(fails ? 1 : 0)
+
+// тактика: враг за зданием обходит его и находит игрока
+{
+  const { spawnEnemy } = await import('../src/engine/actors')
+  P.pos.set(-18, heightAt(-18, -30) + 0.95, -30); P.prev.copy(P.pos)
+  P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true)
+  P.yaw = 0
+  const foe = spawnEnemy({ id: 'test_nav_foe', k: 'enemy', type: 'raider', x: -18, y: heightAt(-18, -6), z: -6, alert: true } as any, 'test')!
+  const d0 = Math.hypot(foe.pos.x - P.pos.x, foe.pos.z - P.pos.z)
+  let los = false, minD = d0
+  for (let i = 0; i < 1200 && !foe.dead; i++) {
+    useGame.setState({ hp: 140, dead: false })
+    eng.fixedStep(1 / 60)
+    const d = Math.hypot(foe.pos.x - P.pos.x, foe.pos.z - P.pos.z)
+    if (d < minD) minD = d
+    if (foe.hasLos) { los = true; break }
+  }
+  console.log('tactical: start', d0.toFixed(1), 'min', minD.toFixed(1), 'los', los)
+  check('враг за зданием обходит постройку', minD < d0 - 8, `${d0.toFixed(1)} → ${minD.toFixed(1)}`)
+  check('враг выходит на линию огня', los)
+  foe.dead = true
+  step(2)
+}

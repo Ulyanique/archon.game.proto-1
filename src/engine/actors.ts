@@ -35,6 +35,10 @@ export class Actor {
   hover = 0; wanderT = 0; healT = 0; chatT = 40; wasHit = false; unarmed = false; lastPos = new THREE.Vector3(); stuckT = 0; muzzlePos = new THREE.Vector3()
   /** множитель урона от «яруса опасности» (растёт с удалением от хаба) */
   dmgMul = 1; tier = 1
+  coverScan = 0; coverBest: THREE.Vector3 | null = null; coverBestD = 1e9
+  /** направление обхода/фланга: у каждого бойца своё, чтобы группа расходилась веером */
+  flank = 1
+  private coverFrom = new THREE.Vector3()
   /** путь A* по навигационной сетке (мировые координаты) */
   path: [number, number][] = []; pathIdx = 0; pathT = 0; pathGoal: [number, number] = [0, 0]
   private reachT = 0; private reachClear = true; private reachGoal: [number, number] = [0, 0]
@@ -229,6 +233,7 @@ export class Actor {
     }
   }
   alerted = false
+  lastKnownT = -999
 
   // ───── обновление ─────
   update(dt: number) {
@@ -328,15 +333,30 @@ export class Actor {
     audio.shot(this.def?.kind === 'drone' || this.def?.kind === 'turret' ? 'drone' : 'rifle', o); makeNoise(o, 60)
   }
 
+  /** начинает поиск укрытия: кандидаты проверяются по одному кадру, чтобы не ловить спайки */
   pickCover(from: THREE.Vector3) {
-    let best: THREE.Vector3 | null = null; let bd = 1e9
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2, r = 4 + (i % 3) * 3
-      const p = new THREE.Vector3(this.pos.x + Math.sin(a) * r, this.pos.y + 1.1, this.pos.z + Math.cos(a) * r)
-      if (X.phys.los(p, from)) continue
-      const d = r; if (d < bd) { bd = d; best = p }
-    }
-    this.coverPos = best ? best.setY(this.pos.y) : null; this.coverT = 0
+    this.coverFrom.copy(from)
+    this.coverScan = 0; this.coverBest = null; this.coverBestD = 1e9; this.coverT = 0; this.coverPos = null
+  }
+
+  /**
+   * Проверяет одного кандидата в укрытие. Валидным считается только то, что
+   * проходимо по навигационной сетке и достижимо путём A* — иначе NPC упирается
+   * в стену по «красивой» точке, до которой нельзя дойти.
+   */
+  scanCover() {
+    if (this.coverScan >= 18) return
+    const i = this.coverScan++
+    const a = (i / 6) * Math.PI * 2, r = 4 + (i % 3) * 3
+    const px = this.pos.x + Math.sin(a) * r, pz = this.pos.z + Math.cos(a) * r
+    if (!isWalkable(px, pz)) return
+    const p = new THREE.Vector3(px, this.pos.y + 1.1, pz)
+    if (X.phys.los(p, this.coverFrom)) return
+    const path = findNavPath(this.pos.x, this.pos.z, px, pz)
+    if (!path) return
+    const d = r + path.length * 0.6
+    if (d < this.coverBestD) { this.coverBestD = d; this.coverBest = p.setY(this.pos.y) }
+    if (this.coverScan >= 18 && this.coverBest) this.coverPos = this.coverBest.clone()
   }
 
   updateEnemy(dt: number) {
@@ -349,8 +369,14 @@ export class Actor {
     const hostile = this.hostileNow()
     this.perceive(dt)
     if (hostile && this.hasLos) {
-      this.lastKnown = P.pos.clone(); this.seenT = X.now
+      this.lastKnown = P.pos.clone(); this.seenT = X.now; this.lastKnownT = X.now
       if (this.state !== 'engage' && this.state !== 'retreat') { this.state = 'engage'; this.stateT = 0; this.alertNearby(); audio.sfx('alarm') }
+    } else if (hostile && !this.hasLos && this.state !== 'retreat' && this.dist < 42 &&
+      (this.alertSpec || this.alerted || X.now - this.seenT < 25)) {
+      // «охота»: тревожный боец, потерявший игрока из виду, идёт к последней известной точке
+      // и подновляет её — иначе враг за углом просто стоит, и игра выглядит сломанной
+      if (X.now - this.lastKnownT > 2.5) { this.lastKnown = P.pos.clone(); this.lastKnownT = X.now }
+      if (this.state === 'idle' || this.state === 'patrol') { this.state = 'investigate'; this.stateT = 0 }
     }
     const speed = def.speed
     const toLast = this.lastKnown
@@ -371,7 +397,9 @@ export class Actor {
       case 'investigate': {
         if (!toLast) { this.state = 'idle'; break }
         const arrived = this.walkTo(toLast.x, toLast.z, speed * 0.8, dt, 2, fly)
-        if (arrived && this.stateT > 2) { if (this.stateT > 6) { this.state = this.patrol ? 'patrol' : 'idle'; this.alerted = false } }
+        // если игрок рядом, но за стеной — продолжаем искать, не сбрасываем тревогу
+        const searching = this.hostileNow() && this.dist < 42 && (this.alertSpec || this.alerted)
+        if (arrived && this.stateT > 2 && !searching) { if (this.stateT > 6) { this.state = this.patrol ? 'patrol' : 'idle'; this.alerted = false } }
         if (def.kind === 'turret') this.faceTarget(toLast, dt, 3)
         break
       }
@@ -397,18 +425,29 @@ export class Actor {
           this.faceTarget(P.pos, dt, 9)
           const human = def.kind === 'human'
           if (human && (this.hp < this.maxHp * 0.28 || (this.hp < this.maxHp * 0.5 && this.alliesNear() === 0 && g.companion.active))) { this.state = 'retreat'; this.stateT = 0; break }
-          if (human && X.now - this.lastHurt < 1.2 && !this.coverPos) this.pickCover(P.pos)
+          if (human && X.now - this.lastHurt < 1.2 && !this.coverPos && this.coverScan === 0 && !this.coverBest) this.pickCover(P.pos)
+          if (human && this.coverScan > 0 && this.coverScan < 18) this.scanCover()
           this.strafeT -= dt
           if (this.strafeT < 0) { this.strafeT = 1.5 + Math.random() * 2; this.strafe = Math.random() < 0.5 ? -1 : 1 }
           const want = weapon.range * (def.kind === 'drone' ? 0.45 : 0.55)
           if (this.coverPos && human) {
             this.coverT += dt
             const at = this.walkTo(this.coverPos.x, this.coverPos.z, speed, dt, 0.8)
-            if (at && this.coverT > 3.5) { this.coverPos = null }
+            if (at && this.coverT > 3.5) { this.coverPos = null; this.coverScan = 0; this.coverBest = null; this.coverBestD = 1e9 }
           } else if (!this.hasLos || dist > weapon.range * 0.9) {
             const k = toLast ?? P.pos
-            const side = new THREE.Vector3(k.z - this.pos.z, 0, -(k.x - this.pos.x)).normalize().multiplyScalar(this.strafe * 6)
-            this.walkTo(k.x + side.x * 0.5, k.z + side.z * 0.5, speed, dt, 3, fly)
+            // фланг: с союзниками и на дистанции заходим сбоку (с проверкой проходимости),
+            // без союзников идём кратчайшим путём — иначе толпа стягивается в одну точку
+            let gx = k.x, gz = k.z
+            if (human && this.alliesNear() > 0 && dist > 9) {
+              const side = new THREE.Vector3(k.z - this.pos.z, 0, -(k.x - this.pos.x)).normalize().multiplyScalar(this.flank * 7)
+              const fx = k.x + side.x, fz = k.z + side.z
+              if (isWalkable(fx, fz)) { gx = fx; gz = fz }
+            } else {
+              const side = new THREE.Vector3(k.z - this.pos.z, 0, -(k.x - this.pos.x)).normalize().multiplyScalar(this.strafe * 6)
+              gx = k.x + side.x * 0.5; gz = k.z + side.z * 0.5
+            }
+            this.walkTo(gx, gz, speed, dt, 3, fly)
           } else if (dist < want * 0.55 && def.kind !== 'drone') {
             const away = this.pos.clone().sub(P.pos).setY(0).normalize(); this.walkTo(this.pos.x + away.x * 4, this.pos.z + away.z * 4, speed * 0.8, dt, 0.5)
           } else if (def.kind === 'drone') {
