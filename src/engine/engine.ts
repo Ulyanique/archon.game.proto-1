@@ -11,7 +11,7 @@ import { spawnCompanion, removeCompanion } from './actors'
 import { stepProjectiles, damagePlayer } from './combat'
 import {
   Input, createPlayer, initViewModel, updateViewModel, stepPlayer, lookUpdate, pollGamepad, tryFire, reload, throwGrenade, setTactical, quickSlot, cycleWeapon,
-  tryGrab, releaseHeld, currentWeapon, camForward, eyeOffset, tacticalTarget, Carry, down,
+  tryGrab, releaseHeld, currentWeapon, camForward, eyeOffset, tacticalTarget, Carry, down, VM_TUNE,
 } from './player'
 import { G, useGame, type TabId } from '../game/store'
 import { bus, advanceTime, weightOf, carryMax, openDialogue, hasPerk, equipWeapon, setFlag, flag } from '../game/logic'
@@ -60,12 +60,17 @@ export class Engine {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: s.quality !== 'low', powerPreference: 'high-performance' })
     this.gl2 = renderer.capabilities.isWebGL2
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; G().note('Потеряна графика (WebGL). Восстановление…', 'bad') })
     canvas.addEventListener('webglcontextrestored', () => { this.contextLost = false; G().note('Графика восстановлена', 'good') })
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(s.fov, 1, 0.08, 6500)
-    X.renderer = renderer; X.scene = scene; X.camera = camera
+    // Вторая камера только для view-model: у мира FOV 75°, и оружие на близком плане
+    // растягивалось в «широкоугольный» клин. 54° даёт правдоподобную геометрию в руках.
+    const vmCam = new THREE.PerspectiveCamera(54, 1, 0.01, 6)
+    vmCam.rotation.order = 'YXZ'
+    vmCam.layers.disableAll(); vmCam.layers.enable(2)
+    X.renderer = renderer; X.scene = scene; X.camera = camera; X.vmCam = vmCam
     X.props = []; X.actors = []; X.interactables = []; X.projectiles = []; X.noises = []; X.propMods = {}; X.fxLights = []; X.fxMeshes = []; X.lifts = []; X.doors = []
     X.ts = 1; X.now = 0; X.raidAlarm = 0
     X.phys = await Physics.create()
@@ -92,7 +97,7 @@ export class Engine {
     this.applyQuality()
     this.bindEvents()
     this.ready = true
-    ;(window as any).__archon = { X, engine: this }
+    ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G }
     this.resize()
     this.startTitleBackdrop()
     requestAnimationFrame(this.frame)
@@ -133,6 +138,7 @@ export class Engine {
     this.titleBg?.resize(window.innerWidth, window.innerHeight)
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight
     X.renderer.setSize(w, h, false); X.camera.aspect = w / h; X.camera.updateProjectionMatrix()
+    if (X.vmCam) { X.vmCam.aspect = w / h; X.vmCam.updateProjectionMatrix() }
   }
 
   // ───── ввод ─────
@@ -453,6 +459,18 @@ export class Engine {
     this.saveT += dt
     if (this.saveT > 150 && s.settings.autosave && !P.dead && !ui && !this.combat) { this.saveT = 0; this.saveGame('auto') }
     X.renderer.render(X.scene, cam)
+    this.renderViewModel()
+  }
+
+  /** Оружие рисуется отдельным проходом поверх мира: чистая глубина и свой FOV. */
+  renderViewModel() {
+    const vmCam = X.vmCam
+    if (!vmCam) return
+    vmCam.position.copy(X.camera.position); vmCam.quaternion.copy(X.camera.quaternion)
+    X.renderer.autoClear = false
+    X.renderer.clearDepth()
+    X.renderer.render(X.scene, vmCam)
+    X.renderer.autoClear = true
   }
   combat = false
   startPos = new THREE.Vector3(0, 0, 58)

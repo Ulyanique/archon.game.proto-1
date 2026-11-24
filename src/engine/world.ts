@@ -7,6 +7,7 @@ import { mat, boxGeo } from './materials'
 import { Physics, type Owner } from './physics'
 import { mulberry, smooth } from './noise'
 import type { Collider } from '@dimforge/rapier3d-compat'
+import { X } from './ctx'
 
 const RES = 32
 const STEP = CHUNK / RES
@@ -204,18 +205,20 @@ export class World {
 // ───────────────────────── Атмосфера ─────────────────────────
 const col = (h: string) => new THREE.Color(h)
 const PAL = {
-  day: { top: col('#5f7c86'), hor: col('#c4b394'), hemiS: col('#cbd2cc'), hemiG: col('#5f5540') },
-  dusk: { top: col('#33384e'), hor: col('#e0803a'), hemiS: col('#d09a6a'), hemiG: col('#3a3028') },
-  night: { top: col('#04070c'), hor: col('#141e26'), hemiS: col('#35486a'), hemiG: col('#14171a') },
+  day: { top: col('#4d7fa0'), hor: col('#cbb08a'), hemiS: col('#b9c9d4'), hemiG: col('#6b5c42') },
+  dusk: { top: col('#463a63'), hor: col('#e8813c'), hemiS: col('#cf9468'), hemiG: col('#3a3028') },
+  night: { top: col('#080e18'), hor: col('#18242e'), hemiS: col('#324461'), hemiG: col('#14171a') },
 }
 
 export class Atmosphere {
   dome: THREE.Mesh; stars: THREE.Points; ring: THREE.Mesh
   sun = new THREE.DirectionalLight(0xffffff, 1)
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.8)
+  amb = new THREE.AmbientLight(0x9fb0c0, 0.3)
   fog = new THREE.FogExp2(0x9a9384, 0.0046)
   uniforms = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() } }
   night = 0
+  envMap?: THREE.Texture
   elev = 1
   fogCol = new THREE.Color()
   private tmp = new THREE.Color()
@@ -226,7 +229,21 @@ export class Atmosphere {
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vP; void main(){ vec3 d = normalize(vP); float h = max(d.y,0.0); vec3 c = mix(hor, top, pow(h,0.55)); float s = max(dot(d,normalize(sunDir)),0.0); c += sunCol * (pow(s,18.0)*0.5 + pow(s,500.0)*2.0); gl_FragColor = vec4(c,1.0); }',
+      // ShaderMaterial не участвует в tone mapping/цветовом пространстве рендерера сам по себе,
+      // поэтому ACES + sRGB-кодирование делаем вручную: иначе небо выглядело почти чёрным в полдень.
+      fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vP;
+        vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+        vec3 toSRGB(vec3 c){ return mix(c*12.92, 1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055, step(0.0031308,c)); }
+        void main(){
+          vec3 d = normalize(vP);
+          float h = max(d.y, 0.0);
+          vec3 c = mix(hor, top, pow(h, 0.5));
+          float s = max(dot(d, normalize(sunDir)), 0.0);
+          c += sunCol * (pow(s, 18.0) * 0.55 + pow(s, 500.0) * 2.5);
+          // мягкая дымка у самого горизонта — воздух не «обрезан» линией
+          c = mix(c, hor * 1.02, pow(1.0 - h, 6.0) * 0.5);
+          gl_FragColor = vec4(toSRGB(aces(c * 0.95)), 1.0);
+        }`,
     })
     this.dome = new THREE.Mesh(geo, m); this.dome.scale.setScalar(4500); this.dome.renderOrder = -10; this.dome.frustumCulled = false
     scene.add(this.dome)
@@ -237,12 +254,31 @@ export class Atmosphere {
     this.stars.frustumCulled = false; scene.add(this.stars)
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(3000, 26, 6, 120), new THREE.MeshBasicMaterial({ color: 0xffa860, transparent: true, opacity: 0.25, fog: false, depthWrite: false }))
     this.ring.rotation.set(1.25, 0.2, 0.5); this.ring.frustumCulled = false; scene.add(this.ring)
+    // Процедурная environment-карта: без неё металл (metalness>0) не имеет отражений и
+    // превращается в чёрную плиту. Сфера «небо/горизонт/земля» + PMREM стоит ~2 мс на старте.
+    try {
+      if (!X.renderer || !('autoClear' in X.renderer)) throw new Error('renderer недоступен (тестовый стенд)')
+      const pmrem = new THREE.PMREMGenerator(X.renderer)
+      const envScene = new THREE.Scene()
+      const envGeo = new THREE.SphereGeometry(10, 24, 16)
+      const envMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: { sky: { value: new THREE.Color('#8fb6cf') }, hor: { value: new THREE.Color('#d8c3a0') }, gnd: { value: new THREE.Color('#5a5040') } },
+        vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: 'uniform vec3 sky; uniform vec3 hor; uniform vec3 gnd; varying vec3 vP; void main(){ float y = normalize(vP).y; vec3 c = y > 0.0 ? mix(hor, sky, pow(y, 0.6)) : mix(hor, gnd, pow(-y, 0.5)); gl_FragColor = vec4(c, 1.0); }',
+      })
+      envScene.add(new THREE.Mesh(envGeo, envMat))
+      this.envMap = pmrem.fromScene(envScene, 0.04).texture
+      scene.environment = this.envMap
+      scene.environmentIntensity = 0.55
+      pmrem.dispose(); envGeo.dispose(); envMat.dispose()
+    } catch (e) { (globalThis as any).__envSkip = String((e as Error)?.message ?? e) }
     this.sun.castShadow = true
     this.setShadow(shadowSize)
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera
     sc.left = sc.bottom = -70; sc.right = sc.top = 70; sc.near = 1; sc.far = 400
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.05
-    scene.add(this.sun, this.sun.target, this.hemi)
+    scene.add(this.sun, this.sun.target, this.hemi, this.amb)
   }
   setShadow(size: number) { this.sun.castShadow = size > 0; if (size > 0) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null } }
 
@@ -261,7 +297,11 @@ export class Atmosphere {
     const dir = new THREE.Vector3(Math.cos(a) * 0.8, e, 0.45).normalize()
     this.uniforms.sunDir.value.copy(dir)
     blend('hemiS', this.hemi.color); blend('hemiG', this.hemi.groundColor)
-    this.hemi.intensity = 0.3 + day * 0.44 + dusk * 0.08
+    // Отражённый свет: без него стены, стоящие спиной к солнцу, читались как чёрные плиты.
+    this.hemi.intensity = 0.55 + day * 0.75 + dusk * 0.12
+    this.amb.intensity = 0.18 + day * 0.42 + dusk * 0.16
+    // окружение тускнеет к ночи, иначе металл «светится» в темноте
+    if (this.scene.environment) this.scene.environmentIntensity = 0.16 + day * 0.5 + dusk * 0.22
     const moon = e < 0
     this.sun.color.set(moon ? '#8ea4d0' : '#ffe6c4').lerp(col('#ff9a50'), dusk * 0.7)
     this.sun.intensity = moon ? 0.3 * (1 - smooth(-0.9, -0.1, e) * 0.2) : 3.1 * smooth(0.0, 0.3, e) + 0.12
@@ -275,10 +315,12 @@ export class Atmosphere {
     this.tmp.lerp(col('#7a9a3a'), rad * 0.5).lerp(col('#a09a8c'), this.storm * 0.4)
     this.fogCol.copy(this.tmp); this.fog.color.copy(this.tmp)
     // базовая плотность выше прежней: дальние объекты «уходят в воздух», а не висят плоско
-    const target = 0.0044 + this.night * 0.0018 + rad * 0.0022 + this.storm * 0.004
+    // Плотность ниже: раньше средний план «съедался» дымкой и силуэты читались плоско.
+    const target = 0.0032 + this.night * 0.0014 + rad * 0.002 + this.storm * 0.0035
     this.fog.density += (target - this.fog.density) * Math.min(1, dt * 0.8)
     this.dome.position.copy(cam); this.stars.position.copy(cam); this.ring.position.copy(cam)
-    ;(this.stars.material as THREE.PointsMaterial).opacity = this.night * 0.9
+    // звёзды только в настоящей темноте: night~0.5 в сумерках ещё даёт видимое небо
+    ;(this.stars.material as THREE.PointsMaterial).opacity = smooth(0.55, 0.95, this.night) * 0.9
     ;(this.ring.material as THREE.MeshBasicMaterial).opacity = 0.14 + this.night * 0.32
   }
 }
@@ -333,7 +375,7 @@ export class MegaManager {
     }
     for (const [id, b] of this.built) if (!keep.has(id)) { this.group.remove(b.g); b.g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); if (b.col) this.phys.removeCollider(b.col); this.built.delete(id) }
     // Силуэт, а не «белый памятник»: слабее подмешиваем туман и держим тон холодным.
-    this.silMat.color.setRGB(0.055, 0.07, 0.082).lerp(fog, 0.34)
+    this.silMat.color.setRGB(0.026, 0.033, 0.042).lerp(fog, 0.34)
     this.lightMat.color.setRGB(1, 0.7, 0.32).multiplyScalar(0.25 + night * 0.9).lerp(fog, 0.25 * (1 - night))
   }
 }

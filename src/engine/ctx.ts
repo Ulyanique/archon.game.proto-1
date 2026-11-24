@@ -31,6 +31,8 @@ export interface Ctx {
   fxLights: { l: THREE.PointLight; t: number; max: number; i: number }[]
   fxMeshes: { m: THREE.Mesh; t: number; life: number; vel: THREE.Vector3; kind: string }[]
   raidAlarm: number
+  /** отдельная камера для оружия в руках: узкий FOV, чтобы модель не растягивалась */
+  vmCam?: THREE.PerspectiveCamera
   lifts: any[]
   doors: any[]
 }

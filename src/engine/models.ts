@@ -26,30 +26,69 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   const g = new THREE.Group()
   const robot = !!o.robot
   const body = std(o.color, { r: robot ? 0.5 : 0.9, m: robot ? 0.7 : 0.05 })
-  const acc = std(o.accent, { r: 0.7, m: robot ? 0.5 : 0.05 })
+  const acc = std(o.accent, { r: 0.72, m: robot ? 0.5 : 0.05 })
   const skin = std(o.skin, { r: 0.8 })
+  const dark = std('#2a2724', { r: 0.9, m: 0.1 })
+  const boot = std('#232120', { r: 0.95 })
   const bulk = o.heavy ? 1.25 : 1
-  g.add(bx(body, 0.52 * bulk, 0.6, 0.3 * bulk, 0, 1.15, 0))
-  g.add(bx(acc, 0.46 * bulk, 0.2, 0.27, 0, 0.8, 0))
-  g.add(bx(acc, 0.54 * bulk, 0.1, 0.32 * bulk, 0, 1.4, 0))
-  const head = new THREE.Group(); head.position.set(0, 1.55, 0)
+  const sh = 0.24 * bulk // полуширина плеч
+  // таз и пояс
+  g.add(bx(dark, 0.36 * bulk, 0.2, 0.26 * bulk, 0, 0.92, 0))
+  g.add(bx(acc, 0.4 * bulk, 0.06, 0.28 * bulk, 0, 1.02, 0))
+  // торс: грудь шире живота, плюс нагрудная пластина
+  g.add(bx(body, 0.42 * bulk, 0.42, 0.26 * bulk, 0, 1.27, 0))
+  g.add(bx(body, 0.5 * bulk, 0.22, 0.3 * bulk, 0, 1.44, 0))
+  g.add(bx(acc, 0.34 * bulk, 0.26, 0.06, 0, 1.36, 0.145))          // бронепластина
+  g.add(bx(dark, 0.16, 0.1, 0.3 * bulk, 0, 1.3, -0.16))            // рюкзак/ранец
+  if (o.heavy) { g.add(bx(acc, 0.5 * bulk, 0.3, 0.1, 0, 1.5, -0.1)); g.add(bx(acc, 0.12, 0.12, 0.12, 0.24 * bulk, 1.46, 0.05)) }
+  // плечи-«наплечники»
+  g.add(bx(acc, 0.16 * bulk, 0.14, 0.24 * bulk, -sh * 1.05, 1.5, 0))
+  g.add(bx(acc, 0.16 * bulk, 0.14, 0.24 * bulk, sh * 1.05, 1.5, 0))
+  // шея и голова
+  g.add(bx(skin, 0.12, 0.1, 0.12, 0, 1.6, 0))
+  const head = new THREE.Group(); head.position.set(0, 1.7, 0)
   let eye: THREE.Mesh | undefined
   if (robot) {
-    head.add(bx(body, 0.28, 0.24, 0.28))
-    eye = bx(std(o.accent, { e: o.accent, ei: 2.2 }), 0.2, 0.06, 0.04, 0, 0.02, 0.15); head.add(eye)
+    head.add(bx(body, 0.26, 0.24, 0.26))
+    head.add(bx(acc, 0.1, 0.06, 0.06, 0, 0.04, 0.14))              // «визор»
+    eye = bx(std(o.accent, { e: o.accent, ei: 2.2 }), 0.2, 0.05, 0.03, 0, 0.02, 0.14); head.add(eye)
+    head.add(bx(dark, 0.08, 0.16, 0.08, 0.14, -0.02, -0.06))       // антенна
   } else {
-    head.add(sp(skin, 0.13, 0, 0.05, 0)); head.add(bx(acc, 0.28, 0.08, 0.28, 0, 0.14, 0))
+    head.add(bx(skin, 0.22, 0.2, 0.21))                            // череп (квадратнее шара — читается как человек)
+    head.add(bx(skin, 0.15, 0.08, 0.06, 0, -0.11, 0.1))            // подбородок/челюсть
+    head.add(bx(dark, 0.16, 0.03, 0.02, 0, 0.02, 0.11))            // глаза (тень под козырьком)
+    head.add(bx(acc, 0.24, 0.07, 0.23, 0, 0.1, 0))                 // шапка/капюшон
+    if (o.heavy) head.add(bx(dark, 0.26, 0.05, 0.26, 0, 0.05, 0.02)) // маска
   }
   g.add(head)
-  const mkLeg = (x: number) => { const p = new THREE.Group(); p.position.set(x, 0.85, 0); p.add(bx(body, 0.17, 0.82, 0.19, 0, -0.41, 0)); p.add(bx(acc, 0.2, 0.1, 0.3, 0, -0.82, 0.04)); g.add(p); return p }
-  const mkArm = (x: number) => { const p = new THREE.Group(); p.position.set(x, 1.42, 0); p.add(bx(robot ? body : acc, 0.13, 0.62, 0.15, 0, -0.3, 0)); p.add(bx(skin, 0.11, 0.1, 0.11, 0, -0.65, 0)); g.add(p); return p }
-  const legs = [mkLeg(-0.13), mkLeg(0.13)]
-  const arms = [mkArm(-0.34 * bulk), mkArm(0.34 * bulk)]
-  const gun = new THREE.Group(); gun.position.set(0, -0.62, 0.1); gun.add(bx(std('#1b1d1f', { m: 0.6 }), 0.07, 0.1, 0.5, 0, 0, 0.18)); arms[1].add(gun)
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 0.45); gun.add(muzzle)
-  arms[1].rotation.x = -1.2
+  // ноги: бедро + голень + ботинок
+  const mkLeg = (x: number) => {
+    const p = new THREE.Group(); p.position.set(x, 0.9, 0)
+    p.add(bx(body, 0.17, 0.4, 0.19, 0, -0.2, 0))                   // бедро
+    p.add(bx(acc, 0.14, 0.1, 0.16, 0, -0.42, 0.02))                // колено
+    p.add(bx(dark, 0.15, 0.34, 0.17, 0, -0.58, 0))                 // голень
+    p.add(bx(boot, 0.17, 0.13, 0.28, 0, -0.78, 0.05))              // ботинок
+    g.add(p); return p
+  }
+  const mkArm = (x: number) => {
+    const p = new THREE.Group(); p.position.set(x, 1.46, 0)
+    p.add(bx(robot ? body : acc, 0.13, 0.3, 0.15, 0, -0.16, 0))    // плечо
+    p.add(bx(dark, 0.11, 0.24, 0.13, 0, -0.4, 0.01))               // предплечье
+    p.add(bx(skin, 0.1, 0.1, 0.11, 0, -0.55, 0.02))                // кисть
+    g.add(p); return p
+  }
+  const legs = [mkLeg(-0.13 * bulk), mkLeg(0.13 * bulk)]
+  const arms = [mkArm(-sh), mkArm(sh)]
+  const gun = new THREE.Group(); gun.position.set(0, -0.55, 0.12)
+  gun.add(bx(std('#22262a', { m: 0.3, r: 0.7 }), 0.07, 0.11, 0.52, 0, 0, 0.2))
+  gun.add(bx(std('#33383c', { m: 0.3, r: 0.6 }), 0.05, 0.14, 0.1, 0, -0.1, 0.05))
+  gun.add(bx(std('#4a3a2a', { r: 0.9 }), 0.06, 0.09, 0.2, 0, 0.02, -0.1))
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 0.48); gun.add(muzzle)
+  arms[1].add(gun)
+  arms[1].rotation.x = -1.25
+  arms[0].rotation.z = 0.12
   g.scale.setScalar(o.scale ?? 1)
-  return { group: g, legs, arms, head, eye, muzzle, height: 1.75 * (o.scale ?? 1), kind: 'humanoid', gun }
+  return { group: g, legs, arms, head, eye, muzzle, height: 1.85 * (o.scale ?? 1), kind: 'humanoid', gun }
 }
 
 export function hound(color: string, accent: string, scale = 1): ActorModel {
@@ -163,24 +202,98 @@ export function deviceMesh(dev: string): { g: THREE.Group; size: [number, number
 }
 
 // ───── оружие от первого лица ─────
-export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.Object3D } {
+/** Рука: предплечье в рукаве, кисть в перчатке, большой палец и пальцы на рукояти.
+ *  Без руки оружие читается как «летающая палка», поэтому она часть каждой модели. */
+function hand(skin: THREE.Material, glove: THREE.Material, o: { side?: 1 | -1; len?: number } = {}) {
+  const g = new THREE.Group()
+  g.add(bx(glove, 0.075, 0.075, o.len ?? 0.26, 0, -0.045, 0.14))            // предплечье в рукаве (уходит за камеру)
+  g.add(bx(glove, 0.078, 0.052, 0.095, 0, 0.055, 0.04))                    // тыльная сторона кисти
+  g.add(bx(glove, 0.064, 0.1, 0.078, 0, 0.02, -0.015))                     // ладонь в перчатке
+  g.add(bx(skin, 0.026, 0.06, 0.028, (o.side ?? 1) * 0.048, 0.055, 0.02))   // большой палец (кожа, читается как хват)
+  for (let i = 0; i < 3; i++) g.add(bx(glove, 0.058, 0.021, 0.024, 0, -0.012 + i * 0.023, -0.055)) // пальцы в перчатке
+  return g
+}
+
+export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.Object3D; hands: THREE.Object3D } {
   // Параметры подобраны под «оружейный» свет в player.ts: высокий metalness в тёмной сцене
   // превращал оружие в чёрный силуэт, поэтому металл ниже, шероховатость выше.
-  const g = new THREE.Group(); const body = std(w.color, { r: 0.62, m: 0.35 }), dark = std('#22262a', { r: 0.7, m: 0.25 })
+  const g = new THREE.Group()
+  const body = std(w.color, { r: 0.62, m: 0.35 }), dark = std('#22262a', { r: 0.7, m: 0.25 })
+  const steel = std('#4a5054', { r: 0.45, m: 0.65 }), wood = std('#5a4230', { r: 0.85, m: 0.02 })
+  const skin = std('#7d5f47', { r: 0.9 }), glove = std('#2b2822', { r: 0.92 })  // кожа темнее: не читается как белая перчатка
   const muzzle = new THREE.Object3D()
+  const hands = new THREE.Group()
   const add = (o: THREE.Mesh) => { o.castShadow = false; g.add(o); return o }
   switch (w.type) {
     case 'melee':
-      if (w.id === 'fists') { add(bx(std('#c8a08a'), 0.1, 0.1, 0.16, 0.0, 0, 0)); add(bx(std('#c8a08a'), 0.1, 0.1, 0.16, -0.34, -0.05, 0.05)) }
-      else { add(bx(body, 0.035, 0.035, 0.7, 0, 0, -0.25)); add(bx(body, 0.035, 0.12, 0.035, 0, -0.06, -0.6)); add(bx(dark, 0.045, 0.045, 0.2, 0, 0, 0.1)) }
+      if (w.id === 'fists') {
+        add(bx(skin, 0.095, 0.095, 0.14, 0.02, -0.02, -0.03)); add(bx(skin, 0.095, 0.095, 0.14, -0.3, -0.05, 0.04))
+        muzzle.position.set(0, 0, -0.12)
+      } else {
+        add(bx(steel, 0.032, 0.032, 0.62, 0, 0, -0.28))                      // стержень
+        add(bx(steel, 0.032, 0.11, 0.032, 0, -0.05, -0.56))                  // загнутый конец
+        add(bx(wood, 0.05, 0.14, 0.05, 0, -0.02, 0.05))                      // рукоять
+        muzzle.position.set(0, 0, -0.6)
+      }
       break
-    case 'throw': add(bx(body, 0.07, 0.1, 0.07, 0, 0, 0)); break
-    case 'pistol': add(bx(body, 0.05, 0.07, 0.24, 0, 0, -0.1)); add(bx(dark, 0.045, 0.13, 0.06, 0, -0.09, 0.0)); muzzle.position.set(0, 0.01, -0.24); break
-    case 'energy': add(bx(body, 0.09, 0.11, 0.36, 0, 0, -0.1)); add(bx(std('#4aff8a', { e: '#4aff8a', ei: 2 }), 0.05, 0.05, 0.2, 0, 0.065, -0.1)); add(bx(dark, 0.05, 0.12, 0.06, 0, -0.1, 0.05)); add(bx(dark, 0.12, 0.04, 0.04, 0, 0, -0.3)); muzzle.position.set(0, 0, -0.35); break
-    case 'shotgun': add(bx(body, 0.06, 0.08, 0.7, 0, 0, -0.25)); add(bx(dark, 0.05, 0.05, 0.5, 0, -0.06, -0.33)); add(bx(std('#4a3a2a'), 0.06, 0.12, 0.3, 0, -0.04, 0.2)); muzzle.position.set(0, 0, -0.62); break
-    case 'sniper': add(bx(body, 0.06, 0.09, 0.95, 0, 0, -0.3)); add(bx(dark, 0.05, 0.06, 0.3, 0, 0.1, -0.2)); add(bx(dark, 0.04, 0.04, 0.15, 0, 0.1, -0.05)); add(bx(std('#3a3a3a'), 0.06, 0.15, 0.3, 0, -0.04, 0.3)); muzzle.position.set(0, 0, -0.8); break
-    default: add(bx(body, 0.06, 0.09, w.len, 0, 0, -w.len / 2 + 0.1)); add(bx(dark, 0.05, 0.12, 0.07, 0, -0.1, 0.05)); add(bx(dark, 0.04, 0.16, 0.05, 0, -0.1, -0.1)); add(bx(std('#4a3a2a'), 0.06, 0.1, 0.25, 0, -0.02, 0.28)); muzzle.position.set(0, 0, -w.len)
+    case 'throw': add(bx(body, 0.08, 0.11, 0.08, 0, 0, 0)); add(bx(dark, 0.03, 0.03, 0.05, 0, 0.06, 0)); muzzle.position.set(0, 0, -0.1); break
+    case 'pistol':
+      add(bx(steel, 0.05, 0.072, 0.27, 0, 0.015, -0.1))                      // затвор
+      add(bx(body, 0.056, 0.048, 0.2, 0, -0.032, -0.07))                     // рамка
+      add(bx(dark, 0.048, 0.14, 0.075, 0, -0.1, 0.03))                       // рукоять
+      add(bx(dark, 0.03, 0.032, 0.055, 0, -0.062, -0.03))                    // спусковая скоба
+      add(bx(dark, 0.044, 0.018, 0.016, 0, 0.058, 0.02))                     // целик
+      add(bx(dark, 0.012, 0.016, 0.012, 0, 0.058, -0.2))                     // мушка
+      add(bx(steel, 0.055, 0.062, 0.03, 0, 0.015, -0.25))                    // дульный срез
+      muzzle.position.set(0, 0.015, -0.27)
+      break
+    case 'energy':
+      add(bx(body, 0.09, 0.11, 0.34, 0, 0, -0.08))
+      add(bx(std('#4aff8a', { e: '#4aff8a', ei: 2 }), 0.045, 0.045, 0.2, 0, 0.068, -0.08))
+      add(bx(dark, 0.05, 0.12, 0.06, 0, -0.1, 0.05))
+      add(bx(steel, 0.12, 0.038, 0.038, 0, 0.005, -0.28))
+      add(bx(std('#4aff8a', { e: '#4aff8a', ei: 1.6 }), 0.032, 0.032, 0.03, 0, 0.005, -0.31))
+      muzzle.position.set(0, 0.005, -0.33)
+      break
+    case 'shotgun':
+      add(bx(body, 0.062, 0.08, 0.6, 0, 0.01, -0.2))                         // ствольная коробка
+      add(bx(steel, 0.044, 0.044, 0.5, 0, -0.045, -0.33))                    // магазин-трубка
+      add(bx(wood, 0.058, 0.062, 0.23, 0, -0.043, -0.6))                     // цевьё
+      add(bx(wood, 0.06, 0.11, 0.26, 0, -0.05, 0.18))                        // приклад
+      add(bx(dark, 0.012, 0.016, 0.012, 0, 0.052, -0.48))                    // мушка
+      muzzle.position.set(0, 0.01, -0.64)
+      break
+    case 'sniper':
+      add(bx(body, 0.06, 0.09, 0.88, 0, 0, -0.26))                           // ложа
+      add(bx(steel, 0.032, 0.032, 0.46, 0, 0.035, -0.5))                     // ствол
+      add(bx(dark, 0.05, 0.055, 0.3, 0, 0.1, -0.16))                         // прицел
+      add(bx(std('#7fa6a0', { r: 0.15, m: 0.3 }), 0.038, 0.038, 0.02, 0, 0.1, -0.31)) // линза
+      add(bx(dark, 0.045, 0.028, 0.05, 0, 0.1, 0.0))
+      add(bx(wood, 0.06, 0.13, 0.28, 0, -0.045, 0.24))                       // приклад
+      add(bx(steel, 0.018, 0.09, 0.018, 0.022, -0.1, -0.18))                 // сошки
+      muzzle.position.set(0, 0.035, -0.74)
+      break
+    default:
+      add(bx(body, 0.06, 0.09, w.len, 0, 0, -w.len / 2 + 0.1))
+      add(bx(steel, 0.03, 0.03, w.len * 0.5, 0, 0.038, -w.len * 0.62))
+      add(bx(dark, 0.05, 0.12, 0.07, 0, -0.1, 0.05))                         // рукоять
+      add(bx(wood, 0.06, 0.1, 0.25, 0, -0.02, 0.28))                         // приклад
+      add(bx(dark, 0.035, 0.09, 0.08, 0, -0.1, -w.len * 0.42))               // магазин
+      add(bx(dark, 0.012, 0.016, 0.012, 0, 0.06, -w.len * 0.92))             // мушка
+      muzzle.position.set(0, 0.02, -w.len)
   }
   g.add(muzzle)
-  return { group: g, muzzle }
+  // руки: правая на рукояти, левая — поддержка длинного оружия
+  const r = hand(skin, glove, { side: 1 })
+  // держим за рукоять ниже и правее, иначе кисть оказывается «под» оружием и читается как белый клин
+  // предплечье уходит ВНИЗ и за кадр: иначе рука рисуется как коричневый блок у камеры
+  r.position.set(0.03, -0.13, 0.05); r.rotation.set(1.15, 0.3, 0.12); r.scale.setScalar(0.95)
+  hands.add(r)
+  if (w.type === 'shotgun' || w.type === 'sniper' || w.type === 'auto' || w.type === 'rifle') {
+    const l = hand(skin, glove, { side: -1, len: 0.3 })
+    l.position.set(-0.02, -0.13, -0.3); l.rotation.set(0.16, -0.3, -0.14); l.scale.setScalar(0.92)
+    hands.add(l)
+  }
+  g.add(hands)
+  return { group: g, muzzle, hands }
 }
