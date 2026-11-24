@@ -12,7 +12,10 @@ export class Physics {
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 })
 
   static async create() {
-    await RAPIER.init()
+    // В сборке этот пакет подменяется на @dimforge/rapier3d (alias в vite.config):
+    // WASM уходит отдельным файлом вместо base64 в бандле, −4 МБ к первой загрузке.
+    // У -compat нужен явный init(), у лёгкого пакета его нет — вызываем, если есть.
+    await (RAPIER as any).init?.()
     return new Physics()
   }
   constructor() {

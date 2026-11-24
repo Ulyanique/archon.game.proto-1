@@ -12,9 +12,11 @@
     "test:ui": "tsx --tsconfig tsconfig.test.json tests/ui2.tsx",
     "test:sim": "tsx --tsconfig tsconfig.test.json tests/harness.ts",
     "test:balance": "tsx --tsconfig tsconfig.test.json tests/balance.ts",
-    "test:nav": "tsx --tsconfig tsconfig.test.json tests/nav.ts"
+    "test:nav": "tsx --tsconfig tsconfig.test.json tests/nav.ts",
+    "build:single": "SINGLE=1 vite build"
   },
   "dependencies": {
+    "@dimforge/rapier3d": "^0.21.0",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "clsx": "2.1.1",
     "react": "19.2.6",
@@ -35,6 +37,8 @@
     "tsx": "^4.23.15",
     "typescript": "5.9.3",
     "vite": "7.3.7",
-    "vite-plugin-singlefile": "2.3.0"
+    "vite-plugin-singlefile": "2.3.0",
+    "vite-plugin-top-level-await": "^1.6.0",
+    "vite-plugin-wasm": "^3.6.0"
   }
 }

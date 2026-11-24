@@ -8,7 +8,8 @@ Zustand, процедурный Web Audio, IndexedDB-сейвы.
 ```bash
 npm install
 npm run dev       # http://localhost:5173
-npm run build     # single-file прод-сборка в dist/
+npm run build     # прод-сборка в dist/ (чанки + отдельный .wasm)
+npm run build:single # вся игра одним HTML-файлом (~5,5 МБ) для офлайн-раздачи
 ```
 
 ## Проверки
@@ -21,6 +22,15 @@ npm run test:nav     # навигация: сетка проходимости �
 npm run test:ui      # рендер всех экранов, диалогов, магазинов, терминалов
 npm run test:sim     # Rapier: ходьба, бой, гранаты, хват, стриминг чанков, проходы
 ```
+
+### Размер и загрузка
+
+Сборка разбита на чанки: `react` (60 КБ gzip), движок (181 КБ gzip), игра (116 КБ gzip)
+и `rapier_wasm3d_bg.wasm` (1,18 МБ gzip) — WASM отдаётся отдельным файлом и кешируется браузером,
+поэтому правки геймплея не заставляют качать физику заново. Физика Rapier подключена как
+`@dimforge/rapier3d` (лёгкий пакет), а в node-тестах используется `-compat` — алиас в
+`vite.config.ts` подменяет пакет только на сборке. `npm run build:single` собирает всё в один HTML,
+как раньше, — удобно для офлайна и раздачи файлом.
 
 CI гоняет все проверки и сборку на каждый push и pull request. Готовый конфиг лежит в
 [`docs/ci-workflow.yml`](docs/ci-workflow.yml) — скопируйте его в `.github/workflows/ci.yml`,
