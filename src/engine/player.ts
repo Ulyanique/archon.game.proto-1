@@ -212,6 +212,9 @@ export function reload() {
   const have = count(w.ammo)
   if (have <= 0) { s.note('Нет боеприпасов: ' + ITEMS[w.ammo].name, 'warn'); return }
   const need = Math.min(w.mag - mag, have)
+  // в тактическом режиме перезарядка стоит AP: иначе можно стоять и стрелять без ограничений
+  const apCost = s.tactical ? Math.max(1, Math.round((w.ap ?? 2) * 0.7)) : 0
+  if (apCost > 0) { if (s.ap < apCost) { s.note('Недостаточно AP на перезарядку', 'warn'); return } useGame.setState({ ap: s.ap - apCost }) }
   const t = w.reload * (1.2 - s.character.special.A * 0.04)
   P.reload = P.reloadTotal = t; audio.sfx('reload')
   setTimeout(() => {

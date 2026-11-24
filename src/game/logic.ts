@@ -364,6 +364,12 @@ export function useItem(id: string) {
 export function equipWeapon(id: string) {
   const s = G()
   if (id !== 'fists' && !hasItem(id)) return
+  if (id === s.equipped.weapon) return
+  // в тактическом режиме смена оружия стоит 1 AP (кроме выхода в тактику без оружия)
+  if (s.tactical && s.equipped.weapon !== 'fists') {
+    if (s.ap < 1) { s.note('Недостаточно AP на смену оружия', 'warn'); return }
+    useGame.setState({ ap: s.ap - 1 })
+  }
   useGame.setState({ equipped: { ...s.equipped, weapon: id } })
   bus.emit('equip')
 }
@@ -411,18 +417,44 @@ export function buyItem(shopId: string, itemId: string, n = 1) {
   if (s.money < price) { s.note('Не хватает кредитов', 'bad'); return }
   if (weightOf() + ITEMS[itemId].weight * n > carryMax() + 20) { s.note('Слишком тяжело', 'bad'); return }
   useGame.setState({ money: s.money - price, flags: { ...s.flags, ['shop:' + shopId]: { ...st, [itemId]: have - n } } })
+  if (s.settings.traderCash) setShopCash(shopId, shopCash(shopId) + price)
   addItem(itemId, n)
   bus.emit('sfx', 'coin')
 }
+/** Касса торговца: сколько кредитов у него есть на выкуп. Тратится при продаже,
+    пополняется долей от покупок игрока и медленно восстанавливается со временем. */
+export function shopCash(shopId: string): number {
+  const s = G()
+  if (!s.settings.traderCash) return Infinity
+  const saved = s.flags['cash:' + shopId]
+  if (typeof saved === 'number') return saved
+  const base = SHOPS[shopId]?.cash ?? 400
+  // со временем касса растёт: +1 кредит за каждый игровой час с последнего визита
+  const stamp = (s.flags['cash_t:' + shopId] as number) ?? 0
+  const hours = Math.max(0, s.time - stamp)
+  return Math.min(base, Math.round(base * 0.6 + hours * 12))
+}
+function setShopCash(shopId: string, v: number) {
+  useGame.setState((s) => ({ flags: { ...s.flags, ['cash:' + shopId]: Math.max(0, Math.round(v)), ['cash_t:' + shopId]: s.time } }))
+}
+
 export function sellItem(shopId: string, itemId: string, n = 1) {
   n = Math.min(n, count(itemId)); if (n < 1) return
   if (ITEMS[itemId].quest || ITEMS[itemId].value <= 0) { G().note('Торговцу это не интересно', 'warn'); return }
-  const price = shopPrice(shopId, itemId, false) * n
-  const st = shopStock(shopId)
-  removeItem(itemId, n)
   const s = G()
+  const unit = shopPrice(shopId, itemId, false)
+  const cash = shopCash(shopId)
+  if (cash <= 0) { s.note(`${SHOPS[shopId].name}: «Кредитов нет, приходите позже»`, 'warn'); return }
+  // если в кассе меньше, чем стоит партия — продаём столько, сколько он может оплатить
+  const afford = Math.min(n, Math.floor(cash / unit))
+  if (afford < 1) { s.note(`В кассе торговца только ${cash} кр. — столько не хватит`, 'warn'); return }
+  const price = unit * afford
+  const st = shopStock(shopId)
+  removeItem(itemId, afford)
+  setShopCash(shopId, cash - price)
   if (s.equipped.weapon === itemId && !hasItem(itemId)) useGame.setState({ equipped: { ...s.equipped, weapon: 'fists' } })
-  useGame.setState({ money: G().money + price, flags: { ...G().flags, ['shop:' + shopId]: { ...st, [itemId]: (st[itemId] ?? 0) + n } } })
+  useGame.setState({ money: G().money + price, flags: { ...G().flags, ['shop:' + shopId]: { ...st, [itemId]: (st[itemId] ?? 0) + afford } } })
+  if (afford < n) s.note(`Продано ${afford} из ${n}: в кассе не хватило кредитов`, 'warn')
   bus.emit('sfx', 'coin')
 }
 

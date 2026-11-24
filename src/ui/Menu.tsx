@@ -14,9 +14,9 @@ import { listSaves, deleteSave, type SaveMeta } from '../engine/saves'
 import { heightAt, radAt, siteForCell, SITE_CELL, CHUNK } from '../engine/terrain'
 
 const TABS: { id: TabId; name: string; key: string }[] = [
-  { id: 'character', name: 'Персонаж', key: 'C' }, { id: 'inventory', name: 'Инвентарь', key: 'I' }, { id: 'skills', name: 'Навыки', key: '' }, { id: 'perks', name: 'Перки', key: '' },
-  { id: 'quests', name: 'Задания', key: 'J' }, { id: 'map', name: 'Карта', key: 'M' }, { id: 'journal', name: 'Журнал', key: '' }, { id: 'factions', name: 'Фракции', key: '' },
-  { id: 'companion', name: 'Компаньон', key: '' }, { id: 'archive', name: 'Архив', key: '' }, { id: 'settings', name: 'Настройки', key: '' }, { id: 'system', name: 'Система', key: '' },
+  { id: 'character', name: 'Персонаж', key: 'C' }, { id: 'inventory', name: 'Инвентарь', key: 'I' }, { id: 'skills', name: 'Навыки', key: 'K' }, { id: 'perks', name: 'Перки', key: '' },
+  { id: 'quests', name: 'Задания', key: 'J' }, { id: 'map', name: 'Карта', key: 'M' }, { id: 'journal', name: 'Журнал', key: '' }, { id: 'factions', name: 'Фракции', key: 'R' },
+  { id: 'companion', name: 'Компаньон', key: '' }, { id: 'archive', name: 'Архив', key: 'B' }, { id: 'system', name: 'Настройки и система', key: '' },
 ]
 
 export function Menu() {
@@ -40,7 +40,7 @@ export function Menu() {
         <div className="flex-1 overflow-hidden p-4">
           {tab === 'character' && <CharacterTab />}{tab === 'inventory' && <InventoryTab />}{tab === 'skills' && <SkillsTab />}{tab === 'perks' && <PerksTab />}
           {tab === 'quests' && <QuestsTab />}{tab === 'map' && <MapTab />}{tab === 'journal' && <JournalTab />}{tab === 'factions' && <FactionsTab />}
-          {tab === 'companion' && <CompanionTab />}{tab === 'archive' && <ArchiveTab />}{tab === 'settings' && <SettingsTab />}{tab === 'system' && <SystemTab />}
+          {tab === 'companion' && <CompanionTab />}{tab === 'archive' && <ArchiveTab />}{tab === 'system' && <SystemTab />}
         </div>
       </div>
     </div>
@@ -410,7 +410,7 @@ export function SettingsTab() {
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true)
   })
   return (
-    <div className="h-full overflow-y-auto grid grid-cols-3 gap-6">
+    <div className="grid grid-cols-3 gap-6">
       <div>
         <Title>Графика</Title>
         <div className="flex gap-1 mb-2">{(['low', 'medium', 'high', 'ultra'] as const).map((q) => <button key={q} className={`btn ${st.quality === q ? 'good' : ''}`} onClick={() => upd({ quality: q }, true)}>{{ low: 'Низкое', medium: 'Среднее', high: 'Высокое', ultra: 'Ультра' }[q]}</button>)}</div>
@@ -440,6 +440,8 @@ export function SettingsTab() {
         <Toggle label="Индикатор угроз" value={st.showThreat} onChange={(v) => upd({ showThreat: v })} />
         <Toggle label="Показать FPS" value={st.showFps} onChange={(v) => upd({ showFps: v })} />
         <Toggle label="Автосохранение" value={st.autosave} onChange={(v) => upd({ autosave: v })} />
+        <Toggle label="Касса торговцев" value={st.traderCash} onChange={(v) => upd({ traderCash: v })} />
+        <div className="text-[11px] text-stone-500">Касса ограничивает, сколько торговец может выкупить за раз. Отключите, если хотите продавать без лимита.</div>
       </div>
       <div>
         <Title right={<button className="btn" onClick={() => upd({ bindings: { ...DEFAULT_BINDINGS } })}>Сбросить</button>}>Назначение клавиш</Title>
@@ -453,6 +455,21 @@ export function SettingsTab() {
 }
 
 export function SystemTab({ pause }: { pause?: boolean }) {
+  const [section, setSection] = useState<'saves' | 'settings'>('saves')
+  return (
+    <div className="h-full flex flex-col">
+      <div className="flex gap-1 mb-3">
+        <button className={`btn ${section === 'saves' ? 'good' : ''}`} onClick={() => setSection('saves')}>Сохранения и выход</button>
+        <button className={`btn ${section === 'settings' ? 'good' : ''}`} onClick={() => setSection('settings')}>Настройки</button>
+      </div>
+      <div className="flex-1 overflow-y-auto min-h-0">
+        {section === 'saves' ? <SavesPane pause={pause} /> : <SettingsTab />}
+      </div>
+    </div>
+  )
+}
+
+function SavesPane({ pause }: { pause?: boolean }) {
   const [saves, setSaves] = useState<SaveMeta[]>([])
   const [busy, setBusy] = useState(false)
   const refresh = () => listSaves().then(setSaves)
@@ -460,7 +477,7 @@ export function SystemTab({ pause }: { pause?: boolean }) {
   const slots = ['slot1', 'slot2', 'slot3']
   const names: Record<string, string> = { auto: 'Автосохранение', slot1: 'Слот 1', slot2: 'Слот 2', slot3: 'Слот 3' }
   return (
-    <div className="h-full overflow-y-auto max-w-3xl">
+    <div className="max-w-3xl">
       <Title>Сохранения · IndexedDB · резервные копии · контрольные суммы</Title>
       {['auto', ...slots].map((slot) => { const m = saves.find((x) => x.slot === slot); return (
         <div key={slot} className="flex items-center gap-3 border border-stone-800 p-2 mb-1.5">

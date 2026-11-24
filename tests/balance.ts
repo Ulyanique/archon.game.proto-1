@@ -5,6 +5,7 @@ import { priceOf, xpForLevel, levelFromXp, skillValue, SKILL_CAP, MAX_LEVEL, cal
 import { dangerTier } from '../src/engine/actors'
 import { TUTORIAL, TUTORIAL_TOTAL, tutorialProgress, tutorialStep } from '../src/game/tutorial'
 import { useGame } from '../src/game/store'
+import { shopCash, shopPrice, sellItem, buyItem, shopStock, equipWeapon } from '../src/game/logic'
 import { choiceViews } from '../src/game/logic'
 import { DIALOGUES } from '../src/game/story'
 
@@ -74,6 +75,52 @@ ok(d.hpMax > 0 && d.apMax >= 7, 'производные характеристи
 let succ = 0
 for (let i = 0; i < 2000; i++) if (rollCheck(ch, 'smallArms', 40).result !== 'fail') succ++;
 ok(succ > 1200, 'навык ~90 против сложности 40 проходит заметно чаще половины', `${(succ / 20).toFixed(0)}%`)
+
+// ───── касса торговца ─────
+{
+  useGame.setState({ money: 0, time: 9.5, flags: {}, inventory: { c_scrap: 40, w_rifle: 1 }, equipped: { weapon: 'fists', armor: null }, quick: Array(8).fill(null) })
+  const cash = shopCash('oskar')
+  ok(cash > 0 && cash <= 600, 'касса торговца в пределах заявленной', String(cash))
+  const unit = shopPrice('oskar', 'c_scrap', false)
+  ok(unit >= 1, 'металлолом можно продать', `${unit} кр./шт.`)
+  const before = shopCash('oskar')
+  sellItem('oskar', 'c_scrap', 5)
+  const after = shopCash('oskar')
+  ok(after < before, 'продажа уменьшает кассу', `${before} → ${after}`)
+  ok(useGame.getState().money === unit * 5, 'игрок получает полную стоимость', String(useGame.getState().money))
+  // касса не даёт продать больше, чем есть денег
+  useGame.setState({ money: 0, flags: { ...useGame.getState().flags, 'cash:oskar': 3 } })
+  const scrapBefore = useGame.getState().inventory.c_scrap ?? 0
+  sellItem('oskar', 'c_scrap', 10)
+  ok((useGame.getState().inventory.c_scrap ?? 0) < scrapBefore, 'с кассой 3 кр. продаётся только часть партии')
+  ok(useGame.getState().money <= 3, 'торговец не платит больше, чем у него есть', String(useGame.getState().money))
+  // покупка пополняет кассу
+  useGame.setState({ money: 100000, flags: { ...useGame.getState().flags, 'cash:oskar': 0 } })
+  const stBuy = shopStock('oskar')
+  if ((stBuy.a_9mm ?? 0) > 0) { buyItem('oskar', 'a_9mm', 1); ok(shopCash('oskar') > 0, 'покупка пополняет кассу торговца') }
+  // без лимита кассы
+  useGame.setState({ settings: { ...useGame.getState().settings, traderCash: false }, flags: { ...useGame.getState().flags, 'cash:oskar': 0 }, money: 0 })
+  ok(shopCash('oskar') === Infinity, 'в настройках кассу можно отключить')
+  useGame.setState({ settings: { ...useGame.getState().settings, traderCash: true } })
+}
+
+// ───── AP-экономика тактики ─────
+{
+  const a3 = ARCHETYPES[0]
+  useGame.setState({
+    tactical: true, ap: 6, inventory: { w_pistol: 1, w_smg: 1 }, equipped: { weapon: 'w_pistol', armor: null },
+    character: { name: 'T', gender: 'x', look: 0, archetype: a3.id, background: 'courier', special: a3.special, invested: {}, tagged: a3.tagged, level: 1, xp: 0, skillPoints: 0, perkPoints: 0, perks: [] },
+  })
+  equipWeapon('w_smg')
+  ok(useGame.getState().equipped.weapon === 'w_smg', 'в тактике оружие меняется')
+  ok(useGame.getState().ap === 5, 'смена оружия в тактике стоит 1 AP', String(useGame.getState().ap))
+  useGame.setState({ ap: 0 })
+  equipWeapon('w_pistol')
+  ok(useGame.getState().equipped.weapon === 'w_smg', 'без AP оружие не меняется')
+  useGame.setState({ tactical: false, ap: 6 })
+  equipWeapon('w_pistol')
+  ok(useGame.getState().equipped.weapon === 'w_pistol' && useGame.getState().ap === 6, 'в реальном времени смена оружия бесплатна')
+}
 
 // ───── обучение ─────
 ok(TUTORIAL_TOTAL === 7, 'в обучении 7 шагов', String(TUTORIAL_TOTAL))

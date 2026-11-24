@@ -189,7 +189,10 @@ export class Engine {
       return
     }
     if (s.paused) return
-    const tabKeys: [string, TabId][] = [[B.inventory, 'inventory'], [B.character, 'character'], [B.map, 'map'], [B.journal, 'quests']]
+    const tabKeys: [string, TabId][] = [
+      [B.inventory, 'inventory'], [B.character, 'character'], [B.map, 'map'], [B.journal, 'quests'],
+      [B.skills, 'skills'], [B.factions, 'factions'], [B.archive, 'archive'],
+    ]
     for (const [k, t] of tabKeys) if (e.code === k) { this.openTab(t); return }
     if (e.code === B.menu) { if (s.menu) this.closeUI(); else this.openTab('character'); return }
     if (uiOpen) return
