@@ -1,0 +1,10 @@
+import { JSDOM } from 'jsdom'
+const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
+const w: any = dom.window
+const ctx2d = new Proxy({}, { get: (_t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true })
+w.HTMLCanvasElement.prototype.getContext = () => ctx2d
+const g: any = globalThis
+g.window = w; g.document = w.document; g.HTMLElement = w.HTMLElement; g.localStorage = w.localStorage
+Object.defineProperty(g, 'navigator', { value: { getGamepads: () => [], gpu: undefined, serviceWorker: undefined, userAgent: 'node Chrome' }, configurable: true })
+g.IS_REACT_ACT_ENVIRONMENT = true
+g.requestAnimationFrame = (f: any) => setTimeout(f, 16)

@@ -1,0 +1,115 @@
+import './stubs'
+import * as THREE from 'three'
+import { X } from '../src/engine/ctx'
+import { Physics } from '../src/engine/physics'
+import { World, Atmosphere } from '../src/engine/world'
+import { spawnSpec } from '../src/engine/interact'
+import { Engine } from '../src/engine/engine'
+import { initViewModel, updateViewModel, Input, tryFire, currentWeapon } from '../src/engine/player'
+import { spawnEnemy } from '../src/engine/actors'
+import { useGame, G } from '../src/game/store'
+import { openDialogue, chooseDialogue, choiceViews } from '../src/game/logic'
+import { ARCHETYPES } from '../src/game/rules'
+import { heightAt } from '../src/engine/terrain'
+import { chunkSpecs } from '../src/engine/sites'
+
+const DYN = new Set(['prop', 'pickup', 'container', 'terminal', 'door', 'device', 'secret', 'lift', 'enemy', 'npc'])
+X.scene = new THREE.Scene(); X.camera = new THREE.PerspectiveCamera(75, 1.7, 0.1, 5000)
+X.props = []; X.actors = []; X.interactables = []; X.projectiles = []; X.noises = []; X.propMods = {}; X.fxLights = []; X.fxMeshes = []; X.lifts = []; X.doors = []; X.ts = 1; X.now = 0; X.raidAlarm = 0
+X.phys = await Physics.create()
+const k = X.phys.world.createCharacterController(0.02)
+k.setUp({ x: 0, y: 1, z: 0 }); k.enableAutostep(0.42, 0.2, false); k.enableSnapToGround(0.3); k.setMaxSlopeClimbAngle(Math.PI * 0.3); k.setMinSlopeSlideAngle(Math.PI * 0.38); k.setApplyImpulsesToDynamicBodies(true); k.setCharacterMass(80)
+X.ctrl = k
+X.atmo = new Atmosphere(X.scene, 0) as any
+for (let i = 0; i < 3; i++) X.fxLights.push({ l: new THREE.PointLight(), t: 0, max: 1, i: 1 })
+X.world = new World(X.scene, X.phys)
+X.world.onActivate = (c) => { for (const sp of c.specs) if (DYN.has(sp.k)) spawnSpec(sp, c.key) }
+X.world.onDeactivate = () => {}
+const eng = new Engine()
+const { createPlayer } = await import('../src/engine/player')
+createPlayer(0, 3, 58)
+initViewModel()
+const a = ARCHETYPES[2]
+const t0 = performance.now()
+eng.newGame({ name: 'Тест', gender: 'x', look: 0, archetype: a.id, background: 'courier', special: a.special, invested: {}, tagged: a.tagged, level: 1, xp: 0, skillPoints: 0, perkPoints: 0, perks: [] })
+console.log('newGame ms', Math.round(performance.now() - t0), 'chunks', X.world.chunks.size, 'actors', X.actors.length, 'interactables', X.interactables.length, 'props', X.props.length)
+useGame.setState({ locked: true })
+const P = X.player
+const cam = () => { X.camera.position.set(P.pos.x, P.pos.y + 0.7, P.pos.z); X.camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ'); X.camera.updateMatrixWorld(true) }
+const step = (n: number) => { for (let i = 0; i < n; i++) { cam(); eng.fixedStep(1 / 60) } }
+step(120)
+console.log('after settle pos', P.pos.toArray().map((v) => +v.toFixed(2)), 'grounded', P.grounded, 'ground y', heightAt(P.pos.x, P.pos.z).toFixed(2))
+Input.keys.add('KeyW'); P.yaw = 0
+const z0 = P.pos.z
+step(300)
+console.log('walked z', (z0 - P.pos.z).toFixed(1), 'pos', P.pos.toArray().map((v) => +v.toFixed(1)), 'hp', G().hp)
+Input.keys.delete('KeyW')
+// гейт: бегом на север сквозь забор?
+console.log('sites near gate: actors', X.actors.map((x) => x.name).join(','))
+// диалог
+openDialogue('crowe'); console.log('dialogue choices', choiceViews().map((v) => v.label).join(' | '))
+chooseDialogue(0); chooseDialogue(2); console.log('quests', JSON.stringify(Object.keys(G().quests)), 'stage', G().quests.main_power?.stage)
+useGame.setState({ dialogue: null })
+// стрельба
+updateViewModel(0.016); for (let i = 0; i < 30; i++) updateViewModel(0.05)
+P.pitch = 0; P.yaw = Math.PI; P.pos.set(0, heightAt(0, 70) + 0.95, 70); P.prev.copy(P.pos); P.body.setTranslation({ x: 0, y: P.pos.y, z: 70 }, true)
+step(10)
+const w = currentWeapon(); console.log('weapon', w.name, 'mag', G().mags[w.id])
+const e = spawnEnemy({ id: 'test_e', k: 'enemy', type: 'raider', x: 0, y: heightAt(0, 84), z: 84, alert: true } as any, 'test')!
+e.yaw = Math.PI
+step(60)
+console.log('enemy state after 1s', e.state, 'los', e.hasLos, 'dist', e.dist.toFixed(1))
+const hp0 = G().hp
+const aim = (t: any) => { const dx = t.pos.x - P.pos.x, dz = t.pos.z - P.pos.z; P.yaw = Math.atan2(-dx, -dz); P.pitch = Math.atan2(t.pos.y + 1.1 - (P.pos.y + 0.7), Math.hypot(dx, dz)) }
+for (let i = 0; i < 900; i++) { if (!e.dead) aim(e); cam(); eng.fixedStep(1 / 60); if (i % 12 === 0 && !e.dead) { tryFire() } if (i === 300) useGame.setState({ hp: 135 }) }
+console.log('enemy hp', e.hp, 'dead', e.dead, 'state', e.state, 'player hp', Math.round(G().hp), 'was', hp0, 'props', X.props.length, 'kills', G().stats.kills, 'mag', G().mags[w.id], 'xp', G().character.xp)
+const corpse = X.props.find((p) => p.kind === 'corpse'); console.log('corpse', !!corpse, 'loot', JSON.stringify(corpse?.corpse?.loot), 'lootInteract', X.interactables.some((i) => i.kind === 'corpse'))
+// граната
+const { throwGrenade, tryGrab } = await import('../src/engine/player')
+const e2 = spawnEnemy({ id: 'test_e2', k: 'enemy', type: 'hound', x: 0, y: heightAt(0, 72) , z: 76 } as any, 'test')!
+const { explode } = await import('../src/engine/combat'); explode(new THREE.Vector3(0, 1, e2.pos.z + 1.5), 8, 130, 'player'); step(5)
+console.log('grenade: e2 hp', Math.round(e2.hp), '/', e2.maxHp, 'dead', e2.dead, 'player hp', Math.round(G().hp), 'grenades left', G().inventory.g_frag)
+// хват ящика
+const { spawnProp } = await import('../src/engine/interact')
+const cr = spawnProp('crate_t', 'crate', 'rust', 0, heightAt(0, 72) + 0.6, 72.5, 1)!
+useGame.setState({ hp: 135 }); P.dead = false; useGame.setState({ gameOver: false }); step(60); P.pitch = -0.2; cam()
+P.pitch = -0.6; cam(); tryGrab(); console.log('held', !!P.held, 'mass', Math.round(cr.mass))
+step(60)
+const t = cr.body.translation(); console.log('crate pos', t.x.toFixed(1), t.y.toFixed(1), t.z.toFixed(1), 'player', P.pos.x.toFixed(1), P.pos.y.toFixed(1), P.pos.z.toFixed(1))
+// стриминг
+const t1 = performance.now()
+for (const [x, z] of [[2000, 2000], [2064, 2000], [2128, 2000], [2192, 2060]]) { P.pos.set(x, heightAt(x, z) + 1, z); P.prev.copy(P.pos); X.world.update(x, z, 1); X.world.update(x, z, 1); X.world.update(x, z, 1) }
+console.log('stream 4 hops ms', Math.round(performance.now() - t1), 'chunks', X.world.chunks.size)
+let tot = 0, cnt = 0
+for (let i = 0; i < 60; i++) { const s = performance.now(); X.world.update(2192 + i * 7, 2060, 1); tot += performance.now() - s; cnt++ }
+console.log('avg world.update ms', (tot / cnt).toFixed(2))
+console.log('specs hub chunk0,0', chunkSpecs(0, 0).length, 'archive chunk', chunkSpecs(5, -1).length)
+const sp = X.props.length; P.fireCd = 0; const { count } = await import('../src/game/logic'); useGame.setState({ inventory: { ...G().inventory, g_frag: 1 } }); throwGrenade(); step(220); console.log('grenade thrown props', sp, '->', X.props.length, 'frag left', count('g_frag'))
+console.log('snapshot keys', Object.keys(eng.snapshot()).length)
+
+// проход через «технологический проём» забора хаба
+{
+  const x = -40, z = -21.7
+  X.world.warm(x, z, 2)
+  useGame.setState({ hp: 135 }); P.dead = false
+  P.pos.set(x, heightAt(x, z) + 0.95, z); P.prev.copy(P.pos); P.body.setTranslation({ x, y: P.pos.y, z }, true); P.yaw = Math.PI / 2; P.vel.set(0, 0, 0)
+  Input.keys.add('KeyW'); step(360); Input.keys.delete('KeyW')
+  console.log('fence gap walk: x', P.pos.x.toFixed(1), '(<-52 means passed)')
+}
+// вентиляция Объекта К: прыжок с ящика
+{
+  const ax = 330, az = -10
+  X.world.warm(ax - 17, az - 4, 2)
+  for (const p of [...X.props]) if (p.id.includes('archive')) { /* ящики уже созданы */ }
+  const cr0 = X.props.find((p) => p.kind === 'crate' && Math.abs(p.body.translation().x - (ax - 15.9)) < 0.6 && Math.abs(p.body.translation().z - (az - 4)) < 0.6); console.log('near crate', !!cr0, cr0 && cr0.body.translation().y.toFixed(2))
+  const cx = ax - 16.6, cz = az - 4
+  P.pos.set(cx, heightAt(cx, cz) + 1.0 + 0.95, cz); P.prev.copy(P.pos); P.body.setTranslation({ x: cx, y: P.pos.y, z: cz }, true); P.yaw = -Math.PI / 2; P.vel.set(0, 0, 0)
+  step(30)
+  console.log('on crate? y', P.pos.y.toFixed(2), 'x', P.pos.x.toFixed(2))
+  Input.keys.add('KeyW')
+  let maxY = 0
+  for (let i = 0; i < 420; i++) { cam(); eng.fixedStep(1 / 60); maxY = Math.max(maxY, P.pos.y); if (P.pos.x > ax - 14) break }
+  Input.keys.clear()
+  console.log('vent route: final x', (P.pos.x - ax).toFixed(1), 'z', (P.pos.z - az).toFixed(1), 'maxY', maxY.toFixed(2), '(inside if x > -14.6)', 'crates', X.props.filter((p) => p.kind === 'crate').length)
+}
+process.exit(0)
