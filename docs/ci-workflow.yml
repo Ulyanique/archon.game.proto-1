@@ -20,6 +20,8 @@ jobs:
         run: npm run typecheck
       - name: Баланс (rules/economy/xp)
         run: npm run test:balance
+      - name: Песочница баланса (бой 1v1 со всеми врагами)
+        run: npm run test:sandbox
       - name: Навигация (navgrid + A*)
         run: npm run test:nav
       - name: Анимации (автомат состояний)
