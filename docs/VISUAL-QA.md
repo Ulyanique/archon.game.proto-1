@@ -55,7 +55,11 @@ node tools/shot.mjs http://127.0.0.1:4173/ /tmp/npc.png game 1 \
    (`gl=none,angle=none not found in allowed implementations`).
 3. **Pointer lock в headless не выдаётся.** Стенд диспатчит `pointerlockchange` вручную,
    иначе HUD и view-model остаются выключенными.
-4. **SwiftShader — софтверный рендер**, 0.3–3 FPS. Это не показатель реальной
+4. **Память.** В песочнице ~4 ГБ без swap, и SwiftShader со сценой уходит в OOM-килл
+   (chromium умирает на ~3.4 ГБ, снимок падает с `Target closed`). Стенд запускает
+   браузер с `--max-old-space-size=768`, `--renderer-process-limit=1` и кадром 1024×640.
+   Размер кадра и лишние флаги: `SHOT_W`, `SHOT_H`, `SHOT_ARGS`.
+5. **SwiftShader — софтверный рендер**, 0.3–3 FPS. Это не показатель реальной
    производительности: по FPS стенд судить нельзя, только по картинке,
    `draw calls` и `triangles`.
 
