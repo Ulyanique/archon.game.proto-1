@@ -1,6 +1,6 @@
 // Ядро игры: рендерер (WebGL2), игровой цикл с фиксированным шагом физики, освещение, ввод, сохранения
 import * as THREE from 'three'
-import { X, updateFx, flashLight } from './ctx'
+import { X, updateFx } from './ctx'
 import { Physics } from './physics'
 import { World, Atmosphere, MegaManager, lampMats, lampColor } from './world'
 import { heightAt, radAt, siteAt } from './terrain'
@@ -14,13 +14,11 @@ import {
   tryGrab, releaseHeld, currentWeapon, camForward, eyeOffset, tacticalTarget, Carry, down,
 } from './player'
 import { G, useGame, type TabId } from '../game/store'
-import { bus, advanceTime, weightOf, carryMax, openDialogue, hasPerk, addItem, equipWeapon, setFlag } from '../game/logic'
+import { bus, advanceTime, weightOf, carryMax, openDialogue, hasPerk, equipWeapon } from '../game/logic'
 import { derived, type Character } from '../game/rules'
-import { QUESTS } from '../game/story'
 import { writeSave, readSave } from './saves'
 import { noise2, smooth } from './noise'
 import { CHUNK } from './terrain'
-import { RAPIER } from './physics'
 
 const STEP = 1 / 60
 const DAY_SECONDS = 1920
@@ -141,9 +139,8 @@ export class Engine {
     window.addEventListener('wheel', (e) => { if (G().locked && G().screen === 'game') cycleWeapon(e.deltaY > 0 ? 1 : -1) }, { passive: true })
     window.addEventListener('contextmenu', (e) => e.preventDefault())
     bus.on('drop', (id: string, n: number) => {
-      const P = X.player; camForward(this._f)
+      camForward(this._f)
       spawnDrop(id, n, X.camera.position.clone().addScaledVector(this._f, 1.0), this._f.clone().multiplyScalar(3))
-      void P
     })
     bus.on('recruit', () => spawnCompanion())
     bus.on('companion_leave', () => removeCompanion())
@@ -220,7 +217,7 @@ export class Engine {
     useGame.setState({
       character: { ...ch, skillPoints: 0, perkPoints: 0 }, hp: d.hpMax, stamina: d.staminaMax, ap: d.apMax, hunger: 0, thirst: 0, rad: 0, bleeding: false, infection: false,
       inventory: inv, equipped: { weapon: 'w_pistol', armor: inv.ar_coat ? 'ar_coat' : 'ar_jumpsuit' }, quick: ['w_pistol', 'w_crowbar', 'm_stim', 'm_bandage', null, null, null, null], mags: { w_pistol: 12, w_smg: 30, w_shotgun: 6 }, cond: {},
-      money: 60 + (ch.background === 'courier' ? 40 : 0) + (ch.archetype === 'diplomat' ? 100 : 0), flags: { power: 0.35 }, quests: {}, rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 },
+      money: 140 + (ch.background === 'courier' ? 60 : 0) + (ch.archetype === 'diplomat' ? 120 : 0), flags: { power: 0.35 }, quests: {}, rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 },
       lore: ['archon'], discovered: [], companion: { id: 'kira', active: false, approval: 0, waiting: false, present: false }, time: 9.5, economy: { energy: 0.25, food: 0, water: 0, metal: 0, electronics: 0, medical: 0 }, stats: { kills: 0, peaceful: 0, secrets: 0 },
       log: [], notes: [], gameOver: false, tactical: false, dialogue: null, terminal: null, shop: null, menu: null, paused: false, screen: 'game', intro: true, target: null, hacked: {},
     })
@@ -351,8 +348,9 @@ export class Engine {
     let st = s.stamina
     if (P.sprint && P.moving) st -= 14 * dt; else if (P.breath) st -= 6 * dt; else st += (s.hunger > 90 || s.thirst > 90 ? 6 : 17) * dt * (s.infection ? 0.6 : 1)
     upd.stamina = Math.max(0, Math.min(d.staminaMax, st))
-    // AP
-    if (!s.tactical) upd.ap = Math.min(d.apMax, s.ap + (d.apMax / 6) * dt); else if (hasPerk('quick')) upd.ap = Math.min(d.apMax, s.ap + 0.12 * dt)
+    // AP: в тактике медленная базовая регенерация (с перком — вдвое быстрее)
+    if (!s.tactical) upd.ap = Math.min(d.apMax, s.ap + (d.apMax / 6) * dt)
+    else upd.ap = Math.min(d.apMax, s.ap + (hasPerk('quick') ? 0.7 : 0.35) * dt)
     // здоровье
     let hp = s.hp
     const k = s.settings.survival
@@ -529,12 +527,15 @@ export class Engine {
     }
     const dis = s.discovered
     const cx = Math.floor(P.pos.x / CHUNK) + ',' + Math.floor(P.pos.z / CHUNK)
-    const patch: any = { pose: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw }, radar, threat: this.threatSmooth, target }
-    if (!dis.includes(cx)) patch.discovered = [...dis, cx]
-    // открытие карты вокруг игрока (радиус 2 чанка)
+    const patch: any = { pose: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw }, radar, threat: this.threatSmooth, target, aiming: P.aiming }
+    if (!dis.includes(cx)) {
+      // открытие карты вокруг игрока (радиус 2 чанка); кап — чтобы сейв не пух бесконечно
+      const extra: string[] = []
+      const ccx = Math.floor(P.pos.x / CHUNK), ccz = Math.floor(P.pos.z / CHUNK)
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const k = ccx + i + ',' + (ccz + j); if (!dis.includes(k)) extra.push(k) }
+      patch.discovered = [...dis, ...extra].slice(-3000)
+    }
     useGame.setState(patch)
-    void QUESTS; void addItem; void setFlag; void RAPIER; void flashLight
-    if (!dis.includes(cx)) { const extra: string[] = []; const ccx = Math.floor(P.pos.x / CHUNK), ccz = Math.floor(P.pos.z / CHUNK); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const k = ccx + i + ',' + (ccz + j); if (!G().discovered.includes(k)) extra.push(k) } if (extra.length) useGame.setState({ discovered: [...G().discovered, ...extra] }) }
   }
 }
 const _dir = new THREE.Vector3()

@@ -117,7 +117,7 @@ export function spawnSpec(s: Spec, key: string) {
   const O = objs(key)
   switch (s.k) {
     case 'prop': {
-      const p = spawnProp(s.id, s.type, s.kind ?? 'rust', s.x, s.y, s.z, s.size ?? 1, key); if (p) { O.meshes.length; }
+      spawnProp(s.id, s.type, s.kind ?? 'rust', s.x, s.y, s.z, s.size ?? 1, key)
       break
     }
     case 'pickup': {
@@ -134,10 +134,10 @@ export function spawnSpec(s: Spec, key: string) {
       addInteract(key, { id: s.id, kind: 'terminal', radius: 0.8, pos: () => _p.set(s.x, s.y + 0.9, s.z), prompt: () => 'Использовать терминал', act: () => { audio.sfx('term'); useGame.setState({ terminal: { id: s.term } }) } })
       break
     }
-    case 'door': spawnDoor(s, key, O); break
+    case 'door': spawnDoor(s, key); break
     case 'device': spawnDevice(s, key, O); break
-    case 'secret': spawnSecret(s, key, O); break
-    case 'lift': spawnLift(s, key, O); break
+    case 'secret': spawnSecret(s, key); break
+    case 'lift': spawnLift(s, key); break
     case 'enemy': spawnEnemy(s, key); break
     case 'npc': spawnNpc(s, key); break
   }
@@ -193,8 +193,7 @@ function spawnContainer(s: Spec, key: string, O: ReturnType<typeof objs>) {
 }
 
 // ───────────── двери ─────────────
-function spawnDoor(s: Spec, key: string, O: ReturnType<typeof objs>) {
-  void O
+function spawnDoor(s: Spec, key: string) {
   const mesh = doorMesh(s.w, s.h); mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.ry; X.scene.add(mesh)
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.ry)
   const rb = X.phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(s.x, s.y + s.h / 2, s.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }))
@@ -244,8 +243,7 @@ export function updateDoors(dt: number) {
 
 // ───────────── секреты ─────────────
 const secrets: { s: Spec; mesh: THREE.Mesh; body: RAPIER.RigidBody; key: string; open: number }[] = []
-function spawnSecret(s: Spec, key: string, O: ReturnType<typeof objs>) {
-  void O
+function spawnSecret(s: Spec, key: string) {
   const m = new THREE.MeshStandardMaterial({ color: s.floor ? '#8a8a82' : '#a4837a', roughness: 0.95, emissive: '#ffcc66', emissiveIntensity: 0 })
   const mesh = new THREE.Mesh(s.floor ? new THREE.BoxGeometry(s.w, 0.06, s.w) : boxGeo(s.w, s.h, 0.32), m)
   mesh.position.set(s.x, s.y + (s.floor ? 0.03 : s.h / 2), s.z); mesh.rotation.y = s.ry; mesh.receiveShadow = true; X.scene.add(mesh)
@@ -281,8 +279,7 @@ export function updateSecrets(dt: number) {
 }
 
 // ───────────── лифты ─────────────
-function spawnLift(s: Spec, key: string, O: ReturnType<typeof objs>) {
-  void O
+function spawnLift(s: Spec, key: string) {
   const sz = s.size
   const g = new THREE.Group()
   const top = new THREE.Mesh(boxGeo(sz, 0.3, sz), mat('metal')); g.add(top)

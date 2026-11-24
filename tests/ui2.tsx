@@ -15,9 +15,15 @@ const a = ARCHETYPES[1]
 useGame.setState({ screen: 'game', character: { name: 'T', gender: 'x', look: 0, archetype: a.id, background: 'courier', special: a.special, invested: {}, tagged: a.tagged, level: 3, xp: 400, skillPoints: 4, perkPoints: 1, perks: [] }, inventory: { w_pistol: 1, a_9mm: 20, m_stim: 2, c_scrap: 4, doc_recipe_ammo: 1, f_ration: 1, w_shotgun: 1, ar_plates: 1 }, quick: ['w_pistol', null, null, null, null, null, null, null], lore: ['archon', 'powerline'], discovered: ['0,0', '0,1'], quests: { main_power: { stage: 'search', status: 'active', log: ['x'] } } })
 const root = document.getElementById('root')!
 const r = createRoot(root)
+let bad = 0
 const show = async (n: string, el: any, fn?: () => void) => {
   const before = errs.length
-  try { await act(async () => { fn?.(); r.render(el); await new Promise((s) => setTimeout(s, 30)) }); console.log(errs.length > before ? 'ERR ' : 'OK  ', n, root.innerHTML.length, errs.slice(before).join(' | ')) } catch (e: any) { console.log('THROW', n, e.message.split('\n')[0]) }
+  try {
+    await act(async () => { fn?.(); r.render(el); await new Promise((s) => setTimeout(s, 30)) })
+    const err = errs.length > before
+    if (err) bad++
+    console.log(err ? 'ERR ' : 'OK  ', n, root.innerHTML.length, errs.slice(before).join(' | '))
+  } catch (e: any) { bad++; console.log('THROW', n, e.message.split('\n')[0]) }
 }
 await show('hud', <Hud />)
 await show('title', <Title ready />)
@@ -27,7 +33,8 @@ for (const t of ['character', 'inventory', 'skills', 'perks', 'quests', 'map', '
 await show('dialogue', <DialogueUI />, () => openDialogue('crowe'))
 await show('dialogue gk', <DialogueUI />, () => openDialogue('gatekeeper', 'door'))
 await show('dialogue kira', <DialogueUI />, () => openDialogue('kira'))
-await show('shop', <ShopUI />, () => useGame.setState({ shop: { id: 'oskar', npcName: 'x' }, dialogue: null }))
+await show('shop', <ShopUI />, () => useGame.setState({ shop: { id: 'oskar', npcName: 'x' }, dialogue: null, money: 500 }))
 for (const id of ['admin', 'church', 'archive_door', 'archive_main', 'relay', 'raider', 'gen', 'proc:1:2', 'bunkerX']) await show('term:' + id, <TerminalUI />, () => useGame.setState({ terminal: { id }, hacked: { ...useGame.getState().hacked } }))
 console.error = oe
-process.exit(0)
+console.log(bad ? `UI FAILS ${bad}` : 'UI OK')
+process.exit(bad ? 1 : 0)

@@ -269,8 +269,7 @@ export function choiceViews(): ChoiceView[] {
     if (c.check) {
       const sk = SKILLS.find((k) => k.id === c.check!.skill)!
       const prev = s.flags['chk:' + c.check.id]
-      tag = `${sk.name} ${c.check.diff}`
-      if (hasPerk('analyst')) tag += ` · ${checkChance(s.character, c.check.skill, c.check.diff, extraSkill(c.check.skill))}%`
+      tag = `${sk.name} ${c.check.diff} · ${checkChance(s.character, c.check.skill, c.check.diff, extraSkill(c.check.skill))}%`
       if (prev && prev !== 'success') { disabled = true; tag += ' · попытка использована' }
       else if (prev === 'success') tag += ' · ✔'
     }
@@ -374,10 +373,13 @@ function scarcityFor(shopId: string, itemId: string): number {
   const r = key ? res[key] : undefined
   return r ? (G().economy[r] ?? 0) : 0
 }
+/** Фракция владельца лавки — её репутация влияет на цены */
+const SHOP_FACTION: Record<string, string> = { oskar: 'settlers', mama: 'settlers' }
+
 export function shopPrice(shopId: string, itemId: string, buying: boolean) {
   const s = G()
-  const fac = shopId === 'mama' ? 'cult' : 'settlers'
-  return priceOf(ITEMS[itemId].value, buying, skillNow('barter'), scarcityFor(shopId, itemId), s.rep[fac === 'cult' ? 'settlers' : 'settlers'] ?? 0, hasPerk('manipulator'))
+  const fac = SHOP_FACTION[shopId] ?? 'settlers'
+  return priceOf(ITEMS[itemId].value, buying, skillNow('barter'), scarcityFor(shopId, itemId), s.rep[fac] ?? 0, hasPerk('manipulator'))
 }
 export function buyItem(shopId: string, itemId: string, n = 1) {
   const st = shopStock(shopId); const have = st[itemId] ?? 0
@@ -404,12 +406,10 @@ export function sellItem(shopId: string, itemId: string, n = 1) {
 
 // ───── крафт ─────
 export function recipeStatus(r: Recipe): string | null {
-  const s = G()
   if (r.req && !hasItem(r.req)) return 'Нужны чертежи'
   if (r.perk && !hasPerk(r.perk)) return 'Нужен перк: ' + PERKS.find((p) => p.id === r.perk)?.name
   if (r.skill && skillNow(r.skill[0]) < r.skill[1]) return `${SKILLS.find((k) => k.id === r.skill![0])!.name} ${r.skill[1]}`
   for (const [id, n] of Object.entries(r.needs)) if (count(id) < n) return 'Не хватает: ' + ITEMS[id].name
-  void s
   return null
 }
 export function craft(id: string) {

@@ -13,6 +13,12 @@ import { ARCHETYPES } from '../src/game/rules'
 import { heightAt } from '../src/engine/terrain'
 import { chunkSpecs } from '../src/engine/sites'
 
+let fails = 0
+const check = (name: string, cond: any, info = '') => {
+  if (cond) console.log('ok   ' + name, info)
+  else { fails++; console.log('FAIL ' + name, info) }
+}
+
 const DYN = new Set(['prop', 'pickup', 'container', 'terminal', 'door', 'device', 'secret', 'lift', 'enemy', 'npc'])
 X.scene = new THREE.Scene(); X.camera = new THREE.PerspectiveCamera(75, 1.7, 0.1, 5000)
 X.props = []; X.actors = []; X.interactables = []; X.projectiles = []; X.noises = []; X.propMods = {}; X.fxLights = []; X.fxMeshes = []; X.lifts = []; X.doors = []; X.ts = 1; X.now = 0; X.raidAlarm = 0
@@ -39,15 +45,19 @@ const cam = () => { X.camera.position.set(P.pos.x, P.pos.y + 0.7, P.pos.z); X.ca
 const step = (n: number) => { for (let i = 0; i < n; i++) { cam(); eng.fixedStep(1 / 60) } }
 step(120)
 console.log('after settle pos', P.pos.toArray().map((v) => +v.toFixed(2)), 'grounded', P.grounded, 'ground y', heightAt(P.pos.x, P.pos.z).toFixed(2))
+check('игрок приземлился', P.grounded)
+check('игрок стоит на земле', Math.abs(P.pos.y - heightAt(P.pos.x, P.pos.z) - 0.9) < 0.6, Math.abs(P.pos.y - heightAt(P.pos.x, P.pos.z)).toFixed(2))
 Input.keys.add('KeyW'); P.yaw = 0
 const z0 = P.pos.z
 step(300)
 console.log('walked z', (z0 - P.pos.z).toFixed(1), 'pos', P.pos.toArray().map((v) => +v.toFixed(1)), 'hp', G().hp)
+check('W двигает игрока вперёд', z0 - P.pos.z > 3, (z0 - P.pos.z).toFixed(1) + ' м')
 Input.keys.delete('KeyW')
 // гейт: бегом на север сквозь забор?
 console.log('sites near gate: actors', X.actors.map((x) => x.name).join(','))
 // диалог
-openDialogue('crowe'); console.log('dialogue choices', choiceViews().map((v) => v.label).join(' | '))
+openDialogue('crowe'); const ch0 = choiceViews(); console.log('dialogue choices', ch0.map((v) => v.label).join(' | '))
+check('диалог отдаёт реплики', ch0.length >= 2, String(ch0.length))
 chooseDialogue(0); chooseDialogue(2); console.log('quests', JSON.stringify(Object.keys(G().quests)), 'stage', G().quests.main_power?.stage)
 useGame.setState({ dialogue: null })
 // стрельба
@@ -63,29 +73,41 @@ const hp0 = G().hp
 const aim = (t: any) => { const dx = t.pos.x - P.pos.x, dz = t.pos.z - P.pos.z; P.yaw = Math.atan2(-dx, -dz); P.pitch = Math.atan2(t.pos.y + 1.1 - (P.pos.y + 0.7), Math.hypot(dx, dz)) }
 for (let i = 0; i < 900; i++) { if (!e.dead) aim(e); cam(); eng.fixedStep(1 / 60); if (i % 12 === 0 && !e.dead) { tryFire() } if (i === 300) useGame.setState({ hp: 135 }) }
 console.log('enemy hp', e.hp, 'dead', e.dead, 'state', e.state, 'player hp', Math.round(G().hp), 'was', hp0, 'props', X.props.length, 'kills', G().stats.kills, 'mag', G().mags[w.id], 'xp', G().character.xp)
+check('враг убит стрельбой', e.dead, 'hp ' + Math.round(e.hp))
+check('патроны расходуются', G().mags[w.id] < w.mag, String(G().mags[w.id]) + '/' + w.mag)
+check('за убийство дают XP', G().character.xp > 0, String(G().character.xp))
 const corpse = X.props.find((p) => p.kind === 'corpse'); console.log('corpse', !!corpse, 'loot', JSON.stringify(corpse?.corpse?.loot), 'lootInteract', X.interactables.some((i) => i.kind === 'corpse'))
+check('с врага падает труп с лутом', !!corpse && (corpse.corpse?.loot?.length ?? 0) > 0)
+check('у трупа есть интерактив', X.interactables.some((i) => i.kind === 'corpse'))
 // граната
 const { throwGrenade, tryGrab } = await import('../src/engine/player')
 const e2 = spawnEnemy({ id: 'test_e2', k: 'enemy', type: 'hound', x: 0, y: heightAt(0, 72) , z: 76 } as any, 'test')!
 const { explode } = await import('../src/engine/combat'); explode(new THREE.Vector3(0, 1, e2.pos.z + 1.5), 8, 130, 'player'); step(5)
 console.log('grenade: e2 hp', Math.round(e2.hp), '/', e2.maxHp, 'dead', e2.dead, 'player hp', Math.round(G().hp), 'grenades left', G().inventory.g_frag)
+check('взрыв гранаты убивает зверя', e2.dead)
 // хват ящика
 const { spawnProp } = await import('../src/engine/interact')
 const cr = spawnProp('crate_t', 'crate', 'rust', 0, heightAt(0, 72) + 0.6, 72.5, 1)!
 useGame.setState({ hp: 135 }); P.dead = false; useGame.setState({ gameOver: false }); step(60); P.pitch = -0.2; cam()
 P.pitch = -0.6; cam(); tryGrab(); console.log('held', !!P.held, 'mass', Math.round(cr.mass))
+check('ящик берётся в руки', !!P.held, 'mass ' + Math.round(cr.mass))
 step(60)
 const t = cr.body.translation(); console.log('crate pos', t.x.toFixed(1), t.y.toFixed(1), t.z.toFixed(1), 'player', P.pos.x.toFixed(1), P.pos.y.toFixed(1), P.pos.z.toFixed(1))
 // стриминг
 const t1 = performance.now()
 for (const [x, z] of [[2000, 2000], [2064, 2000], [2128, 2000], [2192, 2060]]) { P.pos.set(x, heightAt(x, z) + 1, z); P.prev.copy(P.pos); X.world.update(x, z, 1); X.world.update(x, z, 1); X.world.update(x, z, 1) }
-console.log('stream 4 hops ms', Math.round(performance.now() - t1), 'chunks', X.world.chunks.size)
+const hops = Math.round(performance.now() - t1)
+console.log('stream 4 hops ms', hops, 'chunks', X.world.chunks.size)
+check('4 телепорта по 200 м быстрее 3 с', hops < 3000, hops + ' ms')
+check('чанки не копятся', X.world.chunks.size <= 20, String(X.world.chunks.size))
 let tot = 0, cnt = 0
 for (let i = 0; i < 60; i++) { const s = performance.now(); X.world.update(2192 + i * 7, 2060, 1); tot += performance.now() - s; cnt++ }
 console.log('avg world.update ms', (tot / cnt).toFixed(2))
+check('world.update в среднем < 8 мс', tot / cnt < 8, (tot / cnt).toFixed(2) + ' ms')
 console.log('specs hub chunk0,0', chunkSpecs(0, 0).length, 'archive chunk', chunkSpecs(5, -1).length)
 const sp = X.props.length; P.fireCd = 0; const { count } = await import('../src/game/logic'); useGame.setState({ inventory: { ...G().inventory, g_frag: 1 } }); throwGrenade(); step(220); console.log('grenade thrown props', sp, '->', X.props.length, 'frag left', count('g_frag'))
 console.log('snapshot keys', Object.keys(eng.snapshot()).length)
+check('снапшот состояния не пустой', Object.keys(eng.snapshot()).length > 10)
 
 // проход через «технологический проём» забора хаба
 {
@@ -95,6 +117,7 @@ console.log('snapshot keys', Object.keys(eng.snapshot()).length)
   P.pos.set(x, heightAt(x, z) + 0.95, z); P.prev.copy(P.pos); P.body.setTranslation({ x, y: P.pos.y, z }, true); P.yaw = Math.PI / 2; P.vel.set(0, 0, 0)
   Input.keys.add('KeyW'); step(360); Input.keys.delete('KeyW')
   console.log('fence gap walk: x', P.pos.x.toFixed(1), '(<-52 means passed)')
+check('проход в заборе проходим', P.pos.x < -52, `x ${P.pos.x.toFixed(1)}`)
 }
 // вентиляция Объекта К: прыжок с ящика
 {
@@ -112,4 +135,5 @@ console.log('snapshot keys', Object.keys(eng.snapshot()).length)
   Input.keys.clear()
   console.log('vent route: final x', (P.pos.x - ax).toFixed(1), 'z', (P.pos.z - az).toFixed(1), 'maxY', maxY.toFixed(2), '(inside if x > -14.6)', 'crates', X.props.filter((p) => p.kind === 'crate').length)
 }
-process.exit(0)
+console.log(fails ? `\nSIM FAILS ${fails}` : '\nSIM OK')
+process.exit(fails ? 1 : 0)

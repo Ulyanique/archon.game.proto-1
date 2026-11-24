@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGame, BINDING_NAMES, DEFAULT_BINDINGS, type TabId, type Settings } from '../game/store'
 import { ITEMS, CAT_NAMES, WEAPONS, RECIPES, SCRAP_YIELD, type ItemCat } from '../game/data'
 import {
-  SPECIAL_INFO, SKILLS, PERKS, FACTIONS, BACKGROUNDS, derived, skillValue, skillBase, xpForLevel, fmtTime, type SkillId,
+  SPECIAL_INFO, SKILLS, PERKS, FACTIONS, BACKGROUNDS, derived, skillValue, skillBase, xpForLevel, type SkillId,
 } from '../game/rules'
 import {
-  useItem, dropItem, assignQuick, spendSkill, takePerk, perkAvailable, weightOf, carryMax, craft, recipeStatus, scrapItem, repairWeapon, skillNow, bus, questMarkers,
+  useItem, dropItem, assignQuick, spendSkill, takePerk, perkAvailable, weightOf, carryMax, craft, recipeStatus, scrapItem, repairWeapon, skillNow, questMarkers,
 } from '../game/logic'
 import { QUESTS, LORE, NPCS } from '../game/story'
 import { Bar, Tag, Title, repLabel } from './kit'
@@ -459,4 +459,3 @@ export function SystemTab({ pause }: { pause?: boolean }) {
     </div>
   )
 }
-void bus; void fmtTime

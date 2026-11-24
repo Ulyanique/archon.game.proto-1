@@ -1,0 +1,28 @@
+# Конфиг CI для ARCHON. Скопируйте в .github/workflows/ci.yml (нужно право workflows).
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Типы
+        run: npm run typecheck
+      - name: Баланс (rules/economy/xp)
+        run: npm run test:balance
+      - name: UI-рендер (jsdom)
+        run: npm run test:ui
+      - name: Симуляция движка (Rapier, без DOM)
+        run: npm run test:sim
+      - name: Сборка
+        run: npm run build

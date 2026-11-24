@@ -78,6 +78,7 @@ export interface GameState {
   notes: Note[]
   log: string[]
   tactical: boolean
+  aiming: boolean
   aimPart: 'head' | 'torso' | 'arms' | 'legs'
   interactPrompt: string | null
   target: { name: string; hp: number; max: number; part?: string; chance?: number } | null
@@ -107,7 +108,7 @@ export const useGame = create<GameState>((set, get) => ({
   flags: {}, quests: {}, rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 }, lore: [], discovered: [],
   companion: { id: 'kira', active: false, approval: 0, waiting: false, present: false },
   time: 9.5, economy: { energy: 0.25, food: 0, water: 0, metal: 0, electronics: 0, medical: 0 },
-  settings: loadSettings(), notes: [], log: [], tactical: false, aimPart: 'torso', interactPrompt: null, target: null, pose: { x: 0, y: 0, z: 0, yaw: 0 }, radar: [], fps: 0, holdPrompt: null, intro: false, hudMsg: null, threat: 0, gameOver: false,
+  settings: loadSettings(), notes: [], log: [], tactical: false, aiming: false, aimPart: 'torso', interactPrompt: null, target: null, pose: { x: 0, y: 0, z: 0, yaw: 0 }, radar: [], fps: 0, holdPrompt: null, intro: false, hudMsg: null, threat: 0, gameOver: false,
   hacked: {}, known: [], stats: { kills: 0, peaceful: 0, secrets: 0 },
   set: (p) => set(p),
   patch: (fn) => set(fn(get())),

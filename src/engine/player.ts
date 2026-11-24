@@ -241,7 +241,8 @@ export function throwGrenade() {
 export function setTactical(on: boolean) {
   const s = G()
   if (s.tactical === on) return
-  useGame.setState({ tactical: on, ap: on ? derived(s.character).apMax : s.ap })
+  // AP не пополняется при входе — иначе режим абузится переключением Q
+  useGame.setState({ tactical: on })
   s.note(on ? 'Тактический режим: время замедлено, действия расходуют AP (V — часть тела)' : 'Реальное время', 'info')
   audio.sfx('click')
 }
@@ -285,7 +286,7 @@ export function releaseHeld(throwIt: boolean) {
     makeNoise(P.pos, 20)
   }
 }
-function updateHeld(dt: number) {
+function updateHeld() {
   const P = X.player; const pr = P.held; if (!pr) return
   if (pr.dead) { P.held = null; return }
   camForward(_f)
@@ -301,7 +302,6 @@ function updateHeld(dt: number) {
   const k = 12
   pr.body.setLinvel({ x: _d.x * k, y: _d.y * k, z: _d.z * k }, true)
   pr.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
-  void dt
 }
 
 // ───── перемещение (фиксированный шаг) ─────
@@ -365,7 +365,7 @@ export function stepPlayer(dt: number) {
     if (P.stepDist > (P.sprint ? 2.6 : 2.0)) { P.stepDist = 0; audio.sfx('step'); makeNoise(P.pos, P.crouch ? 3 : P.sprint ? 24 : 11) }
   }
   P.body.setNextKinematicTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z })
-  updateHeld(dt)
+  updateHeld()
 }
 
 // ───── ввод, не зависящий от шага ─────

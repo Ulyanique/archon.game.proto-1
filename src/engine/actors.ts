@@ -32,6 +32,8 @@ export class Actor {
   stun = 0; slow = 0; armDebuff = 0; fireCd = 0.6; coverPos: THREE.Vector3 | null = null; coverT = 0; strafe = 1; strafeT = 0; steerCache = new THREE.Vector3(); steerT = 0; blockedT = 0
   walkPhase = 0; talking = false; lastHurt = -99; downed = 0; lastNoise = 0; hasLos = false; losT = 0; dist = 99; chunk?: string; idleT = 0; speedNow = 0
   hover = 0; wanderT = 0; healT = 0; chatT = 40; wasHit = false; unarmed = false; lastPos = new THREE.Vector3(); stuckT = 0; muzzlePos = new THREE.Vector3()
+  /** множитель урона от «яруса опасности» (растёт с удалением от хаба) */
+  dmgMul = 1; tier = 1
 
   get disabled() {
     const f = G().flags
@@ -74,7 +76,6 @@ export class Actor {
     if (this.kind === 'companion' && this.hp <= 0) { this.hp = 1; this.downed = 20; this.state = 'downed'; G().note('Кира ранена и выбыла из боя', 'warn'); return }
     useGame.setState({ target: { name: this.name, hp: Math.max(0, this.hp), max: this.maxHp, part } })
     if (this.hp <= 0) this.die(dir, momentum, owner === 'explosion' ? 'explosion' : owner)
-    void point
   }
   provoke() {
     if (this.hostile) return
@@ -332,7 +333,7 @@ export class Actor {
         if (!hostile) { this.state = 'idle'; break }
         const away = this.pos.clone().sub(P.pos).setY(0).normalize()
         this.walkTo(this.pos.x + away.x * 8, this.pos.z + away.z * 8, speed * 1.1, dt, 0.5)
-        if (this.hasLos && this.fireCd <= 0 && this.dist < weapon.range) { this.fireCd = 60 / weapon.rpm * 3; this.shoot(weapon, this.targetPoint(), 'enemy') }
+        if (this.hasLos && this.fireCd <= 0 && this.dist < weapon.range) { this.fireCd = 60 / weapon.rpm * 3; this.shoot(weapon, this.targetPoint(), 'enemy', this.dmgMul) }
         if (this.hp > this.maxHp * 0.55 || this.stateT > 12) this.state = 'engage'
         break
       }
@@ -374,12 +375,11 @@ export class Actor {
           if (def.kind === 'drone') this.pivotSpin(dt)
           if (this.hasLos && dist < weapon.range && this.fireCd <= 0 && (!this.coverPos || this.coverT > 1.2)) {
             this.fireCd = 60 / weapon.rpm * (def.kind === 'human' ? 1.3 + Math.random() : 1.5)
-            this.shoot(weapon, tp, 'enemy')
+            this.shoot(weapon, tp, 'enemy', this.dmgMul)
           }
         }
       }
     }
-    void g
   }
   lastWander?: [number, number]
   attackAnim = 0
@@ -435,16 +435,40 @@ function makeActor(kind: 'npc' | 'enemy' | 'companion', id: string, name: string
   return a
 }
 
+/** Ярус опасности по расстоянию от хаба: 150 м → 1.0, 1800 м → 2.2.
+    Опыт растёт линейно с ярусом, поэтому дальние сайты оправдывают риск. */
+export function dangerTier(x: number, z: number): { tier: number; mul: number } {
+  const d = Math.hypot(x, z)
+  const t = Math.max(0, Math.min(1, (d - 150) / 1650))
+  const tier = 1 + Math.round(t * 4) / 4
+  return { tier, mul: 1 + (tier - 1) * 1.6 }
+}
+
+function scaleEnemy(base: EnemyDef, spec: Spec): { def: EnemyDef; tier: number; dmgMul: number } {
+  const guard = spec.guard === 'archive'
+  const { tier, mul } = guard ? { tier: 1, mul: 1 } : dangerTier(spec.x, spec.z)
+  if (tier === 1) return { def: base, tier, dmgMul: 1 }
+  const def: EnemyDef = {
+    ...base,
+    name: `${base.name} (ярус ${tier.toFixed(2).replace(/\.?0+$/, '')})`,
+    hp: Math.round(base.hp * (1 + (mul - 1) * 0.85)),
+    dr: base.dr + Math.floor((tier - 1) * 2),
+    xp: Math.round(base.xp * mul),
+  }
+  return { def, tier, dmgMul: 1 + (mul - 1) * 0.55 }
+}
+
 export function spawnEnemy(spec: Spec, chunk: string): Actor | null {
   const f = G().flags
   if (f['dead:' + spec.id]) return null
-  const def = ENEMIES[spec.type]; if (!def) return null
+  const base = ENEMIES[spec.type]; if (!base) return null
   if (spec.guard === 'archive' && f.archive_dead) return null
+  const { def, tier, dmgMul } = scaleEnemy(base, spec)
   const model = def.kind === 'beast' ? hound(def.color, def.accent, def.scale ?? 1) : def.kind === 'drone' ? drone(def.color, def.accent) : def.kind === 'turret' ? turret(def.color, def.accent)
     : humanoid({ color: def.color, accent: def.accent, skin: '#b89878', scale: def.scale ?? 1, robot: def.machine, heavy: def.id === 'walker' || def.id === 'raider_heavy' })
   const y = spec.y + (spec.pad ? 1.2 : 0.15) + (def.kind === 'drone' ? 2.4 : 0)
   const a = makeActor('enemy', spec.id, def.name, model, def.scale ?? 1, spec.x, y, spec.z, def.hp)
-  a.def = def; a.chunk = chunk; a.guard = spec.guard; a.raid = !!spec.raid; a.alertSpec = !!spec.alert; a.wander = !!spec.wander; a.hover = def.hover ?? 0
+  a.def = def; a.chunk = chunk; a.tier = tier; a.dmgMul = dmgMul; a.guard = spec.guard; a.raid = !!spec.raid; a.alertSpec = !!spec.alert; a.wander = !!spec.wander; a.hover = def.hover ?? 0
   if (def.kind === 'drone') a.hover = 2.5
   if (spec.patrol) a.patrol = spec.patrol as [number, number][]
   a.idleT = Math.random() * 3

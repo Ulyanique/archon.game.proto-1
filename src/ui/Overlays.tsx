@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useGame } from '../game/store'
-import { choiceViews, currentNode, nodeText, chooseDialogue, closeDialogue, skillNow, shopStock, shopPrice, buyItem, sellItem, applyEffects, hasPerk, setFlag, gainXp, extraSkill, count } from '../game/logic'
+import { choiceViews, currentNode, nodeText, chooseDialogue, closeDialogue, skillNow, shopStock, shopPrice, buyItem, sellItem, applyEffects, hasPerk, setFlag, gainXp, extraSkill } from '../game/logic'
 import { NPCS, TERMINALS, PROC_LOGS, SHOPS, type TermDef, type TermEntry } from '../game/story'
 import { ITEMS } from '../game/data'
 import { rollCheck, SKILLS } from '../game/rules'
-import { Tag } from './kit'
 import { engine } from '../engine/engine'
 import { SystemTab, SettingsTab } from './Menu'
-import { X } from '../engine/ctx'
 
 // ───────────────────────── Диалог ─────────────────────────
 export function DialogueUI() {
@@ -193,4 +191,3 @@ export function DeathUI() {
     </div>
   )
 }
-void Tag; void X; void count

@@ -68,7 +68,10 @@ export const ARCHETYPES: { id: string; name: string; desc: string; special: Spec
 ]
 
 export const MAX_LEVEL = 20
-export const xpForLevel = (lvl: number) => lvl * (lvl + 1) * 50 // XP, нужный для перехода на lvl+1
+// Кумулятивный XP порог уровня. Кривая намеренно пологая: контент даёт ~2–3 тыс. XP,
+// поэтому кап 20 уровня достижим за прохождение + умеренный гринд, а не за 21 000 XP.
+export const XP_CURVE = 32
+export const xpForLevel = (lvl: number) => lvl * (lvl + 1) * XP_CURVE // XP, нужный для перехода на lvl+1
 
 export interface Perk { id: string; name: string; desc: string; level: number; special?: [SpecialKey, number]; skill?: [SkillId, number] }
 export const PERKS: Perk[] = [
@@ -130,13 +133,15 @@ export function skillBase(ch: Character, id: SkillId): number {
   return v
 }
 
+export const SKILL_CAP = 100
+
 export function skillValue(ch: Character, id: SkillId, extra = 0): number {
   const bg = BACKGROUNDS.find((b) => b.id === ch.background)?.bonus[id] ?? 0
   let v = skillBase(ch, id) + (ch.invested[id] ?? 0) + bg + extra
   if (ch.tagged.includes(id)) v += 15
   if (ch.perks.includes('techgenius') && (id === 'hacking' || id === 'electronics')) v += 10
   if (ch.perks.includes('engineer') && id === 'engineering') v += 10
-  return Math.min(125, v)
+  return Math.min(SKILL_CAP, v)
 }
 
 export interface Derived {
@@ -199,8 +204,9 @@ export function levelFromXp(xp: number): number {
 export function priceOf(value: number, buying: boolean, barter: number, scarcity = 0, rep = 0, manip = false): number {
   const barterMod = 1 - Math.min(0.35, barter / 100 * 0.35)
   const repMod = 1 - Math.max(-0.2, Math.min(0.2, rep / 500))
-  if (buying) return Math.max(1, Math.round(value * (1 + scarcity) * (1.35 * barterMod + 0.1) * repMod * (manip ? 0.95 : 1)))
-  return Math.max(1, Math.round(value * (0.35 + (1 - barterMod) * 0.9) * (1 - scarcity * 0.2) / repMod * 0.9))
+  // спред покупка/продажа: ×1,25 / ×0,45 при бартере 0, сходится к ×0,85 / ×0,64 при 100
+  if (buying) return Math.max(1, Math.round(value * (1 + scarcity) * (1.15 * barterMod + 0.1) * repMod * (manip ? 0.95 : 1)))
+  return Math.max(1, Math.round(value * (0.45 + (1 - barterMod) * 0.55) * (1 - scarcity * 0.2) / repMod))
 }
 
 export function fmtTime(h: number): string {
