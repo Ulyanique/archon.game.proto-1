@@ -22,6 +22,8 @@ jobs:
         run: npm run test:balance
       - name: Навигация (navgrid + A*)
         run: npm run test:nav
+      - name: Анимации (автомат состояний)
+        run: npm run test:anim
       - name: UI-рендер (jsdom)
         run: npm run test:ui
       - name: Симуляция движка (Rapier, без DOM)

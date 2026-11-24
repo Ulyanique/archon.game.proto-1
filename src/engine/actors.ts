@@ -12,6 +12,7 @@ import { audio } from './audio'
 import { skillValue, derived, type BodyPart } from '../game/rules'
 import type { Spec } from './sites'
 import { findNavPath, navLineClear, isWalkable } from './navgrid'
+import { AnimStateMachine, type AnimClip } from './anim'
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3()
 const NPC_WEAPON = { dmg: 11, rpm: 210, range: 32, vel: 300, spread: 4, color: '#ffd080' }
@@ -31,7 +32,7 @@ export class Actor {
   state = 'idle'; stateT = 0; lastKnown: THREE.Vector3 | null = null; seenT = -99
   vy = 0; grounded = false; patrol?: [number, number][]; patrolIdx = 0; wander = false; guard?: string; raid = false; alertSpec = false; home = new THREE.Vector3()
   stun = 0; slow = 0; armDebuff = 0; fireCd = 0.6; coverPos: THREE.Vector3 | null = null; coverT = 0; strafe = 1; strafeT = 0; steerCache = new THREE.Vector3(); steerT = 0; blockedT = 0
-  walkPhase = 0; talking = false; lastHurt = -99; downed = 0; lastNoise = 0; hasLos = false; losT = 0; dist = 99; chunk?: string; idleT = 0; speedNow = 0
+  anim = new AnimStateMachine(); reloadT = 0; shotsLeft = 8; walkPhase = 0; talking = false; lastHurt = -99; downed = 0; lastNoise = 0; hasLos = false; losT = 0; dist = 99; chunk?: string; idleT = 0; speedNow = 0
   hover = 0; wanderT = 0; healT = 0; chatT = 40; wasHit = false; unarmed = false; lastPos = new THREE.Vector3(); stuckT = 0; muzzlePos = new THREE.Vector3()
   /** множитель урона от «яруса опасности» (растёт с удалением от хаба) */
   dmgMul = 1; tier = 1
@@ -239,7 +240,7 @@ export class Actor {
   update(dt: number) {
     if (this.dead) return
     this.prev.copy(this.pos); this.prevYaw = this.yaw
-    this.stateT += dt; this.fireCd -= dt; this.stun = Math.max(0, this.stun - dt); this.slow = Math.max(0, this.slow - dt); this.armDebuff = Math.max(0, this.armDebuff - dt)
+    this.stateT += dt; this.fireCd -= dt; this.aimAnim = Math.max(0, this.aimAnim - dt); this.reloadT = Math.max(0, this.reloadT - dt); this.stun = Math.max(0, this.stun - dt); this.slow = Math.max(0, this.slow - dt); this.armDebuff = Math.max(0, this.armDebuff - dt)
     if (this.kind === 'companion') return this.updateCompanion(dt)
     if (this.kind === 'npc' && !this.hostile) return this.updateNpc(dt)
     this.updateEnemy(dt)
@@ -318,6 +319,10 @@ export class Actor {
   }
 
   shoot(w: { dmg: number; rpm: number; range: number; vel: number; spread: number; pellets?: number; color: string; melee?: boolean }, target: THREE.Vector3, owner: 'enemy' | 'companion', dmgMul = 1) {
+    this.anim.triggerFire(); this.firedNow = true
+    // «магазин» бойца: после 8 выстрелов короткая перезарядка — бой дышит паузами,
+    // а не превращается в непрерывную струю трассеров
+    if (--this.shotsLeft <= 0) { this.shotsLeft = 8; this.reloadT = 1.6 }
     this.model.muzzle.getWorldPosition(this.muzzlePos)
     const o = this.muzzlePos
     if (this.model.kind === 'humanoid' && o.distanceTo(this.pos) > 5) o.set(this.pos.x, this.pos.y + 1.4, this.pos.z)
@@ -468,6 +473,10 @@ export class Actor {
   }
   lastWander?: [number, number]
   attackAnim = 0
+  /** выстрел произошёл в этом кадре — для автомата анимации */
+  firedNow = false
+  /** сколько ещё секунд держать оружие поднятым (например, после боя) */
+  aimAnim = 0
   targetPoint(): THREE.Vector3 {
     const P = X.player
     return _b.set(P.pos.x, P.pos.y + (P.crouch ? 0.25 : 0.6), P.pos.z)
@@ -480,24 +489,49 @@ export class Actor {
   render(alpha: number, dt: number) {
     const g = this.group
     g.position.lerpVectors(this.prev, this.pos, alpha)
-    let yaw = this.prevYaw + angDiff(this.prevYaw, this.yaw) * alpha
+    const yaw = this.prevYaw + angDiff(this.prevYaw, this.yaw) * alpha
     g.rotation.y = yaw
     const m = this.model
-    const sp = Math.min(1, this.speedNow / 3)
-    const sw = Math.sin(this.walkPhase) * 0.7 * sp
-    if (m.kind === 'humanoid') {
-      m.legs[0].rotation.x = sw; m.legs[1].rotation.x = -sw
-      const armed = this.state === 'engage' || this.state === 'retreat' || this.kind === 'companion' && this.fireCd > -3
-      m.arms[0].rotation.x = armed ? -1.1 : -sw * 0.8
-      m.arms[1].rotation.x = armed ? -1.35 : sw * 0.8
-      if (this.kind === 'npc' && !armed) { if (m.gun) m.gun.visible = false } else if (m.gun) m.gun.visible = true
-      if (m.head && this.kind === 'npc' && !this.hostile && this.dist < 7) { m.head.rotation.y = 0 }
-      g.position.y += Math.abs(Math.sin(this.walkPhase)) * 0.04 * sp
-      if (this.downed > 0) { g.rotation.x = -1.4; g.position.y += 0.2 } else g.rotation.x = 0
-    } else if (m.kind === 'beast') {
-      for (let i = 0; i < 4; i++) m.legs[i].rotation.x = Math.sin(this.walkPhase * 1.4 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1 : 0)) * 0.9 * Math.min(1, this.speedNow / 2)
-      if (this.attackAnim > 0) { this.attackAnim -= dt; g.rotation.x = -0.4 }
-      else g.rotation.x = 0
+    const armed = this.state === 'engage' || this.state === 'retreat' || this.kind === 'companion' || this.aimAnim > 0
+    if (m.kind === 'humanoid' || m.kind === 'beast') {
+      const clip: AnimClip = this.anim.update(dt, {
+        speed: this.speedNow,
+        aimed: armed,
+        firing: this.firedNow,
+        reloading: this.reloadT > 0,
+        sinceHit: X.now - this.lastHurt,
+        dead: this.dead,
+        downed: this.downed > 0,
+      })
+      this.firedNow = false
+      const pose = this.anim.pose()
+      if (m.kind === 'humanoid') {
+        const sw = pose.legSwing
+        m.legs[0].rotation.x = sw; m.legs[1].rotation.x = -sw
+        if (armed) {
+          // прицеливание: обе руки к оружию, отдача/перезарядка добавляют движение
+          const kick = pose.recoil * 0.22
+          const drop = pose.reload * 0.5
+          m.arms[0].rotation.x = -1.1 + kick - drop * 0.6
+          m.arms[1].rotation.x = -1.35 + kick * 1.4 - drop
+        } else {
+          m.arms[0].rotation.x = -pose.armSwing; m.arms[1].rotation.x = pose.armSwing
+        }
+        if (m.gun) m.gun.visible = armed
+        if (m.head) {
+          // «взгляд»: у мирных провожает игрока, у бойцов смотрит на цель
+          const look = this.kind === 'npc' && !this.hostile && this.dist < 7
+          if (look) m.head.rotation.y = Math.max(-0.7, Math.min(0.7, angDiff(yaw, Math.atan2(X.player.pos.x - this.pos.x, X.player.pos.z - this.pos.z))))
+          else m.head.rotation.y *= 0.9
+        }
+        g.position.y += pose.bob
+        if (clip === 'death' || this.downed > 0) g.rotation.x = pose.lean
+        else g.rotation.x = pose.lean * 0.6
+      } else {
+        for (let i = 0; i < 4; i++) m.legs[i].rotation.x = Math.sin(this.anim.phase * 1.4 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1 : 0)) * 0.9 * Math.min(1, this.speedNow / 2)
+        g.rotation.x = this.attackAnim > 0 ? -0.4 : 0
+      }
+      if (this.attackAnim > 0) this.attackAnim -= dt
     } else if (m.kind === 'drone') { g.position.y += Math.sin(X.now * 2 + this.pos.x) * 0.08 }
     this.dist = this.pos.distanceTo(X.player.pos)
   }
