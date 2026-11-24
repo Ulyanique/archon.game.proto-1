@@ -19,6 +19,7 @@ import { derived, type Character } from '../game/rules'
 import { writeSave, readSave } from './saves'
 import { noise2, smooth } from './noise'
 import { WorldEvents } from './events'
+import { TitleBackdrop } from './titlebg'
 import { navReset } from './navgrid'
 import { markScouted } from '../game/jobs'
 import { CHUNK } from './terrain'
@@ -93,7 +94,23 @@ export class Engine {
     this.ready = true
     ;(window as any).__archon = { X, engine: this }
     this.resize()
+    this.startTitleBackdrop()
     requestAnimationFrame(this.frame)
+  }
+
+  /** Фон титульного экрана: отдельная сцена, живёт только на экране заголовка. */
+  titleBg?: TitleBackdrop
+  async startTitleBackdrop() {
+    try {
+      const b = new TitleBackdrop()
+      await b.build()
+      b.resize(window.innerWidth, window.innerHeight)
+      this.titleBg = b
+      useGame.setState({ titleReady: true })
+    } catch (e) { console.warn('Фон заголовка недоступен', e) }
+  }
+  stopTitleBackdrop() {
+    this.titleBg?.dispose(); this.titleBg = undefined
   }
 
   applyQuality() {
@@ -113,6 +130,7 @@ export class Engine {
 
   resize = () => {
     if (!this.canvas || !X.renderer) return
+    this.titleBg?.resize(window.innerWidth, window.innerHeight)
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight
     X.renderer.setSize(w, h, false); X.camera.aspect = w / h; X.camera.updateProjectionMatrix()
   }
@@ -228,6 +246,7 @@ export class Engine {
       lore: ['archon'], discovered: [], companion: { id: 'kira', active: false, approval: 0, waiting: false, present: false }, time: 9.5, economy: { energy: 0.25, food: 0, water: 0, metal: 0, electronics: 0, medical: 0 }, stats: { kills: 0, peaceful: 0, secrets: 0 },
       log: [], notes: [], gameOver: false, tactical: false, dialogue: null, terminal: null, shop: null, menu: null, paused: false, screen: 'game', intro: true, target: null, hacked: {},
     })
+    this.stopTitleBackdrop()
     this.reset({ x: 0, y: 0, z: 58, yaw: 0, pitch: 0 }, {})
     setTimeout(() => useGame.setState({ intro: false }), 14000)
   }
@@ -296,7 +315,13 @@ export class Engine {
     const dt = Math.min(0.1, (t - this.last) / 1000 || 0.016); this.last = t
     if (this.contextLost) return
     const s = G()
-    if (!this.running || s.screen !== 'game') { X.renderer.render(X.scene, X.camera); return }
+    if (!this.running || s.screen !== 'game') {
+      if (s.screen === 'title' && this.titleBg) {
+        this.titleBg.update(Math.min(0.05, dt))
+        X.renderer.render(this.titleBg.scene, this.titleBg.cam)
+      } else { X.renderer.render(X.scene, X.camera) }
+      return
+    }
     const uiPause = !!(s.menu || s.dialogue || s.terminal || s.shop || s.paused)
     const target = s.tactical ? 0.1 : 1
     X.ts += (target - X.ts) * Math.min(1, dt * 7)

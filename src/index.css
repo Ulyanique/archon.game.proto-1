@@ -27,3 +27,111 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 @keyframes hurt { from { opacity: .7 } to { opacity: 0 } }
 .crt { background: radial-gradient(ellipse at center, #0b1a12 0%, #040a07 100%); color: #5dff9a; text-shadow: 0 0 6px rgba(93,255,154,.6); }
 .crt .t-sel { background: rgba(93,255,154,.18); }
+
+/* ───────────────────────── титульный экран ───────────────────────── */
+/* Фон рисует canvas движка (3D-сцена). Здесь — только свет, зерно и UI. */
+.title-root { background: #07080a; }
+.title-grade {
+  position: fixed; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 78% 12%, rgba(255, 176, 92, .20) 0%, rgba(255, 150, 70, .07) 34%, transparent 62%),
+    linear-gradient(180deg, rgba(8, 9, 11, .82) 0%, rgba(9, 10, 12, .18) 26%, rgba(7, 8, 10, .55) 62%, rgba(5, 6, 8, .94) 100%),
+    linear-gradient(90deg, rgba(5, 6, 8, .92) 0%, rgba(6, 7, 9, .55) 42%, transparent 68%);
+}
+.title-grain {
+  position: fixed; inset: 0; pointer-events: none; opacity: .16; mix-blend-mode: overlay;
+  background-image: radial-gradient(rgba(255, 255, 255, .5) .5px, transparent .5px);
+  background-size: 3px 3px;
+  animation: grainShift 1.1s steps(3) infinite;
+}
+@keyframes grainShift { 0% { transform: translate(0, 0) } 33% { transform: translate(-1px, 1px) } 66% { transform: translate(1px, -1px) } 100% { transform: translate(0, 0) } }
+.title-vignette {
+  position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 42%, rgba(0, 0, 0, .55) 100%);
+  box-shadow: inset 0 0 140px 40px rgba(0, 0, 0, .6);
+}
+/* скан-линии тоньше и медленнее, чем в игре: читаемость важнее «ретро» */
+.title-root::after {
+  content: ''; position: fixed; inset: 0; pointer-events: none; opacity: .35;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .16) 0 1px, transparent 1px 4px);
+}
+
+.title-name {
+  font-size: clamp(56px, 7.4vw, 116px); line-height: .86; font-weight: 800; letter-spacing: .16em;
+  color: #f4c469; margin: 0; padding-left: .16em;
+  text-shadow: 0 0 1px rgba(255, 216, 150, .9), 0 0 34px rgba(217, 150, 43, .45), 0 6px 60px rgba(0, 0, 0, .9);
+  background: linear-gradient(180deg, #ffe7ae 0%, #e8b25c 48%, #b9752a 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: nameIn 1.1s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes nameIn { from { opacity: 0; letter-spacing: .3em; filter: blur(7px) } to { opacity: 1; letter-spacing: .16em; filter: none } }
+.title-tag { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: rgba(244, 196, 105, .55); }
+.title-rule {
+  height: 1px; margin: 18px 0 12px; width: 78%; max-width: 430px;
+  background: linear-gradient(90deg, rgba(217, 150, 43, .85), rgba(217, 150, 43, .18) 60%, transparent);
+  animation: ruleIn .9s ease-out .35s both;
+}
+@keyframes ruleIn { from { transform: scaleX(0); transform-origin: left; opacity: 0 } to { transform: none; opacity: 1 } }
+.title-sub { font-size: clamp(11px, 1.05vw, 14px); letter-spacing: .3em; text-transform: uppercase; color: #9b9384; margin: 0; }
+
+/* строки меню: номер слева, подпись, стрелка; подсветка «как в AAA» */
+.title-row {
+  position: relative; display: flex; align-items: center; gap: 14px; width: 100%;
+  padding: 12px 16px 12px 40px; text-align: left; cursor: pointer;
+  background: linear-gradient(90deg, rgba(24, 22, 19, .55), rgba(18, 17, 15, .12) 70%, transparent);
+  border: 1px solid rgba(255, 255, 255, .05); border-left: 2px solid rgba(217, 150, 43, .18);
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), background .18s, border-color .18s, box-shadow .18s;
+  animation: rowIn .5s ease-out both;
+}
+@keyframes rowIn { from { opacity: 0; transform: translateX(-14px) } to { opacity: 1; transform: none } }
+.title-row-key {
+  position: absolute; left: 12px; width: 18px; text-align: center;
+  font-size: 10px; letter-spacing: .1em; color: rgba(217, 150, 43, .5);
+  border: 1px solid rgba(217, 150, 43, .28); padding: 1px 0;
+}
+.title-row-label { display: block; font-size: 15px; letter-spacing: .2em; text-transform: uppercase; color: #ddd3bd; transition: color .18s, letter-spacing .18s; }
+.title-row-hint { display: block; font-size: 10.5px; letter-spacing: .05em; color: #7d766a; margin-top: 3px; text-transform: none; }
+.title-row-arrow { color: rgba(217, 150, 43, .0); font-size: 20px; transition: color .18s, transform .18s; }
+.title-row:hover:not(:disabled), .title-row:focus-visible:not(:disabled) {
+  background: linear-gradient(90deg, rgba(217, 150, 43, .17), rgba(217, 150, 43, .04) 65%, transparent);
+  border-color: rgba(217, 150, 43, .38); border-left-color: #e8b25c;
+  transform: translateX(5px); box-shadow: -14px 0 40px -18px rgba(217, 150, 43, .7); outline: none;
+}
+.title-row:hover:not(:disabled) .title-row-label { color: #fff3d8; letter-spacing: .23em; }
+.title-row:hover:not(:disabled) .title-row-arrow { color: #e8b25c; transform: translateX(3px); }
+.title-row.is-primary { border-left-color: #6fa86a; background: linear-gradient(90deg, rgba(111, 168, 106, .16), rgba(20, 26, 20, .1) 70%, transparent); }
+.title-row.is-primary .title-row-label { color: #d6eccb; }
+.title-row.is-primary:hover:not(:disabled) { background: linear-gradient(90deg, rgba(111, 168, 106, .26), rgba(111, 168, 106, .05) 65%, transparent); border-color: rgba(111, 168, 106, .55); border-left-color: #9bd08f; box-shadow: -14px 0 40px -18px rgba(111, 168, 106, .8); }
+.title-row:disabled { opacity: .32; cursor: not-allowed; }
+
+/* карточка состояния мира справа */
+.title-card {
+  border: 1px solid rgba(217, 150, 43, .16); border-left: 1px solid rgba(217, 150, 43, .34);
+  background: linear-gradient(160deg, rgba(16, 16, 15, .62), rgba(10, 11, 11, .28));
+  backdrop-filter: blur(6px); padding: 18px 20px; max-width: 380px;
+  box-shadow: 0 30px 80px -40px rgba(0, 0, 0, .95), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.title-card-t { font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: #c79a4e; margin-bottom: 12px; }
+.title-card-row { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, .05); }
+.title-card-row span { color: #8d867a; letter-spacing: .08em; text-transform: uppercase; font-size: 10px; }
+.title-card-row b { color: #cdc4b0; font-weight: 500; }
+
+.title-fade { animation: fadeIn .9s ease-out both; }
+@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+.title-rise > * { animation: riseIn .8s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes riseIn { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+.title-blink { animation: blinkSoft 3.2s ease-in-out infinite; }
+@keyframes blinkSoft { 0%, 100% { opacity: .35 } 50% { opacity: .9 } }
+.title-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: #6fa86a; box-shadow: 0 0 10px #6fa86a; }
+.title-dot[data-state='busy'] { background: #d9962b; box-shadow: 0 0 10px #d9962b; animation: blinkSoft 1s infinite; }
+.title-modal-bg { background: rgba(5, 6, 8, .72); backdrop-filter: blur(4px); animation: fadeIn .22s ease-out both; }
+
+/* шаги создания персонажа */
+.create-step {
+  font-size: 10px; letter-spacing: .16em; text-transform: uppercase; padding: 4px 9px; cursor: pointer;
+  color: #8a8377; border: 1px solid transparent; border-bottom: 1px solid rgba(255, 255, 255, .07); background: transparent;
+  transition: color .15s, border-color .15s;
+}
+.create-step:hover { color: #cdc4b0; }
+.create-step.is-on { color: #f0d49a; border-color: rgba(217, 150, 43, .45); background: rgba(217, 150, 43, .1); }
+@media (max-width: 1100px) { .title-card { display: none } }

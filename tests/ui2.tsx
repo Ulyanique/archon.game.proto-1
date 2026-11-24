@@ -26,7 +26,22 @@ const show = async (n: string, el: any, fn?: () => void) => {
   } catch (e: any) { bad++; console.log('THROW', n, e.message.split('\n')[0]) }
 }
 await show('hud', <Hud />)
-await show('title', <Title ready />)
+// титульный экран: меню должно реально отрисоваться (а не вернуть null)
+{
+  const before = useGame.getState().screen
+  useGame.setState({ screen: 'title', titleReady: true })
+  await show('title', <Title ready />)
+  const html = root.innerHTML
+  const has = (s: string) => html.includes(s)
+  const okT = has('ARCHON') && has('Новая игра') && has('Продолжить') && has('Об игре')
+  console.log(okT ? 'OK   title: меню собрано' : 'ERR  title: меню пустое', html.length)
+  if (!okT) bad++
+  // без сохранений «Продолжить» заблокировано
+  const btns = Array.from(root.querySelectorAll('button')).map((b) => b.textContent ?? '')
+  const cont = btns.find((s) => s.includes('Продолжить')) ?? ''
+  if (!cont) { bad++; console.log('ERR  title: нет кнопки «Продолжить»') }
+  useGame.setState({ screen: before })
+}
 await show('pause', <PauseUI />)
 await show('death', <DeathUI />)
 for (const t of ['character', 'inventory', 'skills', 'perks', 'quests', 'map', 'journal', 'factions', 'companion', 'archive', 'system'] as const) await show('menu:' + t, <Menu />, () => useGame.setState({ menu: t }))

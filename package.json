@@ -8,14 +8,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck && npm run test:balance && npm run test:sandbox && npm run test:nav && npm run test:anim && npm run test:ui && npm run test:sim",
+    "test": "npm run typecheck && npm run test:balance && npm run test:sandbox && npm run test:nav && npm run test:anim && npm run test:titlebg && npm run test:ui && npm run test:sim",
     "test:ui": "tsx --tsconfig tsconfig.test.json tests/ui2.tsx",
     "test:sim": "tsx --tsconfig tsconfig.test.json tests/harness.ts",
     "test:balance": "tsx --tsconfig tsconfig.test.json tests/balance.ts",
     "test:nav": "tsx --tsconfig tsconfig.test.json tests/nav.ts",
     "build:single": "SINGLE=1 vite build",
     "test:anim": "tsx --tsconfig tsconfig.test.json tests/anim.ts",
-    "test:sandbox": "tsx --tsconfig tsconfig.test.json tests/sandbox.ts"
+    "test:sandbox": "tsx --tsconfig tsconfig.test.json tests/sandbox.ts",
+    "test:titlebg": "tsx --tsconfig tsconfig.test.json tests/titlebg.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d": "^0.21.0",
@@ -35,6 +36,7 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "5.1.1",
     "jsdom": "^26.1.0",
+    "playwright-core": "^1.65.1",
     "tailwindcss": "4.1.17",
     "tsx": "^4.23.15",
     "typescript": "5.9.3",
