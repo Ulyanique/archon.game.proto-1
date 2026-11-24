@@ -7,3 +7,6 @@ dist-ssr/
 !.vscode/extensions.json
 *.tsbuildinfo
 coverage/
+
+# локальные снимки стенда
+preview/
