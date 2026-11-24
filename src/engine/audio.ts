@@ -5,6 +5,22 @@ import type { Settings } from '../game/store'
 
 export interface AudioState { threat: number; combat: boolean; night: number; rad: number; indoor: boolean; zone: 'wild' | 'settlement' | 'archon'; hp: number; moving: boolean }
 
+/** Громкости слоёв окружения. Вынесено из класса, чтобы покрывать тестами без WebAudio. */
+export function ambienceLevels(st: AudioState): { drone: number; pad: number; arch: number; sub: number; wind: number; hum: number; voices: number; metal: number } {
+  const inSet = st.zone === 'settlement', inArch = st.zone === 'archon'
+  const crowd = inSet && !st.indoor ? (st.night > 0.5 ? 0.012 : 0.045) * (st.combat ? 0.3 : 1) : 0
+  return {
+    drone: st.combat ? 0.22 : 0.035 + st.threat * 0.1 + (inArch ? 0.05 : 0),
+    pad: inSet && !st.combat ? 0.07 * (1 - st.night * 0.4) : 0,
+    arch: inArch ? 0.05 + st.threat * 0.05 : 0,
+    sub: Math.max(st.threat * 0.5, st.combat ? 0.5 : 0, st.hp < 0.3 ? 0.35 : 0),
+    wind: st.indoor ? 0.01 : (0.07 + st.night * 0.03 + st.rad * 0.04),
+    hum: st.indoor ? 0.05 : inSet ? 0.012 : 0.004,
+    voices: crowd,
+    metal: inSet && !st.combat ? 0.012 : 0,
+  }
+}
+
 class AudioManager {
   ctx!: AudioContext
   ready = false
@@ -14,7 +30,9 @@ class AudioManager {
   g: Record<string, GainNode> = {}
   step16 = 0; nextT = 0; timer: any = 0
   state: AudioState = { threat: 0, combat: false, night: 0, rad: 0, indoor: false, zone: 'wild', hp: 1, moving: false }
-  windFilter!: BiquadFilterNode
+  windFilter!: BiquadFilterNode; voicesFilter!: BiquadFilterNode
+  /** таймер случайных «бытовых» звуков поселения */
+  villageT = 6
   vol = { master: 0.8, music: 0.7, sfx: 0.8, amb: 0.7, voice: 0.8 }
   geigerT = 0
 
@@ -52,6 +70,17 @@ class AudioManager {
     wn.connect(this.windFilter); this.windFilter.connect(wg); wg.connect(this.amb); wn.start(); this.g.wind = wg
     const hg = mk(0); const ho = c.createOscillator(); ho.frequency.value = 50; const ho2 = c.createOscillator(); ho2.type = 'square'; ho2.frequency.value = 100.3
     const hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 240; ho.connect(hf); ho2.connect(hf); hf.connect(hg); hg.connect(this.amb); ho.start(); ho2.start(); this.g.hum = hg
+    // ── «живое поселение»: тихий говор, удары молота, скрип металла ──
+    // Гул голосов — отфильтрованный шум с медленной модуляцией: узнаваемый «гомон толпы» без сэмплов.
+    const vg = mk(0); const vn = c.createBufferSource(); vn.buffer = this.noiseBuf; vn.loop = true
+    const vf = c.createBiquadFilter(); vf.type = 'bandpass'; vf.frequency.value = 620; vf.Q.value = 1.1
+    const vf2 = c.createBiquadFilter(); vf2.type = 'lowpass'; vf2.frequency.value = 1400
+    vn.connect(vf); vf.connect(vf2); vf2.connect(vg); vg.connect(this.amb); vn.start(); this.g.voices = vg
+    this.voicesFilter = vf
+    // металл: узкий резонанс на высокой частоте, «звон кузни» просыпается случайно
+    const mg = mk(0); const mn = c.createBufferSource(); mn.buffer = this.noiseBuf; mn.loop = true
+    const mf = c.createBiquadFilter(); mf.type = 'bandpass'; mf.frequency.value = 2400; mf.Q.value = 8
+    mn.connect(mf); mf.connect(mg); mg.connect(this.amb); mn.start(); this.g.metal = mg
     this.ready = true
     this.timer = setInterval(() => this.schedule(), 100)
     this.nextT = c.currentTime + 0.2
@@ -154,13 +183,29 @@ class AudioManager {
     this.state = st
     const c = this.ctx; const T = c.currentTime
     const set = (n: string, v: number, tc = 1.5) => this.g[n].gain.setTargetAtTime(v, T, tc)
-    const inSet = st.zone === 'settlement', inArch = st.zone === 'archon'
-    set('drone', st.combat ? 0.22 : 0.035 + st.threat * 0.1 + (inArch ? 0.05 : 0), 1.2)
-    set('pad', inSet && !st.combat ? 0.07 * (1 - st.night * 0.4) : 0, 2.5)
-    set('arch', inArch ? 0.05 + st.threat * 0.05 : 0, 2)
-    set('sub', Math.max(st.threat * 0.5, st.combat ? 0.5 : 0, st.hp < 0.3 ? 0.35 : 0), 1)
-    set('wind', st.indoor ? 0.01 : (0.07 + st.night * 0.03 + st.rad * 0.04), 1.5)
-    set('hum', st.indoor ? 0.05 : inSet ? 0.012 : 0.004, 2)
+    const inSet = st.zone === 'settlement'
+    const LV = ambienceLevels(st)
+    set('drone', LV.drone, 1.2)
+    set('pad', LV.pad, 2.5)
+    set('arch', LV.arch, 2)
+    set('sub', LV.sub, 1)
+    set('wind', LV.wind, 1.5)
+    set('hum', LV.hum, 2)
+    // поселение «дышит»: говор слышен днём, ночью стихает; кузня звенит только у поселения и не в бою
+    set('voices', LV.voices, 2.5)
+    set('metal', LV.metal, 3)
+    if (this.voicesFilter) this.voicesFilter.frequency.setTargetAtTime(560 + Math.sin(T * 0.17) * 90 + Math.sin(T * 0.43) * 45, T, 0.8)
+    // редкие бытовые звуки: молот, скрип, дальний разговор — «сцена живёт», пока игрок стоит
+    if (inSet && !st.combat && !st.indoor) {
+      this.villageT -= dt
+      if (this.villageT <= 0) {
+        this.villageT = 7 + Math.random() * 14
+        const r = Math.random()
+        if (r < 0.45) { this.tone(this.amb, 880 + Math.random() * 500, 620, 0.28, 0.055, 'triangle', 0.02); this.noise(this.amb, 0.05, 2600, 4, 0.05, 'bandpass', 0.02) }
+        else if (r < 0.75) { this.noise(this.amb, 0.16, 900, 1.4, 0.05, 'lowpass', 0.05) }
+        else { this.tone(this.amb, 214, 196, 0.5, 0.03, 'sine', 0.01); this.tone(this.amb, 320, 300, 0.45, 0.02, 'triangle', 0.12) }
+      }
+    }
     this.windFilter.frequency.setTargetAtTime(380 + Math.sin(T * 0.23) * 160 + Math.sin(T * 0.071) * 100, T, 0.5)
     // счётчик Гейгера
     if (st.rad > 0.08) { this.geigerT -= dt; if (this.geigerT < 0) { this.geigerT = (0.5 - st.rad * 0.4) * (0.3 + Math.random() * 1.4); this.noise(this.sfxBus, 0.015, 3500, 2, 0.35, 'highpass') } }

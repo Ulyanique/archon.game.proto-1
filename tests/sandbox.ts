@@ -121,5 +121,25 @@ for (const id of foes) {
   ok(sigs.size >= foes.length - 2, 'у врагов разные профили, а не клоны', `${sigs.size} профилей на ${foes.length}`)
 }
 
+
+// ───── звук: громкости слоёв окружения ─────
+{
+  const { ambienceLevels } = await import('../src/engine/audio')
+  const base = { threat: 0, combat: false, night: 0, rad: 0, indoor: false, zone: 'wild' as const, hp: 1, moving: false }
+  const wild = ambienceLevels(base)
+  const set = ambienceLevels({ ...base, zone: 'settlement' })
+  ok(set.voices > 0 && wild.voices === 0, 'говор слышен только в поселении', `${set.voices} против ${wild.voices}`)
+  ok(set.voices > ambienceLevels({ ...base, zone: 'settlement', night: 1 }).voices, 'ночью поселение стихает')
+  ok(ambienceLevels({ ...base, zone: 'settlement', combat: true }).voices < set.voices, 'в бою говор приглушается')
+  ok(ambienceLevels({ ...base, indoor: true, zone: 'settlement' }).voices === 0, 'внутри помещений говора нет')
+  const combat = ambienceLevels({ ...base, combat: true })
+  ok(combat.drone > wild.drone * 3, 'в бою музыкальное давление растёт', `${wild.drone.toFixed(2)} → ${combat.drone}`)
+  ok(ambienceLevels({ ...base, hp: 0.2 }).sub > wild.sub, 'на низком здоровье включается «сердце»')
+  ok(ambienceLevels({ ...base, rad: 1 }).wind > wild.wind, 'радиация усиливает ветер')
+  ok(ambienceLevels({ ...base, zone: 'archon' }).arch > 0 && wild.arch === 0, 'у Архона свой слой')
+  ok(set.metal > 0 && ambienceLevels({ ...base, zone: 'settlement', combat: true }).metal === 0, 'кузня звенит только в мирном поселении')
+  ok(Object.values(combat).every((v) => v >= 0 && v <= 1), 'все громкости в диапазоне 0..1')
+}
+
 console.log(fails ? `\nSANDBOX FAILS ${fails}` : '\nSANDBOX OK')
 process.exit(fails ? 1 : 0)
