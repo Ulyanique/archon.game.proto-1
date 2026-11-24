@@ -115,6 +115,8 @@ function buildHub(b: B) {
   b.device(21.2, 20.8, 'medstation', 3.14); b.ceilLamp(18, 18, 3.3, 'hub')
   b.box(15.2, 0.5, 21.4, 0.9, 1.0, 1.8, 'metal'); b.box(17.2, 0.4, 21.6, 1.8, 0.8, 0.8, 'green')
   b.device(11, 17, 'vending', 1.57)
+  // доска работ у ворот
+  b.device(6, 0.9, 'jobs', 3.14)
   // казарма
   b.building(-34, 6, 8, 14, 3.6, 'e', 'concrete2', { doorW: 2.4 })
   for (let i = 0; i < 4; i++) { b.box(-37, 0.4, 0.5 + i * 3, 1.0, 0.5, 2.2, 'cloth'); b.box(-37, 0.9, 0.5 + i * 3, 1.0, 0.1, 2.2, 'metal') }

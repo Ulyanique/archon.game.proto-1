@@ -332,6 +332,10 @@ function spawnDevice(s: Spec, key: string, O: ReturnType<typeof objs>) {
         } else st().note(`ТГ-9: мощность ${pw}%. ${flag('power_fixed') ? 'Реле стабилизировано.' : ''}`)
       },
     },
+    jobs: {
+      prompt: () => 'Доска работ',
+      act: () => { useGame.setState({ jobsOpen: true }); audio.sfx('term') },
+    },
     vending: {
       prompt: () => ((flag('vend') ?? 0) >= 4 ? 'Автомат (пусто)' : 'Автомат «Вольт» — 10 кр.'),
       act: () => { const n = flag('vend') ?? 0; if (n >= 4) { st().note('Автомат: «Ваш запрос принят. Ваш запрос отклонён. Спасибо».'); return } if (st().money < 10) { st().note('Недостаточно кредитов', 'bad'); return } useGame.setState({ money: st().money - 10 }); setFlag('vend', n + 1); addItem('d_volt', 1); audio.sfx('coin') },

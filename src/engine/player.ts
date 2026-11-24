@@ -315,7 +315,7 @@ function canStand(): boolean {
   const hit = X.phys.world.intersectionWithShape({ x: P.pos.x, y: P.pos.y + 0.3, z: P.pos.z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(STAND_H - 0.05, 0.33), undefined, undefined, undefined, P.body)
   return !hit
 }
-const uiBlocked = () => { const s = G(); return !!(s.menu || s.dialogue || s.terminal || s.shop || s.paused || s.gameOver || !s.locked) }
+const uiBlocked = () => { const s = G(); return !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen || s.paused || s.gameOver || !s.locked) }
 
 export function stepPlayer(dt: number) {
   const P = X.player; const s = G(); const d = derived(s.character)

@@ -7,6 +7,7 @@ import { TUTORIAL, TUTORIAL_TOTAL, tutorialProgress, tutorialStep } from '../src
 import { useGame } from '../src/game/store'
 import { EVENTS, rollEvent, eventCooldownLeft, EVENT_BY_ID, eventNote } from '../src/game/events'
 import { shopCash, shopPrice, sellItem, buyItem, shopStock, equipWeapon } from '../src/game/logic'
+import { dailyJobs, acceptJob, jobProgress, claimJob, canClaim, jobState, markScouted, isScouted, jobRewardLine } from '../src/game/jobs'
 import { choiceViews } from '../src/game/logic'
 import { DIALOGUES } from '../src/game/story'
 
@@ -77,6 +78,48 @@ let succ = 0
 for (let i = 0; i < 2000; i++) if (rollCheck(ch, 'smallArms', 40).result !== 'fail') succ++;
 ok(succ > 1200, 'навык ~90 против сложности 40 проходит заметно чаще половины', `${(succ / 20).toFixed(0)}%`)
 
+// ───── доска работ ─────
+{
+  useGame.setState({ time: 30, stats: { kills: 0, peaceful: 0, secrets: 0 }, money: 100, flags: {}, inventory: { c_scrap: 20, c_circuit: 10, c_chem: 10, m_bandage: 10 }, rep: { settlers: 0, cult: 0, machines: 0, raiders: 0 } })
+  const j1 = dailyJobs()
+  ok(j1.length === 3, 'на доске 3 заказа в день', j1.map((j) => j.kind).join(','))
+  ok(new Set(j1.map((j) => j.kind)).size === 3, 'заказы разных типов')
+  ok(j1.every((j) => j.pay > 0 && j.xp > 0 && j.need > 0), 'у каждого заказа есть награда и цель')
+  ok(j1.every((j) => jobRewardLine(j).includes('кр.')), 'награда описывается текстом')
+  const again = dailyJobs()
+  ok(again.map((j) => j.id).join() === j1.map((j) => j.id).join(), 'в пределах дня заказы стабильны')
+  useGame.setState({ time: 54 })
+  const nextDay = dailyJobs()
+  ok(nextDay.map((j) => j.id).join() !== j1.map((j) => j.id).join(), 'на следующий день доска обновляется')
+
+  const hunt = j1.find((j) => j.kind === 'hunt')!
+  const gather = j1.find((j) => j.kind === 'gather')!
+  const scout = j1.find((j) => j.kind === 'scout')!
+  acceptJob(hunt); acceptJob(gather); acceptJob(scout)
+  ok(Object.keys(jobState()).length === 3, 'принятые заказы запоминаются', String(Object.keys(jobState()).length))
+  ok(!canClaim(hunt), 'свежий заказ нельзя сдать')
+  // прогресс охоты — по счётчику убийств
+  useGame.setState({ stats: { kills: hunt.need + 1, peaceful: 0, secrets: 0 } })
+  ok(jobProgress(hunt) >= hunt.need, 'охота считает убийства', `${jobProgress(hunt)}/${hunt.need}`)
+  const moneyBefore = useGame.getState().money
+  claimJob(hunt)
+  ok(useGame.getState().money === moneyBefore + hunt.pay, 'за охоту платят', String(useGame.getState().money - moneyBefore))
+  ok(jobState()[hunt.id] === undefined, 'сданный заказ снимается с доски')
+  ok((useGame.getState().rep.settlers ?? 0) > 0, 'за заказ дают репутацию поселенцев')
+  // сбор требует предметы
+  useGame.setState({ inventory: { ...useGame.getState().inventory, [gather.target]: gather.need } })
+  ok(canClaim(gather), 'сбор готов при наличии предметов')
+  const invBefore = useGame.getState().inventory[gather.target]
+  claimJob(gather)
+  ok((useGame.getState().inventory[gather.target] ?? 0) === invBefore - gather.need, 'сбор списывает предметы')
+  // разведка требует визита
+  ok(!canClaim(scout), 'разведка без визита не сдаётся')
+  markScouted(scout.target)
+  ok(isScouted(scout.target) && canClaim(scout), 'визит на сайт закрывает разведку')
+  claimJob(scout)
+  ok(jobState()[scout.id] === undefined, 'разведка сдана')
+}
+
 // ───── динамические события ─────
 {
   ok(EVENTS.length === 4, 'заданы 4 типа событий', EVENTS.map((e) => e.id).join(','))
@@ -146,7 +189,7 @@ ok(succ > 1200, 'навык ~90 против сложности 40 проход�
 }
 
 // ───── обучение ─────
-ok(TUTORIAL_TOTAL === 7, 'в обучении 7 шагов', String(TUTORIAL_TOTAL))
+ok(TUTORIAL_TOTAL === 9, 'в обучении 9 шагов', String(TUTORIAL_TOTAL))
 ok(tutorialProgress({}) === 0, 'обучение начинается с первого шага')
 ok(tutorialProgress({ [TUTORIAL[0].flag]: true }) === 1, 'первый флаг двигает обучение дальше')
 const allFlags = Object.fromEntries(TUTORIAL.map((s) => [s.flag, true]))

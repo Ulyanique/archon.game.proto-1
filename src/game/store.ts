@@ -59,6 +59,8 @@ export interface GameState {
   dialogue: DialogueState | null
   terminal: { id: string } | null
   shop: ShopState | null
+  /** открыта доска работ */
+  jobsOpen: boolean
   locked: boolean
 
   character: Character
@@ -105,7 +107,7 @@ export interface GameState {
 
 let noteId = 1
 export const useGame = create<GameState>((set, get) => ({
-  screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null, locked: false,
+  screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null, jobsOpen: false, locked: false,
   character: newCharacter(),
   hp: 100, stamina: 100, ap: 8, hunger: 0, thirst: 0, rad: 0, bleeding: false, infection: false,
   inventory: {}, equipped: { weapon: 'fists', armor: null }, quick: Array(8).fill(null), mags: {}, cond: {}, money: 0,

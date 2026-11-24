@@ -12,6 +12,8 @@ export const TUTORIAL: TutorialStep[] = [
   { id: 'tactical', text: 'Включите тактический режим', hint: 'Q — замедление времени и AP, V — часть тела', flag: 'tut_tac' },
   { id: 'grab', text: 'Поднимите предмет: возьмите груз или обыщите контейнер', hint: 'F — схватить физический объект, ЛКМ — бросить', flag: 'tut_grab' },
   { id: 'quest', text: 'Возьмите первое задание', hint: 'Задания ищите в разговорах и на доске работ', flag: 'tut_quest' },
+  { id: 'jobs', text: 'Откройте доску работ у ворот', hint: 'Доска у южного входа в поселение: заказы на день, оплата кредитами', flag: 'tut_jobs' },
+  { id: 'map', text: 'Отметьте на карте, куда идти (M)', hint: 'Карта: слои, фильтры и маркеры заданий', flag: 'tut_map' },
 ]
 
 export const TUTORIAL_TOTAL = TUTORIAL.length

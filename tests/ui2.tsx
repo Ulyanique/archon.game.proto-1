@@ -4,7 +4,7 @@ import { act } from 'react'
 import { Hud } from '../src/ui/Hud'
 import { Menu } from '../src/ui/Menu'
 import { Title } from '../src/ui/Title'
-import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI } from '../src/ui/Overlays'
+import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI } from '../src/ui/Overlays'
 import { useGame } from '../src/game/store'
 import { openDialogue } from '../src/game/logic'
 import { ARCHETYPES } from '../src/game/rules'
@@ -34,6 +34,7 @@ await show('dialogue', <DialogueUI />, () => openDialogue('crowe'))
 await show('dialogue gk', <DialogueUI />, () => openDialogue('gatekeeper', 'door'))
 await show('dialogue kira', <DialogueUI />, () => openDialogue('kira'))
 await show('shop', <ShopUI />, () => useGame.setState({ shop: { id: 'oskar', npcName: 'x' }, dialogue: null, money: 500 }))
+await show('jobs', <JobsUI />, () => useGame.setState({ jobsOpen: true }))
 for (const id of ['admin', 'church', 'archive_door', 'archive_main', 'relay', 'raider', 'gen', 'proc:1:2', 'bunkerX']) await show('term:' + id, <TerminalUI />, () => useGame.setState({ terminal: { id }, hacked: { ...useGame.getState().hacked } }))
 console.error = oe
 console.log(bad ? `UI FAILS ${bad}` : 'UI OK')

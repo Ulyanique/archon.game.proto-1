@@ -5,6 +5,7 @@ import { NPCS, TERMINALS, PROC_LOGS, SHOPS, type TermDef, type TermEntry } from 
 import { ITEMS } from '../game/data'
 import { rollCheck, SKILLS } from '../game/rules'
 import { engine } from '../engine/engine'
+import { dailyJobs, jobProgress, jobState, acceptJob, claimJob, canClaim, jobRewardLine, scoutHint } from '../game/jobs'
 import { SystemTab } from './Menu'
 
 // ───────────────────────── Диалог ─────────────────────────
@@ -214,6 +215,50 @@ export function DeathUI() {
       <div className="text-5xl text-red-500 tracking-[.4em] mb-4 glitch">ВЫ ПОГИБЛИ</div>
       <div className="text-stone-400 text-sm mb-6 max-w-lg">Мир не заметил. Он продолжил считать. Побед: {stats.kills} · мирных решений: {stats.peaceful} · секретов: {stats.secrets}</div>
       <div className="flex gap-2"><button className="btn good" onClick={() => engine.loadGame('auto')}>Загрузить автосохранение</button><button className="btn" onClick={() => engine.loadGame('slot1')}>Слот 1</button><button className="btn" onClick={() => engine.quitToTitle()}>В главное меню</button></div>
+    </div>
+  )
+}
+
+// ───────────────────────── Доска работ ─────────────────────────
+export function JobsUI() {
+  const open = useGame((s) => s.jobsOpen)
+  useGame((s) => s.flags); useGame((s) => s.stats); useGame((s) => s.inventory)
+  if (!open) return null
+  const jobs = dailyJobs()
+  const st = jobState()
+  return (
+    <div className="fixed inset-0 bg-black/80 flex items-center justify-center pointer-events-auto p-6">
+      <div className="panel w-full max-w-[900px] max-h-[640px] flex flex-col p-4">
+        <div className="flex justify-between items-baseline mb-1">
+          <div className="text-lg text-amber-300">Доска работ · Приёмная-9</div>
+          <div className="text-[11px] text-stone-500">заказы обновляются каждый игровой день</div>
+        </div>
+        <div className="text-[11px] text-stone-500 mb-3">Боллард и Оскар вывешивают то, за что платят сейчас. Заказы можно брать все сразу; награда — кредиты, опыт и репутация поселенцев.</div>
+        <div className="flex-1 overflow-y-auto space-y-2">
+          {jobs.map((def) => {
+            const accepted = st[def.id] !== undefined
+            const prog = jobProgress(def)
+            const ready = canClaim(def)
+            return (
+              <div key={def.id} className={`border p-2 ${ready ? 'border-green-700/60 bg-green-900/10' : accepted ? 'border-amber-700/40' : 'border-stone-800'}`}>
+                <div className="flex items-baseline gap-2">
+                  <div className="text-sm text-amber-200 flex-1">{def.title}</div>
+                  <div className="text-[10px] text-stone-500 uppercase tracking-widest">{def.kind === 'hunt' ? 'зачистка' : def.kind === 'gather' ? 'сбор' : 'разведка'}</div>
+                </div>
+                <div className="text-[11px] text-stone-400 mt-0.5">{def.desc}</div>
+                {def.kind === 'scout' && !ready && <div className="text-[10px] text-stone-600 mt-0.5">{scoutHint(def.target)}</div>}
+                <div className="flex items-center gap-3 mt-1.5">
+                  <div className="text-[11px] text-green-300 flex-1">{jobRewardLine(def)}</div>
+                  {accepted && <div className="text-[11px] text-stone-300">прогресс {prog}/{def.need}</div>}
+                  {!accepted && <button className="btn" onClick={() => acceptJob(def)}>Взять заказ</button>}
+                  {accepted && <button className={`btn ${ready ? 'good' : ''}`} disabled={!ready} onClick={() => claimJob(def)}>{ready ? 'Сдать' : 'не готово'}</button>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <div className="mt-2 text-right"><button className="btn" onClick={() => { useGame.setState({ jobsOpen: false }); engine.lock() }}>Закрыть (Esc)</button></div>
+      </div>
     </div>
   )
 }

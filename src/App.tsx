@@ -4,7 +4,7 @@ import { useGame } from './game/store'
 import { Hud } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import { Title } from './ui/Title'
-import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI } from './ui/Overlays'
+import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI } from './ui/Overlays'
 
 let started = false
 
@@ -29,6 +29,7 @@ export default function App() {
       {game && s.dialogue && <DialogueUI />}
       {game && s.shop && <ShopUI />}
       {game && s.terminal && <TerminalUI />}
+      {game && s.jobsOpen && <JobsUI />}
       {game && s.paused && !s.menu && !s.dialogue && !s.terminal && !s.shop && !s.gameOver && <PauseUI />}
       {game && s.gameOver && <DeathUI />}
       <Title ready={ready} />

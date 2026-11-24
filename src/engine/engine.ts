@@ -19,6 +19,7 @@ import { derived, type Character } from '../game/rules'
 import { writeSave, readSave } from './saves'
 import { noise2, smooth } from './noise'
 import { WorldEvents } from './events'
+import { markScouted } from '../game/jobs'
 import { CHUNK } from './terrain'
 
 const STEP = 1 / 60
@@ -150,7 +151,7 @@ export class Engine {
     bus.on('usePressed', () => this.useAction())
     bus.on('dialogueOpen', () => { document.exitPointerLock?.() })
     bus.on('dialogueClose', () => { const s = G(); if (s.screen === 'game' && !s.gameOver && !s.menu && !s.terminal && !s.shop) setTimeout(() => { if (!G().dialogue && !G().shop && !G().terminal && !G().menu) this.lock() }, 30) })
-    useGame.subscribe((s, p) => { if ((s.terminal && !p.terminal) || (s.shop && !p.shop)) document.exitPointerLock?.() })
+    useGame.subscribe((s, p) => { if ((s.terminal && !p.terminal) || (s.shop && !p.shop) || (s.jobsOpen && !p.jobsOpen)) document.exitPointerLock?.() })
     bus.on('death', () => { document.exitPointerLock?.(); this.deathT = 0 })
     bus.on('levelup', () => audio.sfx('level'))
     bus.on('sfx', (n: string) => audio.sfx(n))
@@ -171,7 +172,7 @@ export class Engine {
   closeUI() {
     const s = G()
     if (s.dialogue) bus.emit('dialogueClose')
-    useGame.setState({ menu: null, dialogue: null, terminal: null, shop: null, paused: false })
+    useGame.setState({ menu: null, dialogue: null, terminal: null, shop: null, jobsOpen: false, paused: false })
     if (s.screen === 'game' && !s.gameOver) this.lock()
   }
 
@@ -182,7 +183,7 @@ export class Engine {
     if (e.repeat) return
     Input.keys.add(e.code)
     if (s.gameOver) return
-    const uiOpen = !!(s.menu || s.dialogue || s.terminal || s.shop)
+    const uiOpen = !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen)
     if (e.code === 'Escape') {
       if (uiOpen) this.closeUI()
       else if (s.paused) this.resume()
@@ -418,6 +419,7 @@ export class Engine {
     // музыка и аудио
     const site = siteAt(P.pos.x, P.pos.z)
     const inSite = site && Math.hypot(P.pos.x - site.x, P.pos.z - site.z) < site.r + 10
+    if (inSite && site.type !== 'hub') markScouted(site.type)
     const as: AudioState = { threat: this.threatSmooth, combat: this.combat, night: X.atmo.night, rad, indoor: this.isIndoor(), zone: inSite ? (site!.type === 'hub' || site!.type === 'hamlet' ? 'settlement' : site!.type === 'archive' ? 'archon' : 'wild') : 'wild', hp: s.hp / derived(s.character).hpMax, moving: P.moving }
     audio.update(dt, as)
     // автосохранение
@@ -518,8 +520,10 @@ export class Engine {
     if (!flag('tut_move') && (Math.abs(P.pos.x - this.startPos.x) > 4 || Math.abs(P.pos.z - this.startPos.z) > 4)) setFlag('tut_move')
     if (!flag('tut_tac') && s.tactical) setFlag('tut_tac')
     if (!flag('tut_quest') && Object.values(s.quests).some((q) => q.status === 'active')) setFlag('tut_quest')
+    if (!flag('tut_jobs') && s.jobsOpen) setFlag('tut_jobs')
+    if (!flag('tut_map') && s.menu === 'map') setFlag('tut_map')
     // все шаги закрыты — свернуть подсказку и запомнить в сейве
-    if (!flag('tut_done') && ['tut_move', 'tut_menu', 'tut_talk', 'tut_shot', 'tut_tac', 'tut_grab', 'tut_quest'].every((k) => flag(k))) {
+    if (!flag('tut_done') && ['tut_move', 'tut_menu', 'tut_talk', 'tut_shot', 'tut_tac', 'tut_grab', 'tut_quest', 'tut_jobs', 'tut_map'].every((k) => flag(k))) {
       setFlag('tut_done'); s.note('Обучение пройдено — удачи в пустоши', 'good')
     }
   }
