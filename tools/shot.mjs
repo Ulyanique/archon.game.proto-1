@@ -48,9 +48,15 @@ mkdirSync(join(tmpdir(), 'fonts'), { recursive: true })
 const browser = await puppeteer.launch({
   // ВАЖНО: никаких extra '--use-gl=...' — chromium.args уже задаёт ANGLE/SwiftShader,
   // а ручной флаг ломает запуск («gl=none,angle=none not found in allowed implementations»).
-  args: [...chromium.args, '--no-sandbox', '--disable-dev-shm-usage'],
-  // 1280x800: те же пропорции кадра, но на треть меньше пикселей для SwiftShader
-  defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
+  // В песочнице ~4 ГБ без swap: SwiftShader со сценой легко уходит в OOM-килл.
+  // Жёсткий лимит кучи + один процесс держат пик ниже границы.
+  args: [
+    ...chromium.args, '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions',
+    '--js-flags=--max-old-space-size=768', '--renderer-process-limit=1',
+    ...(process.env.SHOT_ARGS ? process.env.SHOT_ARGS.split(' ') : []),
+  ],
+  // размер кадра можно уменьшить для тяжёлых сцен: SHOT_W/SHOT_H
+  defaultViewport: { width: Number(process.env.SHOT_W ?? 1024), height: Number(process.env.SHOT_H ?? 640), deviceScaleFactor: 1 },
   executablePath: await chromium.executablePath(),
   headless: true,
   protocolTimeout: 600_000,
@@ -102,12 +108,17 @@ if (setup) {
 // ждём реального прогресса игрового времени, а не «стенных» секунд
 const target = seconds
 const started = Date.now()
+const logged = new Set()
 let now0 = null
 while (Date.now() - started < 240_000) {
   const now = await page.evaluate(() => window.__archon?.X?.now ?? null)
   if (now == null) break
   if (now0 == null) now0 = now
   if (now - now0 >= target) break
+  if (!logged.has(Math.floor((now - now0) * 2)) && now - now0 > 0.4) {
+    logged.add(Math.floor((now - now0) * 2))
+    log(`  … игровое время +${(now - now0).toFixed(1)} из ${target}`)
+  }
   await new Promise((r) => setTimeout(r, 250))
 }
 log(`игровое время: +${((await page.evaluate(() => window.__archon?.X?.now ?? 0)) - (now0 ?? 0)).toFixed(2)} c`)

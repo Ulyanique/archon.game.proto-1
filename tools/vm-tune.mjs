@@ -22,7 +22,7 @@ process.env.FONTCONFIG_PATH ??= join(tmpdir(), 'fonts')
 
 const browser = await puppeteer.launch({
   args: [...chromium.args, '--no-sandbox', '--disable-dev-shm-usage'],
-  defaultViewport: { width: 1280, height: 800 }, executablePath: await chromium.executablePath(), headless: true, protocolTimeout: 600_000,
+  defaultViewport: { width: 1024, height: 640 }, executablePath: await chromium.executablePath(), headless: true, protocolTimeout: 600_000,
 })
 const page = await browser.newPage()
 await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle2', timeout: 120_000 })

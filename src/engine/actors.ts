@@ -507,6 +507,11 @@ export class Actor {
       if (m.kind === 'humanoid') {
         const sw = pose.legSwing
         m.legs[0].rotation.x = sw; m.legs[1].rotation.x = -sw
+        // колено сгибается у той ноги, что идёт назад; пятка не «протыкает» землю
+        if (m.knees) {
+          m.knees[0].rotation.x = pose.knee
+          m.knees[1].rotation.x = Math.max(0, sw) * 0.55
+        }
         if (armed) {
           // прицеливание: обе руки к оружию, отдача/перезарядка добавляют движение
           const kick = pose.recoil * 0.22
@@ -526,6 +531,8 @@ export class Actor {
         g.position.y += pose.bob
         if (clip === 'death' || this.downed > 0) g.rotation.x = pose.lean
         else g.rotation.x = pose.lean * 0.6
+        // крен корпуса в шаге: без него походка остаётся «на рельсах»
+        g.rotation.z = pose.roll * (clip === 'run' ? 1.4 : 1)
       } else {
         for (let i = 0; i < 4; i++) m.legs[i].rotation.x = Math.sin(this.anim.phase * 1.4 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1 : 0)) * 0.9 * Math.min(1, this.speedNow / 2)
         g.rotation.x = this.attackAnim > 0 ? -0.4 : 0

@@ -19,6 +19,8 @@ const cy = (m: THREE.Material, r: number, h: number, x = 0, y = 0, z = 0) => { c
 
 export interface ActorModel {
   group: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; head?: THREE.Object3D; pivot?: THREE.Object3D
+  /** голени (сгиб в колене); для не-гуманоидов может отсутствовать */
+  knees?: THREE.Object3D[]
   eye?: THREE.Mesh; muzzle: THREE.Object3D; height: number; kind: string; gun?: THREE.Object3D
 }
 
@@ -66,12 +68,17 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   }
   g.add(head)
   // ноги: бедро + голень + ботинок
+  // Нога из двух сегментов: бедро (качается в тазобедренном) и голень (сгибается в колене).
+  // Без второго сегмента походка читалась как «ходули» — колено не сгибалось.
+  const knees: THREE.Group[] = []
   const mkLeg = (x: number) => {
     const p = new THREE.Group(); p.position.set(x, 0.9, 0)
     p.add(bx(body, 0.17, 0.4, 0.19, 0, -0.2, 0))                   // бедро
-    p.add(bx(acc, 0.14, 0.1, 0.16, 0, -0.42, 0.02))                // колено
-    p.add(bx(dark, 0.15, 0.34, 0.17, 0, -0.58, 0))                 // голень
-    p.add(bx(boot, 0.17, 0.13, 0.28, 0, -0.78, 0.05))              // ботинок
+    const knee = new THREE.Group(); knee.position.set(0, -0.4, 0)
+    knee.add(bx(acc, 0.14, 0.1, 0.16, 0, -0.02, 0.02))             // колено
+    knee.add(bx(dark, 0.15, 0.34, 0.17, 0, -0.2, 0))               // голень
+    knee.add(bx(boot, 0.17, 0.13, 0.28, 0, -0.4, 0.05))            // ботинок
+    p.add(knee); knees.push(knee)
     g.add(p); return p
   }
   const mkArm = (x: number) => {
@@ -96,7 +103,7 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   arms[0].rotation.z = 0.14
   arms[0].rotation.x = -0.25
   g.scale.setScalar(o.scale ?? 1)
-  return { group: g, legs, arms, head, eye, muzzle, height: 1.85 * (o.scale ?? 1), kind: 'humanoid', gun }
+  return { group: g, legs, arms, knees, head, eye, muzzle, height: 1.85 * (o.scale ?? 1), kind: 'humanoid', gun }
 }
 
 export function hound(color: string, accent: string, scale = 1): ActorModel {

@@ -105,16 +105,15 @@ export class World {
           gg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); push('rock', gg); break
         }
         case 'bush': {
-          // сухой куст: 3 сплюснутых «комка» листвы + редкие ветки
-          const rr = s.r * 1.7
-          for (let i = 0; i < 3; i++) {
-            const gg = new THREE.IcosahedronGeometry(1, 0)
-            const j = (i - 1) * 0.45
-            _e.set(s.seed * 6.28 + i, s.seed * 3.1, 0); _q.setFromEuler(_e)
-            _m.compose(_p.set(lx + j * rr * 0.7, s.y + rr * (0.38 + i * 0.15), lz + j * rr * 0.4), _q, _s2.set(rr * (1 - i * 0.16), rr * (0.48 - i * 0.09), rr * (0.85 - i * 0.12)))
-            gg.applyMatrix4(_m); gg.deleteAttribute('uv'); gg.computeVertexNormals(); push('bush', gg)
+          // Пучок травы: два скрещённых квада с альфа-текстурой стеблей (классический
+          // «cross-billboard»). Комки листвы читались как зелёные валуны.
+          const h = s.r * 3.2, w = s.r * 2.6
+          for (let i = 0; i < 2; i++) {
+            const gg = new THREE.PlaneGeometry(w, h)
+            _e.set(0, s.seed * 6.28 + i * Math.PI / 2, 0); _q.setFromEuler(_e)
+            _m.compose(_p.set(lx, s.y + h * 0.5 - 0.05, lz), _q, _s2.set(1, 1, 1))
+            gg.applyMatrix4(_m); push('bush', gg)
           }
-          const st = boxGeo(0.1, rr * 1.1, 0.1); _m.makeTranslation(lx, s.y + rr * 0.5, lz); st.applyMatrix4(_m); push('dark', st)
           break
         }
         case 'pole': {

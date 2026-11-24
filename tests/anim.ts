@@ -50,5 +50,30 @@ const r = new AnimStateMachine()
 for (let i = 0; i < 40; i++) r.update(1 / 60, input({ aimed: true, reloading: true }))
 ok(r.pose().reload > 0.9, 'прогресс перезарядки доходит до 1', r.pose().reload.toFixed(2))
 
+// ── походка: колено и крен ─────────────────────────────────────────────
+// Колено должно сгибаться только на «задней» ноге и не уходить в минус (нога не выгибается назад).
+const w = new AnimStateMachine()
+let kneeMin = 1, kneeMax = -1, rollMax = 0
+for (let i = 0; i < 120; i++) {
+  w.update(1 / 60, input({ speed: 1.4 }))
+  const p = w.pose()
+  kneeMin = Math.min(kneeMin, p.knee); kneeMax = Math.max(kneeMax, p.knee)
+  rollMax = Math.max(rollMax, Math.abs(p.roll))
+}
+ok(kneeMin >= 0, 'колено не выгибается в обратную сторону', kneeMin.toFixed(3))
+ok(kneeMax > 0.3, 'в шаге колено заметно сгибается', kneeMax.toFixed(2))
+ok(rollMax > 0.005, 'есть крен корпуса в шаге', rollMax.toFixed(3))
+
+// в покое колено выпрямлено — персонаж не «сидит на корточках» без причины
+const idle = new AnimStateMachine()
+for (let i = 0; i < 60; i++) idle.update(1 / 60, input({ speed: 0 }))
+ok(idle.pose().knee < 0.05, 'в стойке колено выпрямлено', idle.pose().knee.toFixed(3))
+
+// смерть фиксирует позу: колени подогнуты, корпус у земли
+const dead = new AnimStateMachine()
+for (let i = 0; i < 30; i++) dead.update(1 / 60, input({ speed: 0, dead: true }))
+ok(dead.pose().lean < -1, 'смерть роняет корпус', dead.pose().lean.toFixed(2))
+ok(dead.pose().knee > 0.2, 'в смерти колени подогнуты', dead.pose().knee.toFixed(2))
+
 console.log(fails ? `\nANIM FAILS ${fails}` : '\nANIM OK')
 process.exit(fails ? 1 : 0)
