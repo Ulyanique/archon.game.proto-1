@@ -21,7 +21,7 @@ const speckle = (c: CanvasRenderingContext2D, s: number, r: () => number, n: num
   c.globalAlpha = 1
 }
 
-export type MatId = 'ground' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
+export type MatId = 'ground' | 'bush' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
 
 let M: Record<string, THREE.Material> | null = null
 
@@ -40,24 +40,25 @@ export function materials(): Record<string, THREE.Material> {
     }
   }, 1, 1)
   const concrete = tex(256, (c, s, r) => {
-    c.fillStyle = '#9d9e9a'; c.fillRect(0, 0, s, s); speckle(c, s, r, 6000, '#fff', '#111', 3)
+    c.fillStyle = '#9d9e9a'; c.fillRect(0, 0, s, s); speckle(c, s, r, 14000, '#fff', '#111', 1.5)
     c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2; c.strokeRect(1, 1, s - 2, s - 2); c.beginPath(); c.moveTo(0, s / 2); c.lineTo(s, s / 2); c.stroke()
     for (let i = 0; i < 18; i++) { const x = r() * s; const g = c.createLinearGradient(x, 0, x, s); g.addColorStop(0, 'rgba(30,25,20,.0)'); g.addColorStop(0.3, 'rgba(30,25,20,.18)'); g.addColorStop(1, 'rgba(30,25,20,0)'); c.fillStyle = g; c.fillRect(x, 0, 2 + r() * 6, s) }
-  }, 2, 1)
+  }, 3, 2)
   const metal = tex(256, (c, s, r) => {
     c.fillStyle = '#7d8286'; c.fillRect(0, 0, s, s)
     for (let y = 0; y < s; y += 32) { c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, y, s, 2); for (let x = 8; x < s; x += 48) { c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.arc(x, y + 7, 2, 0, 7); c.fill() } }
-    speckle(c, s, r, 3000, '#fff', '#000', 2)
+    speckle(c, s, r, 9000, '#fff', '#000', 1.4)
     for (let i = 0; i < 30; i++) { c.fillStyle = `rgba(120,60,20,${0.08 + r() * 0.15})`; c.fillRect(r() * s, r() * s, 4 + r() * 20, 6 + r() * 40) }
   }, 3, 1)
-  const rust = tex(256, (c, s, r) => { c.fillStyle = '#8a5a3c'; c.fillRect(0, 0, s, s); speckle(c, s, r, 7000, '#d08a50', '#3a1a0a', 5); speckle(c, s, r, 1500, '#2a1a10', '#2a1a10', 12) }, 4, 1)
-  const rock = tex(256, (c, s, r) => { c.fillStyle = '#6a6a66'; c.fillRect(0, 0, s, s); speckle(c, s, r, 6000, '#aaa', '#000', 6) }, 5, 1)
+  const rust = tex(256, (c, s, r) => { c.fillStyle = '#8a5a3c'; c.fillRect(0, 0, s, s); speckle(c, s, r, 9000, '#d08a50', '#3a1a0a', 3); speckle(c, s, r, 1500, '#2a1a10', '#2a1a10', 12) }, 4, 1)
+  const rock = tex(256, (c, s, r) => { c.fillStyle = '#6a6a66'; c.fillRect(0, 0, s, s); speckle(c, s, r, 9000, '#aaa', '#000', 4) }, 5, 1)
   const cloth = tex(128, (c, s, r) => { c.fillStyle = '#6a6252'; c.fillRect(0, 0, s, s); for (let i = 0; i < s; i += 2) { c.fillStyle = `rgba(0,0,0,${0.05 + r() * 0.08})`; c.fillRect(i, 0, 1, s) } }, 6, 1)
   const hazard = tex(128, (c, s) => { c.fillStyle = '#c9a227'; c.fillRect(0, 0, s, s); c.fillStyle = '#1a1a1a'; for (let i = -s; i < s * 2; i += 32) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 16, 0); c.lineTo(i + 16 - s, s); c.lineTo(i - s, s); c.fill() } }, 7, 1)
 
   M = {
     ground: new THREE.MeshStandardMaterial({ map: ground, vertexColors: true, roughness: 0.96, metalness: 0.0, flatShading: true }),
     concrete: new THREE.MeshStandardMaterial({ map: concrete, color: '#b3ada0', roughness: 0.94, metalness: 0.02 }),
+    bush: new THREE.MeshStandardMaterial({ color: '#3f4329', roughness: 1, flatShading: true }),
     concrete2: new THREE.MeshStandardMaterial({ map: concrete, color: '#837c70', roughness: 0.96, metalness: 0.02 }),
     plasterB: new THREE.MeshStandardMaterial({ map: concrete, color: '#a4837a', roughness: 0.95 }),
     metal: new THREE.MeshStandardMaterial({ map: metal, color: '#a8aeb2', roughness: 0.68, metalness: 0.32 }),

@@ -54,11 +54,15 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
     eye = bx(std(o.accent, { e: o.accent, ei: 2.2 }), 0.2, 0.05, 0.03, 0, 0.02, 0.14); head.add(eye)
     head.add(bx(dark, 0.08, 0.16, 0.08, 0.14, -0.02, -0.06))       // антенна
   } else {
-    head.add(bx(skin, 0.22, 0.2, 0.21))                            // череп (квадратнее шара — читается как человек)
-    head.add(bx(skin, 0.15, 0.08, 0.06, 0, -0.11, 0.1))            // подбородок/челюсть
-    head.add(bx(dark, 0.16, 0.03, 0.02, 0, 0.02, 0.11))            // глаза (тень под козырьком)
-    head.add(bx(acc, 0.24, 0.07, 0.23, 0, 0.1, 0))                 // шапка/капюшон
-    if (o.heavy) head.add(bx(dark, 0.26, 0.05, 0.26, 0, 0.05, 0.02)) // маска
+    head.add(bx(skin, 0.2, 0.2, 0.2))                              // череп
+    head.add(bx(skin, 0.14, 0.07, 0.07, 0, -0.12, 0.09))           // челюсть
+    head.add(bx(skin, 0.05, 0.05, 0.05, 0, -0.03, 0.11))           // нос
+    head.add(bx(dark, 0.055, 0.022, 0.02, -0.045, 0.03, 0.105))    // глаза (раздельные — читается лицо)
+    head.add(bx(dark, 0.055, 0.022, 0.02, 0.045, 0.03, 0.105))
+    head.add(bx(dark, 0.15, 0.03, 0.03, 0, 0.055, 0.1))            // брови/тень козырька
+    head.add(bx(acc, 0.22, 0.06, 0.21, 0, 0.1, 0))                 // шапка/капюшон
+    head.add(bx(acc, 0.21, 0.03, 0.03, 0, 0.075, 0.11))            // козырёк
+    if (o.heavy) head.add(bx(dark, 0.24, 0.05, 0.24, 0, 0.05, 0.02)) // маска
   }
   g.add(head)
   // ноги: бедро + голень + ботинок
@@ -85,8 +89,12 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   gun.add(bx(std('#4a3a2a', { r: 0.9 }), 0.06, 0.09, 0.2, 0, 0.02, -0.1))
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 0.48); gun.add(muzzle)
   arms[1].add(gun)
-  arms[1].rotation.x = -1.25
-  arms[0].rotation.z = 0.12
+  // поза «оружие у бедра»: рука опущена вперёд, а не вытянута горизонтально —
+  // горизонтальный хват в анимации читался как «рука-штанга»
+  arms[1].rotation.x = -1.02
+  arms[1].rotation.z = -0.08
+  arms[0].rotation.z = 0.14
+  arms[0].rotation.x = -0.25
   g.scale.setScalar(o.scale ?? 1)
   return { group: g, legs, arms, head, eye, muzzle, height: 1.85 * (o.scale ?? 1), kind: 'humanoid', gun }
 }
@@ -206,7 +214,7 @@ export function deviceMesh(dev: string): { g: THREE.Group; size: [number, number
  *  Без руки оружие читается как «летающая палка», поэтому она часть каждой модели. */
 function hand(skin: THREE.Material, glove: THREE.Material, o: { side?: 1 | -1; len?: number } = {}) {
   const g = new THREE.Group()
-  g.add(bx(glove, 0.075, 0.075, o.len ?? 0.26, 0, -0.045, 0.14))            // предплечье в рукаве (уходит за камеру)
+  g.add(bx(glove, 0.07, 0.07, o.len ?? 0.18, 0, -0.05, 0.12))                // предплечье в рукаве (уходит за нижний край кадра)
   g.add(bx(glove, 0.078, 0.052, 0.095, 0, 0.055, 0.04))                    // тыльная сторона кисти
   g.add(bx(glove, 0.064, 0.1, 0.078, 0, 0.02, -0.015))                     // ладонь в перчатке
   g.add(bx(skin, 0.026, 0.06, 0.028, (o.side ?? 1) * 0.048, 0.055, 0.02))   // большой палец (кожа, читается как хват)
@@ -287,7 +295,7 @@ export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.O
   const r = hand(skin, glove, { side: 1 })
   // держим за рукоять ниже и правее, иначе кисть оказывается «под» оружием и читается как белый клин
   // предплечье уходит ВНИЗ и за кадр: иначе рука рисуется как коричневый блок у камеры
-  r.position.set(0.03, -0.13, 0.05); r.rotation.set(1.15, 0.3, 0.12); r.scale.setScalar(0.95)
+  r.position.set(0.025, -0.135, 0.075); r.rotation.set(1.35, 0.3, 0.12); r.scale.setScalar(0.85)
   hands.add(r)
   if (w.type === 'shotgun' || w.type === 'sniper' || w.type === 'auto' || w.type === 'rifle') {
     const l = hand(skin, glove, { side: -1, len: 0.3 })

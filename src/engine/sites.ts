@@ -88,7 +88,28 @@ function buildHub(b: B) {
     b.box(50 * Math.cos(th), 1.4, 50 * Math.sin(th), len, 2.8, 0.7, i % 3 === 0 ? 'rust' : 'concrete2', { ry: Math.atan2(-Math.cos(th), -Math.sin(th)) })
   }
   b.box(-45.5, 0.4, -18.5, 4.2, 0.6, 0.6, 'concrete2', { ry: 0.5, tilt: undefined })
+  // сухие кусты/трава по краям плаца: разрывают монотонную плоскость у стен
+  { const r = b.r
+    // Куртины сухой травы: несколько «пятен» по краям плаца, в каждом 3–7 кустов.
+    for (let p = 0; p < 22; p++) {
+      const th = 0.15 + r() * Math.PI * 1.7, rr = 20 + r() * 24
+      const cx = Math.cos(th) * rr, cz = Math.sin(th) * rr
+      if (Math.abs(cx) < 14 && cz > 26) continue
+      const n = 3 + Math.floor(r() * 5)
+      for (let i = 0; i < n; i++) {
+        const x = cx + (r() - 0.5) * 5, z = cz + (r() - 0.5) * 5
+        if (Math.abs(x) < 12 && Math.abs(z) < 12) continue
+        b.add({ k: 'bush', x: b.s.x + x, y: b.s.y0, z: b.s.z + z, r: 0.16 + r() * 0.24, seed: r() })
+      }
+    } }
   b.box(0, 3.6, 50, 11.4, 0.5, 0.9, 'hazard', { solid: false })
+  // рама ворот: без стоек и перекладины при поднятом полотне ворота висят в воздухе
+  for (const sx of [-5.9, 5.9]) {
+    b.box(sx, 2.1, 50, 0.55, 4.2, 1.1, 'metal')
+    b.box(sx, 4.35, 50, 0.9, 0.25, 1.3, 'dark', { solid: false })
+  }
+  b.box(0, 4.5, 50, 12.6, 0.6, 1.0, 'metal', { solid: false })
+  b.box(0, 4.15, 50, 11.2, 0.12, 0.7, 'dark', { solid: false })
   b.door(0, 50, 11, 3.2, 0, { mode: 'up', name: 'Ворота «Приёмной-9»', lockFlag: 'gate_open', gate: true, openFlag: 'gate_open' })
   // Администрация
   b.building(-18, -16, 14, 10, 4.2, 's', 'concrete', { doorW: 2.8 })
@@ -138,7 +159,8 @@ function buildHub(b: B) {
   b.add({ k: 'lift', x: TX, y: b.s.y0, z: TZ, y1: 8.75, size: 2.7 })
   b.container(TX - 2.8, TZ - 2.8, 8.75, 0, 'Ящик наблюдателя', [['w_rifle', 1], ['a_762', 30], ['t_scanner', 1], ['g_frag', 2]], { id: 'tower_box' })
   // уличное освещение
-  for (const [x, z] of [[0, 22], [0, -22], [22, 0], [-22, 0], [12, 12], [-12, 12], [12, -12], [-12, -12], [28, 18], [-28, -10], [0, 40], [24, 40], [-24, 40]]) b.lamp(x, z, 'hub')
+  // светильники по периметру плаца, а не через центр: раньше столб стоял ровно на оси ворот
+  for (const [x, z] of [[18, 22], [-18, 22], [18, -22], [-18, -22], [22, 0], [-22, 0], [12, 12], [-12, 12], [12, -12], [-12, -12], [28, 18], [-28, -10], [10, 44], [-10, 44], [24, 40], [-24, 40]]) b.lamp(x, z, 'hub')
   // хлам и атмосфера
   for (const [x, z] of [[8, -6], [9.2, -6.2], [-6, 26], [4, 30], [-20, 30], [40, -14], [41, -15.2], [-8, -26], [30, -28]]) b.crate(x, z, 0.5)
   for (const [x, z] of [[-3, -12], [10, 30], [-30, 20], [27, 25]]) b.barrel(x, z)

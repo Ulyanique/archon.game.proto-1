@@ -104,6 +104,19 @@ export class World {
           for (let i = 0; i < gg.attributes.position.count; i++) { uvs[i * 2] = gg.attributes.position.getX(i) / 3; uvs[i * 2 + 1] = gg.attributes.position.getZ(i) / 3 }
           gg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); push('rock', gg); break
         }
+        case 'bush': {
+          // сухой куст: 3 сплюснутых «комка» листвы + редкие ветки
+          const rr = s.r * 1.7
+          for (let i = 0; i < 3; i++) {
+            const gg = new THREE.IcosahedronGeometry(1, 0)
+            const j = (i - 1) * 0.45
+            _e.set(s.seed * 6.28 + i, s.seed * 3.1, 0); _q.setFromEuler(_e)
+            _m.compose(_p.set(lx + j * rr * 0.7, s.y + rr * (0.38 + i * 0.15), lz + j * rr * 0.4), _q, _s2.set(rr * (1 - i * 0.16), rr * (0.48 - i * 0.09), rr * (0.85 - i * 0.12)))
+            gg.applyMatrix4(_m); gg.deleteAttribute('uv'); gg.computeVertexNormals(); push('bush', gg)
+          }
+          const st = boxGeo(0.1, rr * 1.1, 0.1); _m.makeTranslation(lx, s.y + rr * 0.5, lz); st.applyMatrix4(_m); push('dark', st)
+          break
+        }
         case 'pole': {
           const a = boxGeo(0.5, 9.5, 0.5); _m.makeTranslation(lx, s.y + 4.75, lz); a.applyMatrix4(_m); push('metal', a)
           const b2 = boxGeo(4.2, 0.2, 0.25); _m.makeTranslation(lx, s.y + 8.6, lz); b2.applyMatrix4(_m); push('metal', b2); break
@@ -211,7 +224,7 @@ const PAL = {
 }
 
 export class Atmosphere {
-  dome: THREE.Mesh; stars: THREE.Points; ring: THREE.Mesh
+  dome: THREE.Mesh; stars: THREE.Points; clouds: THREE.Mesh
   sun = new THREE.DirectionalLight(0xffffff, 1)
   hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.8)
   amb = new THREE.AmbientLight(0x9fb0c0, 0.3)
@@ -252,8 +265,31 @@ export class Atmosphere {
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3))
     this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xcfe0ff, size: 1.8, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }))
     this.stars.frustumCulled = false; scene.add(this.stars)
-    this.ring = new THREE.Mesh(new THREE.TorusGeometry(3000, 26, 6, 120), new THREE.MeshBasicMaterial({ color: 0xffa860, transparent: true, opacity: 0.25, fog: false, depthWrite: false }))
-    this.ring.rotation.set(1.25, 0.2, 0.5); this.ring.frustumCulled = false; scene.add(this.ring)
+    // Тонкие волокна облаков в небе: без них верх кадра — ровная заливка.
+    const cloudTex = (() => {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 256
+      const g = c.getContext('2d')!
+      const r = mulberry(7)
+      for (let i = 0; i < 240; i++) {
+        const x = r() * 1024, y = 40 + r() * 170, w = 90 + r() * 320, h = 2 + r() * 9
+        const grd = g.createRadialGradient(x, y, 0, x, y, w / 2)
+        grd.addColorStop(0, `rgba(255,250,240,${0.16 + r() * 0.3})`)
+        grd.addColorStop(1, 'rgba(255,250,240,0)')
+        g.fillStyle = grd; g.beginPath(); g.ellipse(x, y, w / 2, h, 0, 0, 7); g.fill()
+      }
+      // радиальное затухание: край облачного слоя не должен «обрезаться» линией
+      g.globalCompositeOperation = 'destination-in'
+      const fade = g.createRadialGradient(512, 128, 0, 512, 128, 512)
+      fade.addColorStop(0.45, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)')
+      g.fillStyle = fade; g.fillRect(0, 0, 1024, 256)
+      g.globalCompositeOperation = 'source-over'
+      const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(6, 6)
+      return tex
+    })()
+    // Плоский слой, а не сегмент сферы: у сферы на зените текстура сходится в «круги».
+    this.clouds = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.42, depthWrite: false, fog: false }))
+    this.clouds.rotation.x = -Math.PI / 2; this.clouds.position.y = 2600
+    this.clouds.renderOrder = -9; this.clouds.frustumCulled = false; scene.add(this.clouds)
     // Процедурная environment-карта: без неё металл (metalness>0) не имеет отражений и
     // превращается в чёрную плиту. Сфера «небо/горизонт/земля» + PMREM стоит ~2 мс на старте.
     try {
@@ -318,10 +354,14 @@ export class Atmosphere {
     // Плотность ниже: раньше средний план «съедался» дымкой и силуэты читались плоско.
     const target = 0.0032 + this.night * 0.0014 + rad * 0.002 + this.storm * 0.0035
     this.fog.density += (target - this.fog.density) * Math.min(1, dt * 0.8)
-    this.dome.position.copy(cam); this.stars.position.copy(cam); this.ring.position.copy(cam)
+    this.dome.position.copy(cam); this.stars.position.copy(cam)
+    this.clouds.position.set(cam.x, cam.y + 2500, cam.z)
     // звёзды только в настоящей темноте: night~0.5 в сумерках ещё даёт видимое небо
     ;(this.stars.material as THREE.PointsMaterial).opacity = smooth(0.55, 0.95, this.night) * 0.9
-    ;(this.ring.material as THREE.MeshBasicMaterial).opacity = 0.14 + this.night * 0.32
+    const cm = this.clouds.material as THREE.MeshBasicMaterial
+    cm.opacity = (0.16 + day * 0.5 + dusk * 0.42) * (1 - this.night * 0.8)
+    cm.color.setRGB(1, 0.96, 0.9).lerp(new THREE.Color('#e88a52'), dusk * 0.7)
+    this.clouds.rotation.z += dt * 0.0025
   }
 }
 

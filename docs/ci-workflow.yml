@@ -26,6 +26,10 @@ jobs:
         run: npm run test:nav
       - name: Анимации (автомат состояний)
         run: npm run test:anim
+      - name: Фон титульного экрана
+        run: npm run test:titlebg
+      - name: Регрессии рендера (небо, оружие, силуэты)
+        run: npm run test:visual
       - name: UI-рендер (jsdom)
         run: npm run test:ui
       - name: Симуляция движка (Rapier, без DOM)

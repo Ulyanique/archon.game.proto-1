@@ -130,8 +130,9 @@ const info = await page.evaluate(() => {
     screen: a?.X ? (a.X.player ? 'game' : 'menu') : 'no-archon',
     hasPlayer: !!a?.X?.player,
     children: a?.X?.scene?.children?.length ?? 0,
-    drawCalls: a?.X?.renderer?.info?.render?.calls ?? null,
-    tris: a?.X?.renderer?.info?.render?.triangles ?? null,
+    // info обнуляется на каждый render(), поэтому здесь — только второй проход (оружие)
+    vmCalls: a?.X?.renderer?.info?.render?.calls ?? null,
+    vmTris: a?.X?.renderer?.info?.render?.triangles ?? null,
     time: +(a?.X?.now ?? 0).toFixed(1),
   }
 })
