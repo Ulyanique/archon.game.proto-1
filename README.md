@@ -16,7 +16,8 @@ npm run build     # single-file прод-сборка в dist/
 ```bash
 npm run typecheck    # tsc --noEmit
 npm test             # typecheck + UI (jsdom) + симуляция движка
-npm run test:balance # правила: цены, XP-кривая, капы навыков, ярусы опасности
+npm run test:balance # правила: цены, XP-кривая, капы навыков, ярусы опасности, заказы, события
+npm run test:nav     # навигация: сетка проходимости и A* на реальных спецификациях мира
 npm run test:ui      # рендер всех экранов, диалогов, магазинов, терминалов
 npm run test:sim     # Rapier: ходьба, бой, гранаты, хват, стриминг чанков, проходы
 ```

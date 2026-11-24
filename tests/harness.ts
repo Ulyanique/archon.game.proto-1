@@ -110,6 +110,28 @@ console.log('specs hub chunk0,0', chunkSpecs(0, 0).length, 'archive chunk', chun
 const sp = X.props.length; P.fireCd = 0; const { count } = await import('../src/game/logic'); useGame.setState({ inventory: { ...G().inventory, g_frag: 1 } }); throwGrenade(); step(220); console.log('grenade thrown props', sp, '->', X.props.length, 'frag left', count('g_frag'))
 console.log('snapshot keys', Object.keys(eng.snapshot()).length)
 check('снапшот состояния не пустой', Object.keys(eng.snapshot()).length > 10)
+// навигация: NPC обходит здание администрации, а не упирается в стену
+{
+  const { Actor } = await import('../src/engine/actors')
+  const { navLineClear } = await import('../src/engine/navgrid')
+  const npc = X.actors.find((a) => a.kind === 'npc')!
+  // ставим NPC перед зданием администрации и ведём за него
+  const sx2 = -18, sz2 = -6, tx2 = -18, tz2 = -28
+  npc.pos.set(sx2, heightAt(sx2, sz2) + 0.2, sz2); npc.prev.copy(npc.pos)
+  npc.body.setTranslation({ x: npc.pos.x, y: npc.pos.y + npc.cOff, z: npc.pos.z }, true)
+  X.world.warm(sx2, sz2, 2)
+  const blockedDirect = !navLineClear(sx2, sz2, tx2, tz2)
+  let reached = false
+  for (let i = 0; i < 900; i++) {
+    npc.walkTo(tx2, tz2, 3.2, 1 / 60, 1.2)
+    X.phys.step()
+    if (Math.hypot(npc.pos.x - tx2, npc.pos.z - tz2) < 2.6) { reached = true; break }
+  }
+  console.log('nav npc:', 'direct line blocked', blockedDirect, 'reached', reached, 'at', npc.pos.x.toFixed(1), npc.pos.z.toFixed(1))
+  check('прямой путь к цели перекрыт зданием', blockedDirect)
+  check('NPC обходит здание по A*-пути', reached, `${npc.pos.x.toFixed(1)},${npc.pos.z.toFixed(1)}`)
+}
+
 // события мира: уводим игрока далеко и прокручиваем время
 {
   const P2 = X.player

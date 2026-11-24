@@ -19,6 +19,7 @@ import { derived, type Character } from '../game/rules'
 import { writeSave, readSave } from './saves'
 import { noise2, smooth } from './noise'
 import { WorldEvents } from './events'
+import { navReset } from './navgrid'
 import { markScouted } from '../game/jobs'
 import { CHUNK } from './terrain'
 
@@ -237,6 +238,7 @@ export class Engine {
     for (const a of [...X.actors]) a.dispose()
     X.actors = []; X.interactables = []; X.props.forEach((q) => { X.scene.remove(q.mesh); try { X.phys.removeBody(q.body) } catch { /* уже удалено */ } }); X.props = []; X.projectiles.forEach((q) => X.scene.remove(q.mesh)); X.projectiles = []
     X.propMods = { ...propMods }
+    navReset()
     const gy = heightAt(p.x, p.z)
     const P = X.player
     P.dead = false; P.held = null; P.vel.set(0, 0, 0); P.pos.set(p.x, (p.y || gy) + 1.2, p.z); P.prev.copy(P.pos); P.yaw = p.yaw; P.pitch = p.pitch; P.crouch = false; P.col.setHalfHeight(0.55)

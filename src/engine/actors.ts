@@ -11,6 +11,7 @@ import { fireProjectile, makeCorpse, onKill, damagePlayer } from './combat'
 import { audio } from './audio'
 import { skillValue, derived, type BodyPart } from '../game/rules'
 import type { Spec } from './sites'
+import { findNavPath, navLineClear, isWalkable } from './navgrid'
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3()
 const NPC_WEAPON = { dmg: 11, rpm: 210, range: 32, vel: 300, spread: 4, color: '#ffd080' }
@@ -34,6 +35,9 @@ export class Actor {
   hover = 0; wanderT = 0; healT = 0; chatT = 40; wasHit = false; unarmed = false; lastPos = new THREE.Vector3(); stuckT = 0; muzzlePos = new THREE.Vector3()
   /** множитель урона от «яруса опасности» (растёт с удалением от хаба) */
   dmgMul = 1; tier = 1
+  /** путь A* по навигационной сетке (мировые координаты) */
+  path: [number, number][] = []; pathIdx = 0; pathT = 0; pathGoal: [number, number] = [0, 0]
+  private reachT = 0; private reachClear = true; private reachGoal: [number, number] = [0, 0]
 
   get disabled() {
     const f = G().flags
@@ -109,6 +113,13 @@ export class Actor {
 
   // ───── перемещение ─────
   move(dx: number, dz: number, speed: number, dt: number, fly = false) {
+    // мягкий запрет идти в непроходимую точку — только для «свободного» движения:
+    // если путь уже проложен A*, доверяем ему и не мешаем (иначе обход зацикливается)
+    if (!fly && !this.path.length && (dx || dz) && !isWalkable(this.pos.x + dx * 0.9, this.pos.z + dz * 0.9)) {
+      const side = Math.atan2(dx, dz) + Math.PI / 2
+      if (isWalkable(this.pos.x + Math.sin(side) * 0.9, this.pos.z + Math.cos(side) * 0.9)) { dx = Math.sin(side); dz = Math.cos(side) }
+      else if (isWalkable(this.pos.x - Math.sin(side) * 0.9, this.pos.z - Math.cos(side) * 0.9)) { dx = -Math.sin(side); dz = -Math.cos(side) }
+    }
     const k = X.ctrl
     const sp = speed * (this.slow > 0 ? 0.5 : 1)
     if (fly) { const ty = this.hover + this.groundHint(); this.vy = (ty - this.pos.y) * 2.2; this.grounded = true }
@@ -123,11 +134,46 @@ export class Actor {
   }
   private gh = 0; private ghT = 0
   groundHint() { if (X.now - this.ghT > 0.4) { this.ghT = X.now; const h = X.phys.raycast(_a.set(this.pos.x, this.pos.y + 20, this.pos.z), _b.set(0, -1, 0), 60, undefined, (c) => { const o = X.phys.owners.get(c.handle); return !!o && (o.kind === 'terrain' || o.kind === 'static') }); this.gh = h ? h.point.y : this.pos.y - this.hover } return this.gh }
-  /** шагает к точке с локальным обходом препятствий */
+  /** Прокладывает/обновляет путь A*, если цель далеко или линия перекрыта */
+  planPath(tx: number, tz: number, force = false) {
+    this.pathT -= 1
+    const stale = Math.hypot(this.pathGoal[0] - tx, this.pathGoal[1] - tz) > 2.5
+    const need = force || !this.path.length || stale
+    if (!need) return
+    this.pathGoal = [tx, tz]
+    this.path = findNavPath(this.pos.x, this.pos.z, tx, tz) ?? []
+    this.pathIdx = 0
+  }
+
+  /** шагает к точке: по A*-пути, если прямой проход перекрыт, иначе напрямую */
   walkTo(tx: number, tz: number, speed: number, dt: number, stopDist = 0.5, fly = false): boolean {
     let dx = tx - this.pos.x, dz = tz - this.pos.z
     const d = Math.hypot(dx, dz)
-    if (d < stopDist) { this.move(0, 0, 0, dt, fly); return true }
+    if (d < stopDist) { this.path = []; this.pathIdx = 0; this.move(0, 0, 0, dt, fly); return true }
+    if (!fly) {
+      // путь нужен, только если до цели далеко и прямой линии нет.
+      // проверку кешируем: navLineClear дорогой, а вызывается каждый кадр
+      this.reachT -= dt
+      if (this.reachT <= 0 || this.reachGoal[0] !== tx || this.reachGoal[1] !== tz) {
+        this.reachT = 0.25
+        this.reachGoal = [tx, tz]
+        this.reachClear = navLineClear(this.pos.x, this.pos.z, tx, tz)
+      }
+      if (d > 2.2 && !this.reachClear) {
+        this.planPath(tx, tz)
+        while (this.pathIdx < this.path.length && Math.hypot(this.path[this.pathIdx][0] - this.pos.x, this.path[this.pathIdx][1] - this.pos.z) < 1.1) this.pathIdx++
+        if (this.pathIdx < this.path.length) {
+          const wp = this.path[this.pathIdx]
+          dx = wp[0] - this.pos.x; dz = wp[1] - this.pos.z
+          const wd = Math.hypot(dx, dz) || 1
+          dx /= wd; dz /= wd
+          // смотрим немного вперёд, чтобы сгладить повороты
+          this.turnTo(Math.atan2(dx, dz), dt, 7)
+          this.move(dx, dz, speed, dt, false)
+          return false
+        }
+      } else if (this.path.length) { this.path = []; this.pathIdx = 0 }
+    }
     dx /= d; dz /= d
     if (!fly) {
       this.steerT -= dt
