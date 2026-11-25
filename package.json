@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "test": "npm run typecheck && npm run test:balance && npm run test:sandbox && npm run test:nav && npm run test:anim && npm run test:titlebg && npm run test:visual && npm run test:interiors && npm run test:audio && npm run test:ui && npm run test:sim",
     "test:ui": "tsx --tsconfig tsconfig.test.json tests/ui2.tsx",
     "test:sim": "tsx --tsconfig tsconfig.test.json tests/harness.ts",
@@ -37,6 +37,7 @@
   "devDependencies": {
     "@sparticuz/chromium": "^153.0.0",
     "@tailwindcss/vite": "4.1.17",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",

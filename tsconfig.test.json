@@ -4,7 +4,14 @@
     "jsx": "react-jsx",
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["tests", "src", "vite.config.ts"]
+  "include": [
+    "tests",
+    "src",
+    "vite.config.ts",
+    "tools/interior-scenes.ts"
+  ]
 }

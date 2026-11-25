@@ -26,7 +26,7 @@ console.log('scene:', meshes, 'meshes,', lines, 'lines,', points, 'points,', lig
 ok(meshes > 40, 'в сцене достаточно геометрии', `${meshes} мешей`)
 ok(lights >= 2, 'есть источники света (костёр, фонарь)', `${lights}`)
 ok(points >= 1, 'есть атмосферная пыль/облака', `${points} систем частиц`)
-ok(b.scene.fog, 'туман включён — глубина сцены')
+ok(!!b.scene.fog, 'туман включён — глубина сцены')
 
 // камера стоит над землёй и смотрит на закат
 const ground = b.cam.position.y

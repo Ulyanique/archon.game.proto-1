@@ -1,7 +1,7 @@
 // Балансовые тесты правил: цены, XP-кривая, капы навыков, ярусы опасности.
 // Чистые функции — без DOM и физики, поэтому идут быстро и стабильно в CI.
 import './stubs'
-import { priceOf, xpForLevel, levelFromXp, skillValue, SKILL_CAP, MAX_LEVEL, calcDamage, checkChance, rollCheck, derived, ARCHETYPES } from '../src/game/rules'
+import { priceOf, xpForLevel, levelFromXp, skillValue, SKILL_CAP, MAX_LEVEL, calcDamage, checkChance, rollCheck, derived, ARCHETYPES, type Character } from '../src/game/rules'
 import { dangerTier } from '../src/engine/actors'
 import { TUTORIAL, TUTORIAL_TOTAL, tutorialProgress, tutorialStep } from '../src/game/tutorial'
 import { useGame } from '../src/game/store'
@@ -49,9 +49,9 @@ ok(total20 / 40 <= 320, 'до капа хватает ≤ 320 обычных в�
 
 // ───── навыки ─────
 const a = ARCHETYPES[0]
-const ch = { name: 'T', gender: 'x', look: 0, archetype: a.id, background: 'courier', special: a.special, invested: { smallArms: 60 } as any, tagged: ['smallArms'], level: 5, xp: 0, skillPoints: 0, perkPoints: 0, perks: [] as any }
+const ch: Character = { name: 'T', gender: 'x', look: 0, archetype: a.id, background: 'courier', special: a.special, invested: { smallArms: 60 }, tagged: ['smallArms'], level: 5, xp: 0, skillPoints: 0, perkPoints: 0, perks: [] }
 ok(skillValue(ch, 'smallArms') <= SKILL_CAP, 'навык не превышает кап', `= ${skillValue(ch, 'smallArms')} / ${SKILL_CAP}`)
-ch.invested = { smallArms: 400 } as any
+ch.invested = { smallArms: 400 }
 ok(skillValue(ch, 'smallArms') === SKILL_CAP, 'перекачанный навык упирается в кап')
 
 // ───── проверки и урон ─────
@@ -235,7 +235,7 @@ ok(tutorialStep({ [TUTORIAL[0].flag]: true })?.id === TUTORIAL[1].id, 'теку�
   }
   const newItems = ['m_antidote', 'f_jerky', 'c_resin', 'e_scope', 'ar_plate_carrier', 'doc_keeper_log']
   for (const id of newItems) ok(!!ITEMS[id], `предмет «${id}» описан`, ITEMS[id]?.name ?? 'нет')
-  ok(ITEMS.ar_plate_carrier.dr === 5 && ITEMS.ar_plate_carrier.dr < ITEMS.ar_plates.dr, 'разгрузка слабее бронежилета, но легче', `${ITEMS.ar_plate_carrier.dr} против ${ITEMS.ar_plates.dr}`)
+  ok(ITEMS.ar_plate_carrier.dr === 5 && ITEMS.ar_plate_carrier.dr < (ITEMS.ar_plates.dr ?? 0), 'разгрузка слабее бронежилета, но легче', `${ITEMS.ar_plate_carrier.dr} против ${ITEMS.ar_plates.dr}`)
   ok(ITEMS.ar_plate_carrier.weight < ITEMS.ar_plates.weight, 'разгрузка легче бронежилета')
   ok(ITEMS.m_antidote.value > ITEMS.m_bandage.value && ITEMS.m_antidote.value < ITEMS.m_stim.value * 2, 'антидот по цене между бинтом и стимпаком', `${ITEMS.m_antidote.value}`)
   ok(ITEMS.f_jerky.use!.food! > ITEMS.f_ration.use!.food!, 'вяленое мясо сытнее пайка')

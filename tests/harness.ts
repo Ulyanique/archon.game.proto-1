@@ -211,20 +211,24 @@ check('проход в заборе проходим', P.pos.x < -52, `x ${P.pos
   check('модель роевика ниже гончака', sw.height < hound('#3a4636', '#a8ff7a', 0.9).height)
 }
 
-console.log(fails ? `\nSIM FAILS ${fails}` : '\nSIM OK')
-process.exit(fails ? 1 : 0)
-
 // тактика: враг за зданием обходит его и находит игрока
 {
   const { spawnEnemy } = await import('../src/engine/actors')
+  X.world.warm(-18, -30, 1)
+  // Убираем влияние стражи/случайных боёв на единственного испытуемого.
+  for (const actor of [...X.actors]) actor.dispose()
+  X.actors = []
+  P.dead = false; P.vel.set(0, 0, 0); P.fallV = 0
   P.pos.set(-18, heightAt(-18, -30) + 0.95, -30); P.prev.copy(P.pos)
   P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true)
   P.yaw = 0
   const foe = spawnEnemy({ id: 'test_nav_foe', k: 'enemy', type: 'raider', x: -18, y: heightAt(-18, -6), z: -6, alert: true } as any, 'test')!
+  X.phys.step()
+  check('тактика: прямая видимость изначально перекрыта зданием', !X.phys.los(P.pos, foe.pos, P.body))
   const d0 = Math.hypot(foe.pos.x - P.pos.x, foe.pos.z - P.pos.z)
   let los = false, minD = d0
   for (let i = 0; i < 1200 && !foe.dead; i++) {
-    useGame.setState({ hp: 140, dead: false })
+    useGame.setState({ hp: 140 }); P.dead = false
     eng.fixedStep(1 / 60)
     const d = Math.hypot(foe.pos.x - P.pos.x, foe.pos.z - P.pos.z)
     if (d < minD) minD = d
@@ -236,3 +240,6 @@ process.exit(fails ? 1 : 0)
   foe.dead = true
   step(2)
 }
+
+console.log(fails ? `\nSIM FAILS ${fails}` : '\nSIM OK')
+process.exit(fails ? 1 : 0)
