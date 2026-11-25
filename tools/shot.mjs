@@ -23,7 +23,6 @@ import chromium from '@sparticuz/chromium'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { existsSync, mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
 
 const url = process.argv[2] || 'http://127.0.0.1:4173/'
 const out = resolve(process.argv[3] || join(tmpdir(), `archon-${process.argv[4] || 'title'}.png`))
@@ -37,8 +36,8 @@ const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`,
 const libDir = join(tmpdir(), 'al2023', 'lib')
 if (!existsSync(join(libDir, 'libnspr4.so'))) {
   log('распаковываю системные библиотеки chromium…')
-  const require = createRequire(import.meta.url)
-  const { inflate } = require('@sparticuz/chromium/build/lambdafs.js')
+  // Абсолютный file URL: внутренний модуль не опубликован в package.exports.
+  const { inflate } = await import(new URL('./lambdafs.js', import.meta.resolve('@sparticuz/chromium')).href)
   await inflate(join(process.cwd(), 'node_modules/@sparticuz/chromium/bin/al2023.tar.br'))
 }
 process.env.LD_LIBRARY_PATH = [libDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')

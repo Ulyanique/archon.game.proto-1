@@ -30,6 +30,8 @@ jobs:
         run: npm run test:titlebg
       - name: Регрессии рендера (небо, оружие, силуэты)
         run: npm run test:visual
+      - name: Звуки шагов (тембры, походки, контакт Rapier)
+        run: npm run test:audio
       - name: UI-рендер (jsdom)
         run: npm run test:ui
       - name: Симуляция движка (Rapier, без DOM)

@@ -2,7 +2,8 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 
 export { RAPIER }
-export interface Owner { kind: 'terrain' | 'static' | 'prop' | 'actor' | 'player' | 'door' | 'lift'; ref?: any; part?: string }
+import type { FootstepSurface } from './surfaces'
+export interface Owner { kind: 'terrain' | 'static' | 'prop' | 'actor' | 'player' | 'door' | 'lift'; ref?: any; part?: string; surface?: FootstepSurface }
 
 export const STEP = 1 / 60
 

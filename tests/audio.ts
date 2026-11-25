@@ -1,0 +1,80 @@
+import './stubs'
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { Physics, RAPIER } from '../src/engine/physics'
+import { audio } from '../src/engine/audio'
+import { footstepLayers, footstepSurface, surfaceForMaterial, surfaceForOwner, type FootstepSurface } from '../src/engine/surfaces'
+
+assert.equal(surfaceForMaterial('concrete2'), 'concrete')
+assert.equal(surfaceForMaterial('plaza'), 'concrete')
+assert.equal(surfaceForMaterial('rust'), 'metal')
+assert.equal(surfaceForMaterial('hazard'), 'metal')
+assert.equal(surfaceForMaterial('wood'), 'wood')
+assert.equal(surfaceForOwner({ kind: 'terrain' }), 'dust')
+assert.equal(surfaceForOwner({ kind: 'lift' }), 'metal')
+assert.equal(surfaceForOwner({ kind: 'prop', ref: { type: 'crate' } }), 'wood')
+assert.equal(surfaceForOwner({ kind: 'prop', ref: { type: 'barrel' } }), 'metal')
+assert.equal(surfaceForOwner({ kind: 'static', surface: 'wood' }), 'wood')
+assert.equal(surfaceForOwner(undefined), 'dust')
+console.log('ok   материалы пола, подъёмника и физических предметов')
+
+const surfaces: FootstepSurface[] = ['dust', 'concrete', 'metal', 'wood']
+const signatures = surfaces.map((s) => JSON.stringify(footstepLayers(s, 'walk', 0.5)))
+assert.equal(new Set(signatures).size, surfaces.length)
+for (const surface of surfaces) {
+  const walk = footstepLayers(surface, 'walk', 0.5)
+  const crouch = footstepLayers(surface, 'crouch', 0.5)
+  const sprint = footstepLayers(surface, 'sprint', 0.5)
+  assert.ok(walk.length >= 2)
+  for (let i = 0; i < walk.length; i++) {
+    assert.ok(crouch[i].gain < walk[i].gain && walk[i].gain < sprint[i].gain)
+    assert.ok(walk[i].frequency > 0 && walk[i].duration > 0)
+  }
+  for (const variation of [-1, 0, 1, 2, NaN]) {
+    for (const p of footstepLayers(surface, 'walk', variation)) assert.ok(Number.isFinite(p.gain) && p.gain > 0 && Number.isFinite(p.frequency))
+  }
+  // Полученный план не может испортить общую палитру звуков.
+  const copy = footstepLayers(surface, 'walk', 0.5); copy[0].gain = 99
+  assert.deepEqual(footstepLayers(surface, 'walk', 0.5), walk)
+}
+console.log('ok   четыре разных тембра, вариативность и громкость походок')
+
+// Проверяем реальный путь из AudioManager к синтезаторам, без звуковой карты.
+const calls: unknown[][] = []
+const a = audio as any
+const oldNoise = a.noise, oldTone = a.tone
+try {
+  a.noise = (...args: unknown[]) => calls.push(['noise', ...args])
+  a.tone = (...args: unknown[]) => calls.push(['tone', ...args])
+  audio.footstep('metal'); assert.equal(calls.length, 0)
+  a.ready = true
+  for (const surface of surfaces) {
+    calls.length = 0
+    audio.footstep(surface)
+    assert.equal(calls.length, footstepLayers(surface).length)
+    assert.equal(calls[0][0], 'noise')
+    assert.equal(calls[1][0], 'tone')
+  }
+} finally { a.noise = oldNoise; a.tone = oldTone; a.ready = false }
+console.log('ok   аудиоменеджер воспроизводит слои только после инициализации')
+
+// Настоящий Rapier: ближайший пол побеждает грунт и не перехватывается актором.
+const phys = await Physics.create()
+try {
+  const body = phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 1.02, 0))
+  const playerCol = phys.world.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.35), body)
+  phys.own(playerCol, { kind: 'player' })
+  phys.staticBox(0, -0.1, 0, 10, 0.1, 10, 0, { kind: 'terrain' })
+  const slab = phys.staticBox(0, 0.06, 0, 2, 0.06, 2, 0, { kind: 'static', surface: 'metal' })
+  phys.staticBox(0, 0.65, 0, 0.2, 0.1, 0.2, 0, { kind: 'actor' })
+  phys.step()
+  assert.equal(footstepSurface(phys, new THREE.Vector3(0, 1.02, 0), body, 0.55), 'metal')
+  assert.equal(footstepSurface(phys, new THREE.Vector3(0, 0.72, 0), body, 0.25), 'metal')
+  assert.equal(footstepSurface(phys, new THREE.Vector3(5, 0.92, 0), body, 0.55), 'dust')
+  // Луч не достаёт до этажа внизу во время прыжка.
+  assert.equal(footstepSurface(phys, new THREE.Vector3(0, 4, 0), body, 0.55), 'dust')
+  phys.removeCollider(slab); phys.step()
+  assert.equal(footstepSurface(phys, new THREE.Vector3(0, 0.92, 0), body, 0.55), 'dust')
+} finally { phys.world.free() }
+console.log('ok   контакт стоя/сидя, переход на грунт, фильтрация акторов, короткий луч')
+console.log('\nAUDIO OK')

@@ -7,14 +7,13 @@ import chromium from '@sparticuz/chromium'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { existsSync, mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
 
 const outDir = process.argv[2] || '/tmp/vm'
 mkdirSync(outDir, { recursive: true })
 const libDir = join(tmpdir(), 'al2023', 'lib')
 if (!existsSync(join(libDir, 'libnspr4.so'))) {
-  const require = createRequire(import.meta.url)
-  const { inflate } = require('@sparticuz/chromium/build/lambdafs.js')
+  // Абсолютный file URL: внутренний модуль не опубликован в package.exports.
+  const { inflate } = await import(new URL('./lambdafs.js', import.meta.resolve('@sparticuz/chromium')).href)
   await inflate(join(process.cwd(), 'node_modules/@sparticuz/chromium/bin/al2023.tar.br'))
 }
 process.env.LD_LIBRARY_PATH = [libDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')

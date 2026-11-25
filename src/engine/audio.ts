@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { X } from './ctx'
 import type { Settings } from '../game/store'
+import { footstepLayers, type FootstepSurface, type FootstepGait } from './surfaces'
 
 export interface AudioState { threat: number; combat: boolean; night: number; rad: number; indoor: boolean; zone: 'wild' | 'settlement' | 'archon'; hp: number; moving: boolean }
 
@@ -151,12 +152,19 @@ class AudioManager {
     const o = this.out(pos)
     this.noise(o, 1.4, 260, 0.4, 1.2, 'lowpass'); this.tone(o, 90, 20, 1.2, 1.0); this.noise(o, 0.4, 2000, 0.5, 0.6)
   }
+  footstep(surface: FootstepSurface, gait: FootstepGait = 'walk') {
+    if (!this.ready) return
+    for (const p of footstepLayers(surface, gait)) {
+      if (p.kind === 'noise') this.noise(this.sfxBus, p.duration, p.frequency, p.q ?? 1, p.gain, 'bandpass', p.delay ?? 0)
+      else this.tone(this.sfxBus, p.frequency, p.end ?? p.frequency, p.duration, p.gain, 'sine', p.delay ?? 0)
+    }
+  }
   sfx(name: string) {
     if (!this.ready) return
     const o = this.sfxBus
     switch (name) {
       case 'hurt': this.tone(o, 160, 70, 0.25, 0.4, 'sawtooth'); this.noise(o, 0.2, 400, 1, 0.3); break
-      case 'step': this.noise(o, 0.07, 280 + Math.random() * 120, 1.2, 0.12, 'bandpass'); break
+      case 'step': this.footstep('dust'); break
       case 'click': this.tone(o, 1400, 1100, 0.04, 0.12, 'square'); break
       case 'dry': this.tone(o, 300, 200, 0.05, 0.2, 'square'); break
       case 'reload': this.noise(o, 0.05, 2200, 3, 0.2); this.tone(o, 500, 300, 0.1, 0.12, 'square', 0.35); this.noise(o, 0.05, 1800, 3, 0.25, 'bandpass', 0.7); break

@@ -10,6 +10,7 @@ import { bus, count, removeItem, skillNow, useItem, equipWeapon, gainXp, setFlag
 import { derived } from '../game/rules'
 import { fireProjectile, damagePlayer, impulseProp } from './combat'
 import { audio } from './audio'
+import { footstepSurface } from './surfaces'
 import { spawnProp } from './interact'
 import type { Actor } from './actors'
 
@@ -395,7 +396,12 @@ export function stepPlayer(dt: number) {
   // шаги
   if (P.moving) {
     P.stepDist += hs * dt
-    if (P.stepDist > (P.sprint ? 2.6 : 2.0)) { P.stepDist = 0; audio.sfx('step'); makeNoise(P.pos, P.crouch ? 3 : P.sprint ? 24 : 11) }
+    const stride = P.sprint ? 2.6 : 2.0
+    if (P.stepDist > stride) {
+      P.stepDist -= stride
+      audio.footstep(footstepSurface(X.phys, P.pos, P.body, P.crouch ? CROUCH_H : STAND_H), P.crouch ? 'crouch' : P.sprint ? 'sprint' : 'walk')
+      makeNoise(P.pos, P.crouch ? 3 : P.sprint ? 24 : 11)
+    }
   }
   P.body.setNextKinematicTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z })
   updateHeld()
