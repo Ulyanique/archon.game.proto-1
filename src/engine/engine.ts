@@ -1,5 +1,7 @@
 // Ядро игры: рендерер (WebGL2), игровой цикл с фиксированным шагом физики, освещение, ввод, сохранения
 import * as THREE from 'three'
+import { startingKit } from '../game/creation'
+import { worldPaused } from '../game/session'
 import { X, updateFx } from './ctx'
 import { Physics } from './physics'
 import { World, Atmosphere, MegaManager, lampMats, lampColor, lampEnabled, lampIntensity, lampPriority } from './world'
@@ -45,6 +47,7 @@ export class Engine {
   lightT = 0; hudT = 0; saveT = 0; interactT = 0; fpsAcc = 0; fpsN = 0; slowT = 0
   cur: { act: () => void; prompt: string | null } | null = null
   fireQueued = 0
+  introRemaining = 0
   eyeY = 1.6
   lastFlag = 0
   uiLock = false
@@ -238,23 +241,18 @@ export class Engine {
 
   // ───── новая игра / загрузка ─────
   newGame(ch: Character) {
-    const bgItems: Record<string, [string, number][]> = {
-      courier: [['ar_coat', 1], ['d_water', 2]], technician: [['t_toolkit', 1], ['c_circuit', 3]], deserter: [['w_smg', 1], ['a_9mm', 30], ['ar_jumpsuit', 1]], sleeper: [['t_scanner', 1], ['m_antibio', 1]],
-    }
-    const arc: Record<string, [string, number][]> = { tech: [['t_hackkit', 1]], diplomat: [], fighter: [['w_shotgun', 1], ['a_12g', 12], ['m_stim', 1]], shadow: [['t_lockpick', 2]], custom: [] }
-    const inv: Record<string, number> = { w_crowbar: 1, w_pistol: 1, a_9mm: 24, m_stim: 2, m_bandage: 2, f_ration: 2, d_water: 2, ar_jumpsuit: 1, g_frag: 1 }
-    for (const [i, n] of [...(bgItems[ch.background] ?? []), ...(arc[ch.archetype] ?? [])]) inv[i] = (inv[i] ?? 0) + n
+    const kit = startingKit(ch)
     const d = derived(ch)
     useGame.setState({
       character: { ...ch, skillPoints: 0, perkPoints: 0 }, hp: d.hpMax, stamina: d.staminaMax, ap: d.apMax, hunger: 0, thirst: 0, rad: 0, bleeding: false, infection: false,
-      inventory: inv, equipped: { weapon: 'w_pistol', armor: inv.ar_coat ? 'ar_coat' : 'ar_jumpsuit' }, quick: ['w_pistol', 'w_crowbar', 'm_stim', 'm_bandage', null, null, null, null], mags: { w_pistol: 12, w_smg: 30, w_shotgun: 6 }, cond: {},
-      money: 140 + (ch.background === 'courier' ? 60 : 0) + (ch.archetype === 'diplomat' ? 120 : 0), flags: { power: 0.35 }, quests: {}, rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 },
+      inventory: kit.inventory, equipped: kit.equipped, quick: ['w_pistol', 'w_crowbar', 'm_stim', 'm_bandage', null, null, null, null], mags: { w_pistol: 12, w_smg: 30, w_shotgun: 6 }, cond: {},
+      money: kit.money, flags: { power: 0.35 }, quests: {}, rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 },
       lore: ['archon'], discovered: [], companion: { id: 'kira', active: false, approval: 0, waiting: false, present: false }, time: 9.5, economy: { energy: 0.25, food: 0, water: 0, metal: 0, electronics: 0, medical: 0 }, stats: { kills: 0, peaceful: 0, secrets: 0 },
       log: [], notes: [], gameOver: false, tactical: false, dialogue: null, terminal: null, shop: null, menu: null, paused: false, screen: 'game', intro: true, target: null, hacked: {},
     })
     this.stopTitleBackdrop()
     this.reset({ x: 0, y: 0, z: 58, yaw: 0, pitch: 0 }, {})
-    setTimeout(() => useGame.setState({ intro: false }), 14000)
+    this.introRemaining = 14
   }
 
   reset(p: { x: number; y: number; z: number; yaw: number; pitch: number }, propMods: Record<string, [number, number, number]>) {
@@ -306,7 +304,7 @@ export class Engine {
     const d = r.data
     const patch: any = {}
     for (const k of ['character', 'hp', 'stamina', 'ap', 'hunger', 'thirst', 'rad', 'bleeding', 'infection', 'inventory', 'equipped', 'quick', 'mags', 'cond', 'money', 'flags', 'quests', 'rep', 'lore', 'discovered', 'companion', 'time', 'economy', 'stats', 'hacked']) if (d[k] !== undefined) patch[k] = d[k]
-    useGame.setState({ ...patch, gameOver: false, tactical: false, dialogue: null, terminal: null, shop: null, menu: null, paused: false, screen: 'game', target: null })
+    useGame.setState({ ...patch, gameOver: false, tactical: false, dialogue: null, terminal: null, shop: null, menu: null, paused: false, screen: 'game', intro: false, target: null })
     this.reset({ x: d.pos.x, y: d.pos.y, z: d.pos.z, yaw: d.pos.yaw, pitch: d.pos.pitch }, d.propMods ?? {})
     if (r.restoredFromBackup) G().note('Основное сохранение повреждено — загружена резервная копия', 'warn')
     this.lock()
@@ -328,12 +326,13 @@ export class Engine {
       } else { X.renderer.render(X.scene, X.camera) }
       return
     }
-    const uiPause = !!(s.menu || s.dialogue || s.terminal || s.shop || s.paused)
+    const uiPause = worldPaused(s)
     const target = s.tactical ? 0.1 : 1
     X.ts += (target - X.ts) * Math.min(1, dt * 7)
     pollGamepad()
     if (Input.pad.fire && !Input.mouse.has(0)) this.fireQueued = Math.max(this.fireQueued, 0.05)
     if (!uiPause) {
+      if (s.intro) { this.introRemaining -= dt; if (this.introRemaining <= 0) useGame.setState({ intro: false }) }
       this.acc += dt * X.ts
       let steps = 0
       while (this.acc >= STEP && steps < 6) { this.fixedStep(STEP); this.acc -= STEP; steps++ }

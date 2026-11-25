@@ -78,10 +78,9 @@ try {
   await page.waitForSelector('[role="dialog"][aria-label="Новая игра"]')
   assert.ok(await page.evaluate(() => {
     const p = document.querySelector('[role="dialog"] > .panel')
-    const grid = p.querySelector('.title-create-grid')
-    const swatch = grid.querySelector('button[aria-label="Оттенок 1"]')
+    const grid = p.querySelector('.creator-body')
     return p.getBoundingClientRect().right <= innerWidth && p.scrollWidth <= p.clientWidth + 1
-      && grid.children.length === 3 && swatch.getBoundingClientRect().width >= 24
+      && grid.children.length === 2
       && [...grid.children].every((c) => c.scrollWidth <= c.clientWidth + 1)
   }), 'создание персонажа не помещается на узком экране')
   await page.screenshot({ path: join(out, 'create-portrait.png') })

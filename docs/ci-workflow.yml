@@ -30,6 +30,8 @@ jobs:
         run: npm run test:titlebg
       - name: Стартовый экран (сохранения, клавиатура, диалоги)
         run: npm run test:title-ui
+      - name: Досье и вход в игру (экипировка, очки, управление)
+        run: npm run test:creation
       - name: Регрессии рендера (небо, оружие, силуэты)
         run: npm run test:visual
       - name: Интерьеры (чанки, свет мебели, стабильность генерации)

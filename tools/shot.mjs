@@ -1,3 +1,4 @@
+import { capturePointerForQA } from './browser-session.mjs'
 // Скриншот-стенд для визуальной проверки игры.
 // Использует chromium из @sparticuz/chromium (все системные библиотеки в комплекте),
 // поэтому работает в headless-песочнице без системного Chrome и без скачивания браузеров.
@@ -20,12 +21,13 @@
 //    поэтому архив al2023 распаковываем вручную и подставляем LD_LIBRARY_PATH.
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { existsSync, mkdirSync } from 'node:fs'
 
 const url = process.argv[2] || 'http://127.0.0.1:4173/'
 const out = resolve(process.argv[3] || join(tmpdir(), `archon-${process.argv[4] || 'title'}.png`))
+mkdirSync(dirname(out), { recursive: true })
 const mode = process.argv[4] || 'title'
 const seconds = Number(process.argv[5] ?? (mode === 'game' ? 2.5 : 2))
 const setup = process.argv[6] || ''
@@ -88,9 +90,10 @@ if (mode !== 'title') {
   await click('Новая игра')
   await new Promise((r) => setTimeout(r, 700))
   if (mode === 'game') {
+    await page.click('#create-tab-3')
     await click('Войти в мир')
     // pointer lock в headless не выдаётся — включаем вид от первого лица вручную
-    await page.evaluate(() => document.dispatchEvent(new Event('pointerlockchange')))
+    await capturePointerForQA(page)
     log('вошли в мир')
   }
 }
@@ -137,7 +140,7 @@ const info = await page.evaluate(() => {
   return {
     canvas: !!c,
     gl: gl ? (gl instanceof WebGL2RenderingContext ? 'webgl2' : 'webgl1') : 'none',
-    screen: a?.X ? (a.X.player ? 'game' : 'menu') : 'no-archon',
+    screen: a?.G?.().screen ?? 'no-archon',
     hasPlayer: !!a?.X?.player,
     children: a?.X?.scene?.children?.length ?? 0,
     // info обнуляется на каждый render(), поэтому здесь — только второй проход (оружие)

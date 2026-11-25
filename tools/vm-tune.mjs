@@ -1,3 +1,4 @@
+import { capturePointerForQA } from './browser-session.mjs'
 // Подбор посадки view-model: один запуск браузера — серия вариантов.
 // Параметры читаются из window.__archon.tune (VM_TUNE в player.ts), поэтому стенд
 // меняет именно то, что использует игра, а не «примерно похожие» числа.
@@ -28,8 +29,10 @@ await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle2', timeout: 
 await page.waitForFunction(() => !!window.__archon?.tune, { timeout: 120_000 })
 await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Новая игра'))?.click() })
 await new Promise((r) => setTimeout(r, 800))
+await page.waitForSelector('#create-tab-3')
+await page.click('#create-tab-3')
 await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Войти в мир'))?.click() })
-await page.evaluate(() => document.dispatchEvent(new Event('pointerlockchange')))
+await capturePointerForQA(page)
 await new Promise((r) => setTimeout(r, 2500))
 
 // [fov, scale, hipX, hipY, hipZ, rotY]

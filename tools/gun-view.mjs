@@ -1,3 +1,4 @@
+import { capturePointerForQA } from './browser-session.mjs'
 // Изолированный просмотр ЖИВОЙ модели оружия без мира.
 // node tools/gun-view.mjs [out.png] [oblique|rear] [weapon-id]
 import puppeteer from 'puppeteer-core'
@@ -35,10 +36,12 @@ try {
     b.click()
   }, label)
   await click('Новая игра')
+  await page.waitForSelector('#create-tab-3')
+  await page.click('#create-tab-3')
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.includes('Войти в мир')))
   await click('Войти в мир')
+  await capturePointerForQA(page)
   await page.evaluate((id) => {
-    document.dispatchEvent(new Event('pointerlockchange'))
     window.__archon.G().equipped.weapon = id
   }, weapon)
   await page.waitForFunction((id) => window.__archon.X.camera.children.find((c) => c.type === 'Group')?.children[0]?.children[0]?.name === id, { timeout: 120_000 }, weapon)

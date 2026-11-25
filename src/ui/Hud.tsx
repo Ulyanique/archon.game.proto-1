@@ -4,6 +4,7 @@ import { derived, fmtTime, PART_NAMES } from '../game/rules'
 import { WEAPONS, FISTS, ITEMS } from '../game/data'
 import { bus, questMarkers, weightOf, carryMax } from '../game/logic'
 import { QUESTS, INTRO } from '../game/story'
+import { worldPaused } from '../game/session'
 import { tutorialStep, tutorialProgress, TUTORIAL_TOTAL } from '../game/tutorial'
 import { Bar } from './kit'
 import { siteAt } from '../engine/terrain'
@@ -97,6 +98,7 @@ export function Hud() {
   const stamina = useGame((s) => s.stamina)
   const quick = useGame((s) => s.quick)
   const intro = useGame((s) => s.intro)
+  const uiPaused = useGame(worldPaused)
   const hudMsg = useGame((s) => s.hudMsg)
   const target = useGame((s) => s.target)
   const interactPrompt = useGame((s) => s.interactPrompt)
@@ -227,9 +229,9 @@ export function Hud() {
       </div>
 
       {/* вступление */}
-      {intro && (
+      {intro && !uiPaused && (
         <div className="absolute inset-0 intro-gate pointer-events-none">
-          <div className="absolute inset-x-0 top-[38%] text-center px-24">
+          <div className="intro-text">
             {INTRO.map((t, i) => (
               <div key={i} className="intro-line" style={{ opacity: 0, animation: `introLine 5.2s ${i * 4.2}s forwards` }}>{t}</div>
             ))}
@@ -239,7 +241,7 @@ export function Hud() {
       {hudMsg && <div className="absolute bottom-40 inset-x-0 text-center text-amber-200">{hudMsg}</div>}
 
       {/* обучение: один шаг за раз, без модальных окон */}
-      {!flags.tut_done && (() => {
+      {!uiPaused && !flags.tut_done && (() => {
         const step = tutorialStep(flags)
         if (!step) return null
         const done = tutorialProgress(flags)

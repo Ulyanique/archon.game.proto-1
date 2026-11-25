@@ -1,3 +1,4 @@
+import { capturePointerForQA } from './browser-session.mjs'
 // Последовательные реальные кадры интерьеров: один Chromium, фиксированная ночь.
 // node tools/interior-qa.mjs [outDir] [comma-separated-scene-ids]
 import puppeteer from 'puppeteer-core'
@@ -40,10 +41,14 @@ try {
     b.click()
   }, label)
   await click('Новая игра')
+  await page.waitForSelector('#create-tab-3')
+  await page.click('#create-tab-3')
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.includes('Войти в мир')))
   await click('Войти в мир')
+  await capturePointerForQA(page)
+  // Вступление относится к первому входу, а не к сравнению освещения помещений.
+  await page.addStyleTag({ content: '.intro-gate { display: none !important; }' })
   await page.evaluate(() => {
-    document.dispatchEvent(new Event('pointerlockchange'))
     // Кадры ставятся вручную: AI, ход часов и автоадаптация не меняют сравнение.
     window.__archon.engine.ready = false
   })
