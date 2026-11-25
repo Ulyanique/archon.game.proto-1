@@ -195,6 +195,9 @@ export function doorMesh(w: number, h: number) {
  *  у мелочи, крупные предметы получают коробку отдельно (см. world.ts). */
 export function furnitureMesh(kind: string): THREE.Group | null {
   const g = new THREE.Group()
+  // Источник света мебели помечается: world.ts выносит его в пул ламп (сцена не должна
+  // светить сквозь стены, поэтому свет получает проксимити-затухание в engine.updateLights).
+  const markLight = (l: THREE.PointLight, kind: string) => { l.userData.lampKind = kind; g.add(l) }
   const wood = std('#5a4632', { r: 0.92 })
   const woodDark = std('#3d3024', { r: 0.95 })
   const steel = std('#5c636a', { r: 0.6, m: 0.35 })
@@ -253,6 +256,7 @@ export function furnitureMesh(kind: string): THREE.Group | null {
       g.add(bx(steel, 0.5, 0.72, 0.7, -0.6, 0.38, 0))
       g.add(bx(steel, 0.06, 0.72, 0.6, 0.75, 0.38, 0))
       g.add(bx(dark, 0.42, 0.3, 0.06, 0, 0.95, -0.24)); g.add(bx(std('#2fa07a', { e: '#2fa07a', ei: 0.5 }), 0.36, 0.24, 0.02, 0, 0.95, -0.2))
+      const ml = new THREE.PointLight(0x9affc8, 0.9, 3.2, 2); ml.position.set(0, 0.95, -0.1); markLight(ml, 'screen')
       g.add(bx(std('#c9c2ab'), 0.28, 0.01, 0.2, 0.55, 0.81, 0.1))
       break
     }
@@ -267,13 +271,14 @@ export function furnitureMesh(kind: string): THREE.Group | null {
       g.add(bx(steel, 0.7, 0.1, 0.6, 0, 0.92, 0))
       g.add(cy(std('#c8681a', { e: '#ff6a14', ei: 0.7 }), 0.16, 0.04, 0, 0.98, 0))
       g.add(cy(steel, 0.06, 0.5, 0.2, 1.2, -0.25))
+      const sl = new THREE.PointLight(0xff7a2a, 1.1, 3.4, 2); sl.position.set(0, 1.0, 0.1); markLight(sl, 'fire')
       break
     }
     case 'barrelfire': {
-      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.9, 14), rust)).position.set(0, 0.45, 0)
-      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.6, 8), std('#ff8a2a', { e: '#ff8a2a', ei: 2.2 }))
-      fire.position.set(0, 1.05, 0); g.add(fire)
-      const l = new THREE.PointLight(0xff9a4a, 2.2, 9, 1.8); l.position.set(0, 1.3, 0); g.add(l)
+      // только сама бочка: пламя, искры и мерцающий свет собираются в World (updateFires)
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.9, 14), rust); shell.position.set(0, 0.45, 0); g.add(shell)
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 14), steel); rim.rotation.x = Math.PI / 2; rim.position.y = 0.9; g.add(rim)
+      const l = new THREE.PointLight(0xff9a4a, 2.2, 9, 1.8); l.position.set(0, 1.2, 0); markLight(l, 'fire')
       break
     }
     default: return null

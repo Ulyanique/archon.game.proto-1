@@ -43,7 +43,7 @@ const speckle = (c: CanvasRenderingContext2D, s: number, r: () => number, n: num
   c.globalAlpha = 1
 }
 
-export type MatId = 'ground' | 'wood' | 'bush' | 'plaza' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
+export type MatId = 'ground' | 'fire' | 'fireOuter' | 'wood' | 'bush' | 'plaza' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
 
 let M: Record<string, THREE.Material> | null = null
 
@@ -108,6 +108,8 @@ export function materials(): Record<string, THREE.Material> {
   M = {
     ground: new THREE.MeshStandardMaterial({ map: ground, vertexColors: true, roughness: 0.96, metalness: 0.0, flatShading: true }),
     concrete: new THREE.MeshStandardMaterial({ map: concrete, color: '#b3ada0', roughness: 0.94, metalness: 0.02 }),
+    fire: new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }),
+    fireOuter: new THREE.MeshBasicMaterial({ color: '#ff7a24', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
     wood: new THREE.MeshStandardMaterial({ map: woodTex, color: '#8a6d4e', roughness: 0.92, metalness: 0.02 }),
     bush: new THREE.MeshBasicMaterial({ map: grassTex(), color: '#a89e78', transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
     // Пол плаца: та же бетонная текстура, но с крупным повтором — иначе пятна плитки

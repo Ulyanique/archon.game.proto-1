@@ -439,6 +439,7 @@ export class Engine {
     updateTerminalsGlow(X.now)
     // мир
     X.world.update(P.pos.x, P.pos.z, ui ? 0 : 1)
+    X.world.updateFires(dt)
     X.atmo.storm = smooth(0.2, 0.55, noise2(s.time * 0.05, 3.3)) * 0.8
     const rad = radAt(P.pos.x, P.pos.z)
     X.atmo.update(cam.position, s.time, rad, dt)
@@ -508,7 +509,12 @@ export class Engine {
     if (this.lightT <= 0) {
       this.lightT = 0.25
       const lamps = X.world.lampsNear(P.pos.x, P.pos.z, 80)
-      this.assigned = lamps.filter((l) => l.kind !== 'hub' || power > 0.04).slice(0, this.maxLights)
+      // Внутри помещения внешние фонари не должны светить сквозь стены: оставляем
+      // только ближайшие к игроку источники, остальные гасим проксимити-затуханием.
+      const indoor = this.isIndoor()
+      const near = lamps.map((l) => ({ ...l, score: l.d - (indoor && l.y > P.pos.y + 1.6 ? 4 : 0) }))
+        .sort((a, b) => a.score - b.score)
+      this.assigned = near.filter((l) => l.kind !== 'hub' || power > 0.04).slice(0, this.maxLights)
     }
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const L = this.lamps[i]; const a = this.assigned[i]

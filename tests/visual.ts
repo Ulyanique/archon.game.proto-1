@@ -78,5 +78,12 @@ for (const k of kinds) {
 ok(furnOk === kinds.length, 'все предметы мебели собраны из нескольких деталей', `${furnOk}/${kinds.length}`)
 ok(furnitureMesh('nope') === null, 'неизвестный тип мебели не создаёт пустую группу')
 
+// очаг должен давать свет, иначе огонь — просто картинка
+const fireGrp = furnitureMesh('barrelfire')!
+let fireLights = 0
+fireGrp.traverse((o) => { if ((o as THREE.PointLight).isLight) fireLights++ })
+ok(fireLights >= 1, 'очаг даёт источник света', `${fireLights}`)
+
+
 console.log(fails === 0 ? '\nVISUAL OK' : `\nVISUAL FAIL: ${fails}`)
 if (fails > 0) process.exit(1)

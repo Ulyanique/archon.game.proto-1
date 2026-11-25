@@ -14,7 +14,7 @@ const RES = 32
 const STEP = CHUNK / RES
 
 export type LampKind = 'hub' | 'amber' | 'red' | 'green'
-export interface LampInfo { x: number; y: number; z: number; kind: LampKind }
+export interface LampInfo { x: number; y: number; z: number; kind: LampKind; indoor?: boolean }
 
 export const lampMats: Record<LampKind, THREE.MeshStandardMaterial> = {
   hub: new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffb860', emissiveIntensity: 2 }),
@@ -29,6 +29,7 @@ export class Chunk {
   group = new THREE.Group()
   specs: Spec[]
   lamps: LampInfo[] = []
+  fires?: { g: THREE.Group; inner: THREE.Mesh; outer: THREE.Mesh; sparks: THREE.Points; t: number }[]
   cols: Collider[] = []
   phys = false
   active: any[] = []
@@ -87,6 +88,7 @@ export class World {
     const byMat = new Map<string, THREE.BufferGeometry[]>()
     // материалы мебели: uuid -> материал (нужны при слиянии геометрии)
     const furnMats = new Map<string, THREE.Material>()
+    const fireSpots: { x: number; y: number; z: number }[] = []
     const push = (m: string, geo: THREE.BufferGeometry) => { (byMat.get(m) ?? byMat.set(m, []).get(m)!).push(geo) }
     const lampGeos: Record<LampKind, THREE.BufferGeometry[]> = { hub: [], amber: [], red: [], green: [] }
     for (const s of c.specs) {
@@ -108,6 +110,9 @@ export class World {
           gg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); push('rock', gg); break
         }
         case 'furn': {
+          // «живой» огонь (очаг/бочка): геометрия пламени не сливается в чанк — иначе
+          // анимировать нечего. Собираем список и создаём после сборки чанка.
+          if (s.kind === 'barrelfire') { fireSpots.push({ x: s.x, y: s.y, z: s.z }); break }
           // Мебель: инстансы собираются в общий групповой меш по материалам (см. ниже),
           // чтобы 20 предметов в комнате не давали 20 draw call.
           const grp = furnitureMesh(s.kind as string)
@@ -115,6 +120,13 @@ export class World {
           grp.position.set(lx, s.y, lz); grp.rotation.y = s.ry ?? 0
           grp.updateMatrixWorld(true)
           grp.traverse((o) => {
+            const li = o as THREE.PointLight
+            if (li.isLight) {
+              // свет мебели регистрируем как обычную лампу чанка (пул ограничен, см. MAX_LIGHTS)
+              const wp = new THREE.Vector3(); li.getWorldPosition(wp)
+              c.lamps.push({ x: wp.x, y: wp.y, z: wp.z, kind: (li.userData.lampKind === 'fire' ? 'amber' : li.userData.lampKind === 'screen' ? 'green' : 'amber') as LampKind, indoor: true })
+              return
+            }
             const m = o as THREE.Mesh
             if (!m.isMesh) return
             const gg = (m.geometry as THREE.BufferGeometry).clone()
@@ -148,8 +160,16 @@ export class World {
           _m.compose(_p.set(lx, s.y, lz), _q, _s); gg.applyMatrix4(_m); push('dark', gg); break
         }
         case 'lamp': {
-          const gg = new THREE.BoxGeometry(0.55, 0.1, 0.28); _m.makeTranslation(lx, s.y, lz); gg.applyMatrix4(_m); lampGeos[s.kind as LampKind].push(gg)
-          c.lamps.push({ x: s.x, y: s.y - 0.2, z: s.z, kind: s.kind }); break
+          // Потолочный светильник: корпус в общем меше + светящаяся панель снизу.
+          // Раньше лампа существовала только как источник света — в кадре висела пустота.
+          if (s.ceil) {
+            const body = boxGeo(0.62, 0.12, 0.34); _m.makeTranslation(lx, s.y, lz); body.applyMatrix4(_m); push('dark', body)
+            const panel = boxGeo(0.5, 0.04, 0.24); _m.makeTranslation(lx, s.y - 0.08, lz); panel.applyMatrix4(_m); lampGeos[s.kind as LampKind].push(panel)
+            for (const dx of [-0.24, 0.24]) { const rod = boxGeo(0.03, 0.3, 0.03); _m.makeTranslation(lx + dx, s.y + 0.2, lz); rod.applyMatrix4(_m); push('dark', rod) }
+          } else {
+            const gg = new THREE.BoxGeometry(0.55, 0.1, 0.28); _m.makeTranslation(lx, s.y, lz); gg.applyMatrix4(_m); lampGeos[s.kind as LampKind].push(gg)
+          }
+          c.lamps.push({ x: s.x, y: s.y - 0.2, z: s.z, kind: s.kind, indoor: !!s.ceil }); break
         }
       }
     }
@@ -163,11 +183,57 @@ export class World {
     }
     for (const kind of Object.keys(lampGeos) as LampKind[]) {
       const geos = lampGeos[kind]; if (!geos.length) continue
+      // панель светильника — базовая геометрия: ей нужен UV, иначе текстурированный
+      // материал лампы «ломается» (меш рисуется, но без развёртки)
+      for (const q of geos) if (!q.attributes.uv) { q.deleteAttribute('uv') }
       const merged = mergeGeometries(geos.map((q) => q.toNonIndexed()), false)
       if (merged) { c.group.add(new THREE.Mesh(merged, lampMats[kind])); c.geos.push(merged) }
     }
     c.group.position.set(ox, 0, oz)
     this.scene.add(c.group)
+    // Огонь: отдельная группа с языками пламени и искрами — анимируется в World.update
+    for (const f of fireSpots) {
+      const g = new THREE.Group()
+      g.position.set(f.x - ox, f.y, f.z - oz)
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.55, 7), mat('fire'))
+      inner.position.y = 1.0
+      const outer = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 7), mat('fireOuter'))
+      outer.position.y = 1.05
+      g.add(inner, outer)
+      c.group.add(g)
+      // угли/искры: маленькие точки, поднимаются и гаснут
+      const sparks = new THREE.Points(
+        new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(18 * 3), 3)),
+        new THREE.PointsMaterial({ color: 0xffb060, size: 0.07, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }),
+      )
+      sparks.position.y = 1.0
+      g.add(sparks)
+      c.fires = c.fires ?? []
+      c.fires.push({ g, inner, outer, sparks, t: 0 })
+    }
+  }
+
+  /** Мерцание огня: масштаб языков, подъём искр и лёгкий поворот. */
+  updateFires(dt: number) {
+    for (const c of this.chunks.values()) {
+      if (!c.fires) continue
+      for (const f of c.fires) {
+        f.t += dt
+        const k = 0.85 + Math.sin(f.t * 11) * 0.09 + Math.sin(f.t * 23.7) * 0.05
+        f.inner.scale.set(0.9 + Math.sin(f.t * 17) * 0.08, k, 0.9 + Math.cos(f.t * 15) * 0.08)
+        f.outer.scale.set(1 + Math.sin(f.t * 7.3) * 0.06, 0.95 + Math.sin(f.t * 9.1) * 0.1, 1 + Math.cos(f.t * 6.1) * 0.06)
+        f.outer.rotation.y += dt * 0.8
+        f.inner.rotation.y -= dt * 1.4
+        const p = (f.sparks.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute
+        for (let i = 0; i < p.count; i++) {
+          const ph = (f.t * (0.35 + (i % 5) * 0.07) + i * 0.137) % 1
+          const a = i * 2.399 + f.t * 0.4
+          const r = 0.16 * (1 - ph) + 0.02
+          p.setXYZ(i, Math.cos(a) * r, ph * 1.1, Math.sin(a) * r)
+        }
+        p.needsUpdate = true
+      }
+    }
   }
 
   private activatePhys(c: Chunk) {
