@@ -6,7 +6,6 @@ import * as THREE from 'three'
 import { heightAt, SEED } from './terrain'
 import { Atmosphere } from './world'
 import { humanoid, hound } from './models'
-import { ARCH } from '../game/story'
 import { mat } from './materials'
 
 /** Точка обзора: гребень над хабом, на запад смотрит закат, впереди — ЛЭП к Архону. */
@@ -29,6 +28,7 @@ export class TitleBackdrop {
   private actors: { g: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; ph: number; speed: number; path: THREE.Vector3[]; i: number }[] = []
   private beaconT = 0
   private lampGlow: THREE.PointLight[] = []
+  reducedMotion = false
   ready = false
 
   async build() {
@@ -82,7 +82,7 @@ export class TitleBackdrop {
       const b = new THREE.BoxGeometry(sx, sy, sz); b.translate(x, y, z); arr.push(b)
     }
     const n = 9
-    const x0 = 62, z0 = 6, x1 = ARCH.x - 40, z1 = ARCH.z + 4
+    const x0 = 62, z0 = 6, x1 = 290, z1 = -6
     // точки крепления проводов для «провисающих» линий
     const tops: THREE.Vector3[] = []
     for (let i = 0; i < n; i++) {
@@ -134,11 +134,12 @@ export class TitleBackdrop {
 
   // ───── дальний силуэт: мегаструктуры Архона на горизонте ─────
   private buildFarSilhouette() {
-    const sil = new THREE.MeshBasicMaterial({ color: 0x2a2620, fog: true })
-    const lit = new THREE.MeshBasicMaterial({ color: 0xffb050, fog: true })
-    const ang = Math.atan2(ARCH.z - VIEW.z, ARCH.x - VIEW.x)
-    const dist = Math.hypot(ARCH.x - VIEW.x, ARCH.z - VIEW.z) * 0.55
-    const cx = VIEW.x + Math.cos(ang) * dist, cz = VIEW.z + Math.sin(ang) * dist
+    const sil = new THREE.MeshBasicMaterial({ color: 0x514b40, fog: false })
+    const lit = new THREE.MeshBasicMaterial({ color: 0xc5a478, fog: false })
+    // Декорация титула, не игровой маркер: силуэт должен быть в кадре,
+    // а не за его правым краем, как при буквальном направлении на ARCH.
+    const dist = 850, bearing = -VIEW.yaw + 0.32
+    const cx = VIEW.x + Math.sin(bearing) * dist, cz = VIEW.z - Math.cos(bearing) * dist
     const gy = heightAt(cx, cz)
     // главный шпиль
     const spire = new THREE.Group()
@@ -149,12 +150,13 @@ export class TitleBackdrop {
       box.position.set(0, y + h / 2, 0); spire.add(box)
       y += h; w *= 0.8
     }
+    spire.name = 'title-spire'; spire.scale.setScalar(0.56)
     spire.position.set(cx, gy, cz); this.scene.add(spire)
     // огни на гранях
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2, r = 10 + (i % 4) * 3
       const m = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, 1.6), lit)
-      m.position.set(cx + Math.cos(a) * r, gy + 30 + (i % 9) * 22, cz + Math.sin(a) * r)
+      m.position.set(cx + Math.cos(a) * r, gy + (30 + (i % 9) * 22) * 0.56, cz + Math.sin(a) * r)
       this.scene.add(m)
     }
     // соседние обломки: второй и третий силуэты
@@ -272,11 +274,12 @@ export class TitleBackdrop {
 
   /** Смена «плана»: при уходе в меню персонажа камера поднимается и отъезжает. */
   setView(v: number) { this.target = v }
+  setReducedMotion(value: boolean) { this.reducedMotion = value }
 
   update(dt: number) {
     if (!this.ready) return
-    this.time += dt
-    const t = this.time
+    if (!this.reducedMotion) this.time += dt
+    const t = this.reducedMotion ? 1.5 : this.time
     // медленный дрейф камеры + параллакс от выбранного режима
     const drift = Math.sin(t * 0.07) * 0.55
     const lift = this.target === 0 ? 0 : this.target === 1 ? 1 : 0.5
@@ -284,14 +287,14 @@ export class TitleBackdrop {
     const camX = VIEW.x - drift * 0.6 + lift * 12
     const camZ = VIEW.z + 1.2 + Math.sin(t * 0.05) * 0.8 - lift * 10
     const camY = heightAt(camX, camZ) + 3.6 + lift * 5 + Math.sin(t * 0.11) * 0.06
-    this.cam.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 0.9))
+    this.cam.position.lerp(new THREE.Vector3(camX, camY, camZ), this.reducedMotion ? 1 : Math.min(1, dt * 0.9))
     const yaw = VIEW.yaw + Math.sin(t * 0.045) * 0.02 + lift * 0.12
     this.cam.rotation.set(-0.045 + Math.sin(t * 0.09) * 0.006, yaw, 0, 'YXZ')
     // атмосфера: закат, медленно переходящий в сумерки
     // 17:30 — солнце низко над горизонтом: тёплый закат, но ещё видно силуэты
     const hours = 17.5 + Math.sin(t / 220) * 0.35
     this.atmo.storm = 0.18 + Math.sin(t * 0.02) * 0.1
-    this.atmo.update(this.cam.position, hours, 0, dt)
+    this.atmo.update(this.cam.position, hours, 0, this.reducedMotion ? 0 : dt)
     // костёр: живое пламя и дрожащий свет
     if (this.fire) {
       const f = 0.85 + Math.sin(t * 11) * 0.08 + Math.sin(t * 27.3) * 0.05
@@ -300,7 +303,7 @@ export class TitleBackdrop {
       this.fire.light.intensity = 20 + Math.sin(t * 13) * 4 + Math.sin(t * 31) * 2.5
       this.fire.flame.rotation.y = t * 0.7
     }
-    for (const l of this.lampGlow) if (l !== this.fire?.light) l.intensity *= 0.999 + Math.sin(t * 3) * 0.001
+    for (const l of this.lampGlow) if (l !== this.fire?.light) l.intensity = 9 + Math.sin(t * 3) * 0.3
     // маяк на шпиле
     this.beaconT += dt
     if (this.beaconT > 2.6) this.beaconT = 0

@@ -55,6 +55,22 @@ ok(Math.abs(b.cam.aspect - 16 / 9) < 1e-6, 'ресайз обновляет со
 b.resize(800, 1400)
 ok(b.cam.aspect < 1, 'портретный аспект тоже поддерживается', b.cam.aspect.toFixed(3))
 
+// При уменьшенной анимации фон стабилен; силуэт действительно находится в кадре.
+b.setView(0); b.setReducedMotion(true); b.resize(1440, 900)
+b.update(1)
+const still = b.cam.position.clone()
+const cloudRotation = b.atmo.clouds.rotation.z, fogDensity = b.atmo.fog.density
+for (let i = 0; i < 30; i++) b.update(1 / 60)
+ok(b.cam.position.distanceTo(still) < 1e-6, 'reduced motion останавливает дрейф камеры')
+ok(b.atmo.clouds.rotation.z === cloudRotation && b.atmo.fog.density === fogDensity, 'reduced motion останавливает движение облаков и переход тумана')
+b.cam.updateMatrixWorld(true); b.scene.updateMatrixWorld(true)
+const spire = b.scene.getObjectByName('title-spire')
+ok(!!spire, 'панорама содержит главный силуэт')
+if (spire) {
+  const center = new THREE.Box3().setFromObject(spire).getCenter(new THREE.Vector3()).project(b.cam)
+  ok(center.x > 0 && center.x < 0.95 && Math.abs(center.y) < 0.95, 'силуэт расположен справа в кадре, а не вне экрана', center.toArray().map((v) => v.toFixed(2)).join(', '))
+}
+
 // освобождение ресурсов
 const callbacks = { disposed: 0 }
 b.scene.traverse((o: any) => { if (o.isMesh) o.geometry.addEventListener('dispose', () => callbacks.disposed++) })

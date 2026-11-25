@@ -28,6 +28,8 @@ jobs:
         run: npm run test:anim
       - name: Фон титульного экрана
         run: npm run test:titlebg
+      - name: Стартовый экран (сохранения, клавиатура, диалоги)
+        run: npm run test:title-ui
       - name: Регрессии рендера (небо, оружие, силуэты)
         run: npm run test:visual
       - name: Интерьеры (чанки, свет мебели, стабильность генерации)

@@ -1,6 +1,6 @@
 // Титульный экран: 3D-фон на движке + кинематографичный интерфейс.
 // Фон рисует TitleBackdrop (см. engine/titlebg.ts), здесь — только UI-слой.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGame, newCharacter } from '../game/store'
 import { ARCHETYPES, BACKGROUNDS, SKILLS, SPECIAL_INFO, derived, skillValue, type Character, type SkillId, type SpecialKey } from '../game/rules'
 import { engine } from '../engine/engine'
@@ -11,162 +11,132 @@ import { SettingsTab } from './Menu'
 const LOOKS = ['#c8a088', '#a8805a', '#6a4a38', '#d8c0a8', '#8a9a8a', '#9a7ac0']
 type Mode = 'menu' | 'create' | 'load' | 'about' | 'settings'
 
-/** Версия сборки для подписи в углу: дата вместо выдуманного номера. */
-const BUILD = new Date().toISOString().slice(0, 10)
-
 export function Title({ ready }: { ready: boolean }) {
   const screen = useGame((s) => s.screen)
   const titleReady = useGame((s) => s.titleReady)
-  const settings = useGame((s) => s.settings)
+  const quality = useGame((s) => s.settings.quality)
   const [mode, setMode] = useState<Mode>('menu')
   const [saves, setSaves] = useState<SaveMeta[]>([])
-  const [loaded, setLoaded] = useState(false)
-  useEffect(() => {
-    if (screen === 'title') {
-      setMode('menu'); setLoaded(false)
-      listSaves().then(setSaves)
-    }
-  }, [screen])
-  useEffect(() => { if (mode === 'menu' && !loaded) setLoaded(true) }, [mode, loaded])
-  // фон знает, какой «план» показывать
-  useEffect(() => { engine.titleBg?.setView(mode === 'menu' ? 0 : mode === 'create' ? 1 : 0.6) }, [mode])
-
-  // Клавиатура: стрелки/WASD — выбор строки, Enter — активировать, Esc — назад.
-  // Мышь остаётся основным способом, но меню должно работать и с клавиатуры.
-  const rows = useMemo(() => [
-    { key: 'n', need: ready, act: () => setMode('create') },
-    { key: 'c', need: !!saves.length, act: () => { const s = saves.find((x) => x.slot === 'auto') ?? saves[0]; if (s) engine.loadGame(s.slot) } },
-    { key: 'з', need: !!saves.length, act: () => setMode('load') },
-    { key: 'o', need: true, act: () => setMode('settings') },
-    { key: 'а', need: true, act: () => setMode('about') },
-  ], [saves, ready])
   const [sel, setSel] = useState(0)
+  const nav = useRef<HTMLElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (mode !== 'menu') return
+    if (screen !== 'title') return
+    let active = true
+    setMode('menu'); setSel(0)
+    listSaves().then((all) => { if (active) setSaves(all.filter((s) => s.ok).sort((a, b) => b.ts - a.ts)) }).catch(() => { if (active) setSaves([]) })
+    return () => { active = false }
+  }, [screen])
+  useEffect(() => { engine.titleBg?.setView(mode === 'create' ? 1 : mode === 'menu' ? 0 : 0.6) }, [mode, titleReady])
+  useEffect(() => {
+    if (screen !== 'title' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => engine.titleBg?.setReducedMotion(mq.matches)
+    sync(); mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [screen, titleReady])
+
+  const lastSave = saves[0]
+  const rows = useMemo(() => [
+    { code: 'KeyN', need: ready, act: () => setMode('create') },
+    { code: 'KeyC', need: ready && !!lastSave, act: () => lastSave && engine.loadGame(lastSave.slot) },
+    { code: 'KeyL', need: ready && !!saves.length, act: () => setMode('load') },
+    { code: 'KeyO', need: true, act: () => setMode('settings') },
+    { code: 'KeyA', need: true, act: () => setMode('about') },
+  ], [saves.length, lastSave, ready])
+  useEffect(() => {
+    if (mode !== 'menu' || screen !== 'title') return
     const onKey = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase()
-      if (k === 'arrowdown' || k === 's' && e.altKey) { e.preventDefault(); setSel((v) => (v + 1) % rows.length) }
-      else if (k === 'arrowup') { e.preventDefault(); setSel((v) => (v - 1 + rows.length) % rows.length) }
-      else if (k === 'enter') { const r = rows[sel]; if (r?.need) { e.preventDefault(); r.act() } }
-      else {
-        const i = rows.findIndex((r) => r.key === k)
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+      const move = (index: number, step: number) => {
+        for (let n = 0; n < rows.length; n++, index = (index + step + rows.length) % rows.length) {
+          if (rows[index].need) { setSel(index); nav.current?.querySelectorAll<HTMLButtonElement>('button')[index]?.focus(); break }
+        }
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); const step = e.key === 'ArrowDown' ? 1 : -1
+        move((sel + step + rows.length) % rows.length, step)
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault(); move(e.key === 'Home' ? 0 : rows.length - 1, e.key === 'Home' ? 1 : -1)
+      } else if (e.key === 'Enter' && !nav.current?.contains(document.activeElement)) {
+        if (rows[sel]?.need) { e.preventDefault(); rows[sel].act() }
+      } else {
+        const i = rows.findIndex((r) => r.code === e.code)
         if (i >= 0 && rows[i].need) { e.preventDefault(); setSel(i); rows[i].act() }
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mode, rows, sel])
+  }, [mode, screen, rows, sel])
 
-  // Звук титула: тихий ветер и гул — включается при первом действии пользователя
-  // (браузеры не дают запускать звук до ввода), выключается при входе в игру.
+  // Диалог не отдаёт Tab фоновому меню; Esc и возврат фокуса работают во всех окнах.
+  useEffect(() => {
+    if (mode === 'menu' || screen !== 'title') return
+    const previous = document.activeElement as HTMLElement | null
+    const el = dialog.current
+    const focusable = () => [...(el?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]') ?? [])]
+    ;(focusable()[0] ?? el)?.focus()
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); setMode('menu') }
+      if (e.key === 'Tab') {
+        const all = focusable(), first = all[0], last = all[all.length - 1]
+        if (!first) { e.preventDefault(); el?.focus() }
+        else if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) { e.preventDefault(); last.focus() }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('keydown', key); previous?.focus() }
+  }, [mode, screen])
+
   useEffect(() => {
     if (screen !== 'title') return
     let on = false
     const arm = () => { if (on) return; on = true; import('../engine/audio').then((m) => { m.audio.init(); m.audio.titleAmbient(true) }).catch(() => {}) }
-    window.addEventListener('pointerdown', arm, { once: true })
-    window.addEventListener('keydown', arm, { once: true })
-    return () => {
-      window.removeEventListener('pointerdown', arm); window.removeEventListener('keydown', arm)
-    }
+    window.addEventListener('pointerdown', arm, { once: true }); window.addEventListener('keydown', arm, { once: true })
+    return () => { window.removeEventListener('pointerdown', arm); window.removeEventListener('keydown', arm) }
   }, [screen])
 
-  const compat = useMemo(() => [
-    ['WebGL2', engine.gl2], ['Pointer Lock', typeof document !== 'undefined' && 'pointerLockElement' in document],
-    ['Web Audio', typeof window !== 'undefined' && !!(window.AudioContext || (window as any).webkitAudioContext)],
-    ['IndexedDB', typeof indexedDB !== 'undefined'],
-  ] as [string, boolean][], [])
-
   if (screen === 'game') return null
-  const lastSave = saves.find((s) => s.slot === 'auto') ?? saves[0]
-  const anyProblem = compat.some(([, ok]) => !ok)
-
+  const back = () => setMode('menu')
+  const dialogName = { menu: '', create: 'Новая игра', load: 'Загрузка', settings: 'Настройки', about: 'Об игре и управление' }[mode]
   return (
-    <div className="fixed inset-0 z-20 overflow-hidden title-root">
-      {/* 3D-фон рисует canvas движка; здесь — только световые слои поверх */}
-      <div className="title-grade" />
-      <div className="title-grain" />
-      <div className="title-vignette" />
-
-      <div className="relative h-full w-full flex flex-col">
-        {/* верхняя строка: статус мира */}
-        <header className="flex items-center justify-between px-6 pt-5 text-[10px] tracking-[.28em] uppercase title-fade" style={{ animationDelay: '120ms' }}>
-          <div className="flex items-center gap-3 text-stone-400">
-            <span className="title-dot" data-state={ready ? 'ok' : 'busy'} />
-            <span>{ready ? 'движок готов' : 'инициализация физики'}</span>
-          </div>
-          <div className="text-stone-500">пост-архон · сектор 7 · {BUILD}</div>
+    <div className="fixed inset-0 z-20 title-root">
+      <div className="title-grade" aria-hidden="true" /><div className="title-grain" aria-hidden="true" /><div className="title-vignette" aria-hidden="true" />
+      <div className="title-shell" inert={mode !== 'menu'}>
+        <header className="title-header title-fade">
+          <div className="title-wordmark"><span className="title-emblem" aria-hidden="true">A</span> ARCHON <span className="title-header-divider">/</span> <span>ПРОТОТИП</span></div>
+          <div className="title-status" role="status"><span className="title-dot" data-state={ready ? 'ok' : 'busy'} />{ready ? 'Система на связи' : 'Запуск системы…'}</div>
         </header>
-
-        <main className="flex-1 flex items-center">
-          <div className="w-full max-w-[1500px] mx-auto px-10 grid grid-cols-[minmax(420px,560px)_1fr] items-center gap-10">
-            {/* левый блок: название и меню */}
-            <div>
-              <div className="title-rise" style={{ animationDelay: '40ms' }}>
-                <div className="flex items-baseline gap-4">
-                  <h1 className="title-name">ARCHON</h1>
-                  <span className="title-tag">v.альфа</span>
-                </div>
-                <div className="title-rule" />
-                <p className="title-sub">Мир не умер — он перестал принадлежать людям</p>
+        <main className="title-main">
+          <section className="title-content title-rise" aria-label="Добро пожаловать в ARCHON">
+            <div className="title-eyebrow"><span /> ПОСТ-АРХОНСКАЯ ЭПОХА <span className="title-edition">АЛЬФА / 01</span></div>
+            <h1 className="title-name">ARCHON</h1>
+            <p className="title-sub">Мир не умер.<br />Он сменил хозяина.</p>
+            <p className="title-intro">За стенами Приёмной-9 нет безопасных дорог.<br className="title-desktop-break" /> Только те, которые вы выбираете сами.</p>
+            <nav ref={nav} className="title-menu" aria-label="Главное меню">
+              <MenuRow i={0} hotkey="N" label={ready ? 'Новая игра' : 'Подготовка мира…'} hint={ready ? 'Ваша история начинается здесь' : 'Инициализация физики и мира'} primary focused={sel === 0} disabled={!ready} onFocus={() => setSel(0)} onClick={rows[0].act} />
+              <MenuRow i={1} hotkey="C" label="Продолжить" hint={lastSave ? `${lastSave.label} · ур. ${lastSave.level}` : 'Нет сохранённого путешествия'} focused={sel === 1} disabled={!ready || !lastSave} onFocus={() => setSel(1)} onClick={rows[1].act} />
+              <MenuRow i={2} hotkey="L" label="Загрузить игру" hint={saves.length ? `Доступно сохранений: ${saves.length}` : 'Архив сохранений пуст'} focused={sel === 2} disabled={!ready || !saves.length} onFocus={() => setSel(2)} onClick={rows[2].act} />
+              <div className="title-menu-secondary">
+                <MenuRow i={3} hotkey="O" label="Настройки" hint={`Графика: ${qualityName(quality)}`} focused={sel === 3} onFocus={() => setSel(3)} onClick={rows[3].act} />
+                <MenuRow i={4} hotkey="A" label="Об игре и управление" focused={sel === 4} onFocus={() => setSel(4)} onClick={rows[4].act} />
               </div>
-
-              <nav className="mt-9 flex flex-col gap-[6px] title-rise" style={{ animationDelay: '180ms' }} aria-label="Главное меню">
-                <MenuRow
-                  i={0} hotkey="N" label={ready ? 'Новая игра' : 'Загрузка физики…'} hint={ready ? 'Создать персонажа' : `${Math.round(readyProgress(ready))}%`}
-                  primary focused={sel === 0} disabled={!ready} onClick={() => setMode('create')}
-                />
-                <MenuRow
-                  i={1} hotkey="C" label="Продолжить" focused={sel === 1} disabled={!ready || !lastSave}
-                  hint={lastSave ? `${lastSave.label} · ${new Date(lastSave.ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'сохранений нет'}
-                  onClick={() => lastSave && engine.loadGame(lastSave.slot)}
-                />
-                <MenuRow i={2} hotkey="З" label="Загрузить" focused={sel === 2} disabled={!ready || !saves.length} hint={`${saves.length} слот(ов)`} onClick={() => setMode('load')} />
-                <MenuRow i={3} hotkey="О" label="Настройки" focused={sel === 3} hint={`графика: ${qualityName(settings.quality)} · звук · интерфейс`} onClick={() => setMode('settings')} />
-                <MenuRow i={4} hotkey="А" label="Об игре и управление" focused={sel === 4} hint="сюжет · клавиши · технологии" onClick={() => setMode('about')} />
-              </nav>
-            </div>
-
-            {/* правый блок: карточка состояния мира — заполняется, когда меню не активно */}
-            <div className="hidden lg:block title-rise" style={{ animationDelay: '320ms' }}>
-              <SidePanel mode={mode} onBack={() => setMode('menu')} compat={compat} anyProblem={anyProblem} saves={saves} />
-            </div>
-          </div>
+            </nav>
+          </section>
+          <aside className="title-world" aria-label="Место действия">
+            <div className="title-world-cross" aria-hidden="true" />
+            <div className="title-world-caption"><span className="title-eyebrow">СЕКТОР 07 <span>/</span> ПРИЁМНАЯ-9</span><h2>По ту сторону стен.</h2><p>Старый мир оставил нам руины.<br />Новый — ещё предстоит выбрать.</p><div className="title-world-line" /></div>
+          </aside>
         </main>
-
-        <footer className="px-6 pb-4 flex items-end justify-between text-[10px] tracking-[.22em] uppercase title-fade" style={{ animationDelay: '420ms' }}>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {compat.map(([n, ok]) => (
-              <span key={n} className={ok ? 'text-stone-500' : 'text-red-500/90'}>{ok ? '·' : '×'} {n}</span>
-            ))}
-          </div>
-          <div className="text-stone-600 title-blink">{titleReady ? 'нажмите, чтобы войти' : 'сборка сцены…'}</div>
-        </footer>
+        <footer className="title-footer"><div className="title-keyboard-hint"><kbd>↑</kbd><kbd>↓</kbd> выбор <span>·</span> <kbd>Enter</kbd> подтвердить</div><span>РОЛЕВАЯ ИГРА О ПРАВЕ НА ВЫБОР</span><span className="title-footer-build">{titleReady ? 'ЖИВОЙ ПРОЦЕДУРНЫЙ МИР' : 'СБОРКА ПАНОРАМЫ…'}</span></footer>
       </div>
-
-      {(mode === 'create' || mode === 'load' || mode === 'about' || mode === 'settings') && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center px-6 title-modal-bg">
-          {mode === 'create' && <Create onBack={() => setMode('menu')} />}
-          {mode === 'load' && (
-            <div className="panel p-5 w-[640px] max-h-[80vh] overflow-y-auto">
-              <div className="flex justify-between items-center mb-3"><div className="panel-t">Загрузка</div><button className="btn" onClick={() => setMode('menu')}>← Назад</button></div>
-              {!saves.length && <div className="text-xs text-stone-500 py-6 text-center">Сохранений пока нет — начните новую игру.</div>}
-              {saves.map((m) => (
-                <div key={m.slot} className="flex items-center gap-3 border border-stone-800 p-2 mb-1">
-                  <div className="flex-1 text-sm">{m.slot === 'auto' ? 'Автосохранение' : m.slot}
-                    <div className="text-[11px] text-stone-500">{m.label} · {new Date(m.ts).toLocaleString('ru-RU')}</div>
-                  </div>
-                  <button className="btn good" onClick={() => engine.loadGame(m.slot)}>Загрузить</button>
-                </div>
-              ))}
-            </div>
-          )}
-          {mode === 'settings' && (
-            <div className="panel p-5 w-[860px] max-h-[86vh] overflow-y-auto">
-              <div className="flex justify-between items-center mb-3"><div className="panel-t">Настройки</div><button className="btn" onClick={() => setMode('menu')}>← Назад</button></div>
-              <SettingsTab />
-            </div>
-          )}
-          {mode === 'about' && <About onBack={() => setMode('menu')} />}
+      {mode !== 'menu' && (
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={dialogName} className="absolute inset-0 z-30 flex items-center justify-center title-modal-bg">
+          {mode === 'create' && <Create onBack={back} />}
+          {mode === 'load' && <div className="panel p-5 w-[640px] max-h-[80vh] overflow-y-auto"><div className="flex justify-between items-center mb-3"><h2 className="panel-t">Загрузка</h2><button className="btn" onClick={back}>← Назад</button></div>{saves.map((m) => <div key={m.slot} className="flex items-center gap-3 border border-stone-800 p-2 mb-1"><div className="flex-1 text-sm">{m.slot === 'auto' ? 'Автосохранение' : m.slot}<div className="text-[11px] text-stone-400">{m.label} · {new Date(m.ts).toLocaleString('ru-RU')}</div></div><button className="btn good" onClick={() => engine.loadGame(m.slot)}>Загрузить</button></div>)}</div>}
+          {mode === 'settings' && <div className="panel p-5 w-[860px] max-h-[86vh] overflow-y-auto"><div className="flex justify-between items-center mb-3"><h2 className="panel-t">Настройки</h2><button className="btn" onClick={back}>← Назад</button></div><SettingsTab /></div>}
+          {mode === 'about' && <About onBack={back} />}
         </div>
       )}
     </div>
@@ -174,64 +144,12 @@ export function Title({ ready }: { ready: boolean }) {
 }
 
 const qualityName = (q: string) => ({ low: 'низкое', medium: 'среднее', high: 'высокое', ultra: 'ультра' }[q] ?? q)
-const readyProgress = (ready: boolean) => (ready ? 100 : 65)
-
-function MenuRow({ i, hotkey, label, hint, primary, focused, disabled, onClick }: {
-  i: number; hotkey: string; label: string; hint?: string; primary?: boolean; focused?: boolean; disabled?: boolean; onClick: () => void
+function MenuRow({ i, hotkey, label, hint, primary, focused, disabled, onClick, onFocus }: {
+  i: number; hotkey: string; label: string; hint?: string; primary?: boolean; focused?: boolean; disabled?: boolean; onClick: () => void; onFocus: () => void
 }) {
-  return (
-    <button
-      className={`title-row ${primary ? 'is-primary' : ''} ${focused ? 'is-focused' : ''}`} disabled={disabled} onClick={onClick}
-      style={{ animationDelay: `${200 + i * 45}ms` }}
-    >
-      <span className="title-row-key">{hotkey}</span>
-      <span className="flex-1 text-left">
-        <span className="title-row-label">{label}</span>
-        {hint && <span className="title-row-hint">{disabled ? hint : hint}</span>}
-      </span>
-      <span className="title-row-arrow">›</span>
-    </button>
-  )
-}
-
-function SidePanel({ mode, compat, anyProblem, saves }: {
-  mode: Mode; onBack: () => void; compat: [string, boolean][]; anyProblem: boolean; saves: SaveMeta[]
-}) {
-  const g = useGame()
-  const totalChecks = 270
-  return (
-    <div className="title-card">
-      <div className="title-card-t">{mode === 'create' ? 'создание персонажа' : mode === 'load' ? 'архив' : mode === 'about' ? 'досье' : 'состояние системы'}</div>
-      {mode === 'menu' && (
-        <>
-          <div className="title-card-row"><span>Версия</span><b>альфа · {BUILD}</b></div>
-          <div className="title-card-row"><span>Мир</span><b>бесконечный, чанки 64 м</b></div>
-          <div className="title-card-row"><span>Физика</span><b>Rapier3D · 60 Гц</b></div>
-          <div className="title-card-row"><span>Сохранения</span><b>{saves.length}</b></div>
-          <div className="title-card-row"><span>Автопроверки</span><b>{totalChecks}</b></div>
-          <div className="h-px bg-amber-700/20 my-3" />
-          <p className="text-[11px] leading-relaxed text-stone-500">
-            Всё в игре сделано процедурно: рельеф, поселения, погода, оружие и звук.
-            Ни одного скачанного ассета — только математика и свет.
-          </p>
-          {anyProblem && <div className="mt-3 text-[11px] text-red-400/90">Часть возможностей браузера недоступна: {compat.filter(([, k]) => !k).map(([n]) => n).join(', ')}</div>}
-          <div className="mt-3 text-[10px] tracking-widest uppercase text-stone-600">управление · WASD / мышь / E / Tab</div>
-        </>
-      )}
-      {mode === 'create' && (
-        <>
-          <div className="text-[11px] text-stone-400 leading-relaxed mb-3">Выберите архетип и предысторию — они задают стартовые навыки, снаряжение и первые реплики NPC.</div>
-          {ARCHETYPES.slice(0, 5).map((a) => <div key={a.id} className="title-card-row"><span>{a.name}</span><b className="text-stone-400">{a.tagged.length} навыка</b></div>)}
-          <div className="h-px bg-amber-700/20 my-3" />
-          <div className="text-[11px] text-stone-500">Мир ждёт: {g.discovered.length} секторов открыто в прошлых заходах.</div>
-        </>
-      )}
-      {mode === 'load' && (
-        <div className="text-[11px] text-stone-400 leading-relaxed">Автосохранение пишется каждые 2,5 минуты вне боя. Можно держать несколько ручных слотов.</div>
-      )}
-      {mode === 'about' && <div className="text-[11px] text-stone-400 leading-relaxed">ARCHON — прототип RPG от первого лица в бесконечном процедурном мире. См. описание в окне слева.</div>}
-    </div>
-  )
+  return <button type="button" className={`title-row ${primary ? 'is-primary' : ''} ${focused ? 'is-focused' : ''}`} disabled={disabled} onClick={onClick} onFocus={onFocus}>
+    <span className="title-row-number" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span><span className="title-row-copy"><span className="title-row-label">{label}</span>{hint && <span className="title-row-hint">{hint}</span>}</span><kbd className="title-row-key" aria-hidden="true">{hotkey}</kbd><span className="title-row-arrow" aria-hidden="true">↗</span>
+  </button>
 }
 
 // ─────────────────────────── создание персонажа ───────────────────────────
@@ -256,7 +174,7 @@ function Create({ onBack }: { onBack: () => void }) {
   return (
     <div className="panel w-[1180px] max-h-[92vh] overflow-hidden flex flex-col">
       {/* шапка с шагами */}
-      <div className="flex items-center gap-4 px-5 py-3 border-b border-amber-700/25">
+      <div className="title-create-head flex items-center gap-4 px-5 py-3 border-b border-amber-700/25">
         <div className="panel-t">Создание персонажа</div>
         <div className="flex items-center gap-1 ml-2">
           {STEPS.map((s, i) => (
@@ -271,11 +189,11 @@ function Create({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-[320px_1fr_290px] gap-5 p-5 overflow-y-auto">
+      <div className="title-create-grid grid grid-cols-[320px_1fr_290px] gap-5 p-5 overflow-y-auto">
         {/* левая колонка: личность и сводка выбора (списки — в центре, чтобы не дублировать) */}
         <div>
-          <div className="text-[10px] uppercase tracking-widest text-stone-500">Имя</div>
-          <input value={ch.name} onChange={(e) => setCh({ ...ch, name: e.target.value })} placeholder="Безымянный" maxLength={20}
+          <label htmlFor="character-name" className="text-[10px] uppercase tracking-widest text-stone-500">Имя</label>
+          <input id="character-name" value={ch.name} onChange={(e) => setCh({ ...ch, name: e.target.value })} placeholder="Безымянный" maxLength={20}
             className="w-full bg-black/60 border border-stone-700 focus:border-amber-500 outline-none px-2 py-1.5 text-amber-200 mb-3" />
           <div className="text-[10px] uppercase tracking-widest text-stone-500 mb-1">Пол</div>
           <div className="flex gap-1 mb-3">{(['m', 'f', 'x'] as const).map((g) => (
@@ -285,7 +203,7 @@ function Create({ onBack }: { onBack: () => void }) {
           <div className="flex gap-1 mb-4">{LOOKS.map((c, i) => (
             <button key={i} onClick={() => setCh({ ...ch, look: i })} aria-label={`Оттенок ${i + 1}`}
               className={`w-7 h-7 border-2 ${ch.look === i ? 'border-amber-400' : 'border-stone-700 hover:border-stone-500'}`} style={{ background: c }} />
-          ))}
+          ))}</div>
           <div className="h-px bg-amber-700/20 my-3" />
           <div className="text-[10px] uppercase tracking-widest text-stone-500 mb-2">Выбрано</div>
           <div className="title-card-row"><span>Архетип</span><b>{archetype.name}</b></div>
@@ -383,7 +301,6 @@ function Create({ onBack }: { onBack: () => void }) {
       <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-amber-700/25">
         <div className="text-[11px] text-stone-500">Персонаж: <span className="text-amber-200">{ch.name || 'Безымянный'}</span> · {archetype.name} · {bg.name}</div>
         <button className="btn good" disabled={!canStart} onClick={start}>{canStart ? 'Войти в мир →' : `Распределите очки (${free})`}</button>
-      </div>
       </div>
       </div>
   )
