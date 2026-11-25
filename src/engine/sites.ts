@@ -45,6 +45,10 @@ class B {
     if (o.roof !== false) this.box(lx, h + 0.15, lz, w + 0.6, 0.3, d + 0.6, o.roofMat ?? 'concrete2')
     if (o.floor !== false) this.box(lx, 0.05, lz, w, 0.1, d, 'concrete2')
   }
+  /** мебель: статичная геометрия, сливается в чанк. ry — поворот вокруг Y */
+  furn(kind: string, lx: number, lz: number, ly = 0, ry = 0) {
+    return this.add({ k: 'furn', kind, x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, ry })
+  }
   crate(lx: number, lz: number, ly = 0.5, size = 1) { return this.add({ k: 'prop', type: 'crate', x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, size }) }
   barrel(lx: number, lz: number, ly = 0.5, kind = 'rust') { return this.add({ k: 'prop', type: 'barrel', x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, kind }) }
   lamp(lx: number, lz: number, kind: 'hub' | 'amber' | 'red' | 'green' = 'amber', h = 4.4) {
@@ -116,12 +120,29 @@ function buildHub(b: B) {
   b.terminal(-23.2, -20.4, 0, 'admin', 0)
   b.box(-12.5, 0.45, -19.5, 1.8, 0.9, 0.9, 'metal'); b.box(-12.5, 1.0, -19.5, 0.4, 0.3, 0.5, 'screen', { solid: false })
   b.box(-15.5, 0.4, -18.2, 3.0, 0.8, 1.2, 'metal')
+  // кабинет: стол со стулом, картотека, полки, койка дежурного
+  b.furn('desk', -21.4, -19.8, 0, 0)
+  b.furn('chair', -21.4, -18.6, 0, Math.PI)
+  b.furn('shelf', -12.4, -14.2, 0, -Math.PI / 2)
+  b.furn('shelf', -12.4, -16.6, 0, -Math.PI / 2)
+  b.furn('table', -22.6, -12.8, 0, 0)
+  b.furn('chair', -22.6, -11.7, 0, Math.PI)
+  b.furn('chair', -23.8, -13.6, 0, -0.4)
+  b.furn('cratebox', -13.2, -20.6, 0, 0.3)
+  b.furn('barrelfire', -17.5, -12.6, 0, 0)
   b.ceilLamp(-18, -16, 3.7, 'hub'); b.ceilLamp(-22, -16, 3.7, 'hub')
   // Генераторная
   b.building(22, -14, 10, 8, 4.2, 's', 'concrete', { doorW: 2.8, gaps: { n: [{ c: 22, w: 1.4, top: 2.6 }] } })
   b.device(24.4, -16.4, 'generator', 0)
   b.terminal(19.5, -17.4, 0, 'gen', 0)
   b.ceilLamp(22, -14, 3.7, 'hub')
+  // мастерская: верстак у стены, шкафчики, стеллаж с деталями
+  b.furn('desk', 19.2, -13.2, 0, Math.PI / 2)
+  b.furn('lockerbank', 24.8, -11.6, 0, Math.PI)
+  b.furn('shelf', 20.4, -18.6, 0, 0)
+  b.furn('stove', 26.2, -18.4, 0, -Math.PI / 2)
+  b.furn('cratebox', 21.2, -12.2, 0, 0.2)
+  b.furn('cratebox', 21.9, -12.4, 0, -0.15)
   b.secret(22, -18, 0, 1.4, 2.6, 0, { id: 'secret_hub', name: 'Подозрительная панель', loot: 'secret_hub' })
   b.building(22, -21, 4.4, 5.6, 3, null, 'concrete2', { skip: { s: true }, floor: true })
   b.container(22.5, -22.6, 0, 0, 'Тайник Талии', [['doc_harper', 1], ['art_shunt', 1], ['m_stim', 2], ['w_plasma', 1], ['a_cell', 6]], { id: 'hub_secret_box', secret: true })
@@ -135,18 +156,37 @@ function buildHub(b: B) {
   b.building(18, 18, 9, 8, 3.8, 'n', 'concrete', { doorW: 2.4 })
   b.device(21.2, 20.8, 'medstation', 3.14); b.ceilLamp(18, 18, 3.3, 'hub')
   b.box(15.2, 0.5, 21.4, 0.9, 1.0, 1.8, 'metal'); b.box(17.2, 0.4, 21.6, 1.8, 0.8, 0.8, 'green')
+  // палата: две койки, шкаф с медикаментами, стол
+  b.furn('bed', 15.0, 17.4, 0, Math.PI / 2)
+  b.furn('bed', 15.0, 20.4, 0, Math.PI / 2)
+  b.furn('lockerbank', 18.2, 15.2, 0, 0)
+  b.furn('table', 21.2, 17.0, 0, 0)
+  b.furn('chair', 21.2, 18.2, 0, Math.PI)
   b.device(11, 17, 'vending', 1.57)
   // доска работ у ворот
   b.device(6, 0.9, 'jobs', 3.14)
   // казарма
   b.building(-34, 6, 8, 14, 3.6, 'e', 'concrete2', { doorW: 2.4 })
-  for (let i = 0; i < 4; i++) { b.box(-37, 0.4, 0.5 + i * 3, 1.0, 0.5, 2.2, 'cloth'); b.box(-37, 0.9, 0.5 + i * 3, 1.0, 0.1, 2.2, 'metal') }
+  for (let i = 0; i < 4; i++) {
+    b.furn('bed', -36.6, 0.6 + i * 3.2, 0, Math.PI / 2)     // двухъярусные нары вдоль стены
+    b.furn('bed', -36.6, 0.6 + i * 3.2, 1.05, Math.PI / 2)
+  }
+  b.furn('lockerbank', -30.6, 0.8, 0, Math.PI / 2)
+  b.furn('lockerbank', -30.6, 3.0, 0, Math.PI / 2)
+  b.furn('table', -33.4, 11.2, 0, 0)
+  b.furn('chair', -33.4, 12.4, 0, Math.PI)
+  b.furn('cratebox', -31.4, 11.4, 0, 0.25)
   b.ceilLamp(-34, 6, 3.2, 'amber')
   // часовня
   b.building(-30, -32, 8, 8, 4, 's', 'plasterB', { doorW: 2.2 })
   b.terminal(-33.3, -34.8, 0, 'church', 0)
   b.box(-30, 0.5, -35.4, 2.2, 1.0, 0.8, 'concrete'); b.box(-30, 1.7, -35.6, 0.15, 1.6, 0.15, 'metal', { solid: false }); b.box(-30, 2.0, -35.6, 0.9, 0.12, 0.12, 'metal', { solid: false })
   b.ceilLamp(-30, -32, 3.5, 'green'); b.ceilLamp(-33, -35, 2.6, 'green')
+  for (let i = 0; i < 3; i++) {
+    b.furn('chair', -32.6, -31.2 + i * 1.6, 0, Math.PI / 2)
+    b.furn('chair', -27.6, -31.2 + i * 1.6, 0, -Math.PI / 2)
+  }
+  b.furn('barrelfire', -30, -28.6, 0, 0)   // свечи/огонь у входа
   // закусочная «Дно бочки»
   b.building(36, 4, 9, 8, 3.6, 'w', 'concrete2', { doorW: 2.4 })
   b.box(37.5, 0.55, 3.2, 1.0, 1.1, 5, 'rust'); b.crate(33, 7.8); b.barrel(39.8, 7.5)
@@ -200,6 +240,15 @@ function buildArchive(b: B) {
   b.container(0, -15.4, 0, 0, 'Холодильная камера', [['art_mira', 1], ['doc_harper', 1], ['m_stim', 2]], { id: 'arch_secret_box', secret: true })
   b.container(10.5, -5, 0, 0, 'Технический шкаф', [['e_battery', 1], ['c_circuit', 4], ['t_hackkit', 1]], { id: 'arch_box1' })
   b.container(-12, 6, 0, 1.57, 'Склад персонала', [['f_ration', 3], ['d_water', 2], ['m_radaway', 1], ['a_cell', 4]], { id: 'arch_box2' })
+  // комната персонала: стол, койка, шкафчики и обогрев — объект был «складом без людей»
+  b.furn('desk', -9.6, 6.6, 0, Math.PI / 2)
+  b.furn('chair', -8.4, 6.6, 0, -Math.PI / 2)
+  b.furn('bed', 8.6, 8.4, 0, Math.PI / 2)
+  b.furn('lockerbank', -12.4, 2.2, 0, Math.PI / 2)
+  b.furn('shelf', -12.2, -1.6, 0, Math.PI / 2)
+  b.furn('barrelfire', 6.2, 2.4, 0, 0)
+  b.furn('cratebox', 11.4, 2.6, 0, 0.3)
+  b.furn('stove', -6.4, -10.2, 0, 0)
   b.container(12.5, 7, 0, -1.57, 'Тайник маршрутизации', [['w_plasma', 1], ['a_cell', 10], ['ar_exo', 1], ['art_shunt', 1]], { id: 'arch_cache', needFlag: 'power_private', lockedMsg: 'Заперто. Система признаёт только владельца маршрута.' })
   for (const [x, z] of [[-10, -3], [10, -3], [-10, 8], [10, 8]]) b.ceilLamp(x, z, 5.5, 'red')
   b.ceilLamp(0, -9, 5.5, 'green'); b.ceilLamp(0, 7, 5.5, 'red')
@@ -244,6 +293,12 @@ function buildRelay(b: B) {
   b.add({ k: 'lamp', x: b.s.x, y: b.s.y0 + 26.5, z: b.s.z, kind: 'red' })
   b.building(0, 12, 7, 6, 3.4, 'n', 'concrete', { doorW: 2.2 })
   b.terminal(2.4, 14.4, 3.14, 'relay', 0); b.ceilLamp(0, 12, 3.0, 'green')
+  // пост радиста: аппаратный стол, стул, койка дежурного, шкафчики
+  b.furn('desk', -1.8, 13.6, 0, 0.2)
+  b.furn('chair', -1.8, 14.8, 0, Math.PI)
+  b.furn('bed', 1.8, 10.4, 0, 0)
+  b.furn('lockerbank', -2.6, 9.6, 0, 0)
+  b.furn('shelf', 2.6, 9.8, 0, Math.PI)
   b.container(-2.4, 14.6, 0, 3.14, 'Шкаф радиста', [['c_circuit', 3], ['e_battery', 1], ['m_antibio', 1], ['doc_recipe_ammo', 1]], { id: 'relay_box1' })
   // фургон
   b.box(14, 1.2, 14, 4.8, 2.2, 2.2, 'rust', { ry: 0.3 }); b.box(16.3, 0.5, 14.6, 0.7, 1, 0.7, 'rubber', { solid: false })
@@ -259,6 +314,21 @@ function buildRelay(b: B) {
 // ───────────────────────── Процедурные сайты ─────────────────────────
 function buildProc(b: B) {
   const r = b.r, t = b.s.type
+  // Отдельный генератор для мебели: основной поток r() трогать нельзя —
+  // от него зависит вся застройка сайта (и тесты состава мира).
+  const fr = mulberry(hash2(b.s.x, b.s.z) + 977)
+  const furn = (kind: string, lx: number, lz: number, ry = 0) => b.furn(kind, lx, lz, 0, ry)
+  /** «обжитой» интерьер: койка, стол со стулом, шкафчики, очаг */
+  const furnishRoom = (w: number, d: number, o: { fire?: boolean; beds?: number } = {}) => {
+    const beds = o.beds ?? 1
+    for (let i = 0; i < beds; i++) furn('bed', -w / 2 + 0.9, -d / 2 + 1.6 + i * 2.4, Math.PI / 2)
+    furn('table', w / 2 - 2.2, d / 2 - 1.6, fr() * 0.6)
+    furn('chair', w / 2 - 2.2, d / 2 - 2.9, Math.PI + (fr() - 0.5) * 0.5)
+    furn('lockerbank', 0.4 + (fr() - 0.5) * 1.2, -d / 2 + 0.5, 0)
+    if (fr() > 0.4) furn('shelf', -w / 2 + 0.5, d / 2 - 2.0, Math.PI / 2)
+    if (o.fire) furn('barrelfire', -1.4, 0.4)
+    if (fr() > 0.55) furn('cratebox', w / 2 - 1.2, -d / 2 + 1.0, fr() * 0.8)
+  }
   const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)]
   const loot = (): [string, number][] => {
     const pool: [string, number, number][] = [['a_9mm', 6, 20], ['a_762', 4, 10], ['a_12g', 3, 8], ['f_ration', 1, 2], ['d_water', 1, 2], ['m_bandage', 1, 3], ['m_stim', 1, 1], ['c_scrap', 2, 6], ['c_circuit', 1, 3], ['c_chem', 1, 3], ['c_powder', 1, 4], ['e_battery', 1, 1], ['t_lockpick', 1, 1], ['m_antibio', 1, 1], ['g_frag', 1, 2], ['a_cell', 2, 6], ['e_relay', 1, 1], ['w_pistol', 1, 1], ['w_crowbar', 1, 1], ['f_jerky', 1, 3], ['c_resin', 1, 2], ['m_antidote', 1, 1]]
@@ -270,7 +340,10 @@ function buildProc(b: B) {
   const danger = smooth(100, 1800, Math.hypot(b.s.x, b.s.z))
   if (t === 'ruin') {
     for (let i = 0; i < 4; i++) { const w = 5 + r() * 9, a = r() * 6.28, d = 6 + r() * 14; b.box(Math.cos(a) * d, 1.6, Math.sin(a) * d, w, 3.2 - r() * 1.2, 0.6, pick(['concrete', 'concrete2', 'rust']), { ry: a + r() }) }
-    b.building(0, 0, 10 + r() * 4, 8, 3.6, pick(['n', 's', 'e', 'w']), 'concrete2', { roof: r() > 0.5, gaps: { e: [{ c: 0, w: 1.5, top: 2.2 }] } })
+    const rw = 10 + r() * 4
+    b.building(0, 0, rw, 8, 3.6, pick(['n', 's', 'e', 'w']), 'concrete2', { roof: r() > 0.5, gaps: { e: [{ c: 0, w: 1.5, top: 2.2 }] } })
+    // в руинах кто-то жил: обломки мебели, койка, очаг
+    furnishRoom(rw, 8, { fire: fr() > 0.5 })
     b.container(1, 0, 0, 0, 'Ящик', loot(), { id: b.id('c') }); b.container(-3, 2, 0, 1.5, 'Шкаф', loot(), { id: b.id('c') })
     b.terminal(3.5, -3, 0, termId(), 0); b.lamp(8, 8, 'amber', 3.6)
     for (let i = 0; i < 5; i++) pick([b.crate.bind(b), (x: number, z: number) => b.barrel(x, z)])((r() - 0.5) * 24, (r() - 0.5) * 24)
@@ -290,6 +363,12 @@ function buildProc(b: B) {
     b.container(-3, -3.5, 0, 0, 'Сейф', [...loot(), ...loot()], { id: b.id('c'), lock: 30 + Math.floor(r() * 30) })
     b.container(3.5, 2, 0, 1.5, 'Ящик припасов', loot(), { id: b.id('c') })
     b.ceilLamp(0, 0, 3.1, 'red')
+    // бункер обустроен: нары, стол с картой, шкафчик с фильтрами
+    furn('bed', -3.6, 2.6, Math.PI / 2)
+    furn('desk', 3.4, -1.2, -Math.PI / 2)
+    furn('chair', 2.2, -1.2, Math.PI / 2)
+    furn('lockerbank', 0.6, 3.6, Math.PI)
+    furn('stove', -4.4, -3.4, 0)
     if (r() < 0.45) { b.secret(-6, 0, 0, 1.2, 2.4, 1.57, { id: b.id('x'), name: 'Подозрительная панель', loot: 'x' }); b.container(-9, 0, 0, 1.57, 'Потайной ящик', [['w_rifle', 1], ['a_762', 20], ['m_stim', 2]], { id: b.id('c'), secret: true }); b.wall('z', -6, -5, 5, 3.6, 0.5, 'concrete', []) }
     b.enemy('turret', 6, 10, { guard: 'free', pad: true }); if (r() < 0.6) b.enemy('sentry', 0, 12, { guard: 'free', patrol: [[-10, 12], [10, 12], [10, -10]] })
     b.lamp(-7, 9, 'amber', 3.6)
@@ -307,6 +386,12 @@ function buildProc(b: B) {
     for (let i = -2; i <= 2; i++) b.box(i * 2.4, 1.5, -3, 1.2, 2.8, 1.2, 'bio')
     b.container(5, 3, 0, 0, 'Лабораторный шкаф', [['c_chem', 4], ['m_antibio', 1], ['m_radaway', 1], ['m_stim', 1]], { id: b.id('c') })
     b.terminal(-5.4, 2, 1.57, termId(), 0); b.ceilLamp(0, 0, 3.3, 'green'); b.lamp(10, 8, 'green', 3.4)
+    // лаборатория: рабочие столы, стеллажи с образцами, койка для осмотра
+    furn('desk', 3.2, 2.6, 0)
+    furn('desk', 3.2, 0.2, 0)
+    furn('shelf', -5.6, -2.4, Math.PI / 2)
+    furn('bed', 5.4, -3.0, 0)
+    furn('chair', 1.6, 2.6, Math.PI / 2)
     b.enemy('hound', 4, 8, {}); b.enemy('hound', -5, 8, {}); if (danger > 0.3) b.enemy('hound', 0, 12, {})
     // «Эхо» — мутант-стрелок с залпом; на дальних лабораториях становится хозяином площадки
     if (danger > 0.35 || r() < 0.3) b.enemy('echo', -8, -8, {})
@@ -314,6 +399,15 @@ function buildProc(b: B) {
     b.building(-10, -4, 8, 7, 3.4, 's', 'concrete2'); b.building(10, 2, 7, 7, 3.4, 'w', 'rust')
     b.box(0, 0.5, 8, 4, 1, 1, 'metal'); b.lamp(0, 0, 'amber', 4); b.lamp(14, -6, 'amber', 4)
     b.container(-10, -6, 0, 0, 'Шкаф', loot(), { id: b.id('c') }); b.terminal(12.5, 5, 3.14, termId(), 0)
+    // быт хутора: стол под навесом, койки в домах, костёр, ящики
+    furn('table', 0, 8, 0)
+    furn('chair', 0, 9.4, Math.PI)
+    furn('chair', 1.2, 7.6, Math.PI * 0.5)
+    furn('barrelfire', 0, 5.0)
+    furn('bed', -12.2, -4.0, Math.PI / 2)
+    furn('bed', 8.6, 2.0, -Math.PI / 2)
+    furn('lockerbank', 12.0, 0.4, -Math.PI / 2)
+    furn('shelf', -8.4, -1.0, Math.PI / 2)
     b.add({ k: 'npc', id: 'hn:' + b.s.id + ':a', npc: 'ruth', generic: true, name: pick(['Жилец', 'Сторож', 'Огородник', 'Механик']), x: b.s.x - 2, y: b.s.y0, z: b.s.z + 3 })
     b.add({ k: 'npc', id: 'hn:' + b.s.id + ':b', npc: 'dash', generic: true, name: pick(['Лудильщик', 'Староста', 'Скупщик']), x: b.s.x + 6, y: b.s.y0, z: b.s.z - 3 })
     for (let i = 0; i < 4; i++) b.crate((r() - 0.5) * 24, (r() - 0.5) * 24)

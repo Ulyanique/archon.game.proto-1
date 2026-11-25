@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CHUNK, heightAt, groundColor, megaForCell, MEGA_CELL, radAt, type Mega } from './terrain'
 import { chunkSpecs, type Spec } from './sites'
+import { furnitureMesh } from './models'
 import { mat, boxGeo } from './materials'
 import { Physics, type Owner } from './physics'
 import { mulberry, smooth } from './noise'
@@ -84,6 +85,8 @@ export class World {
 
     // статическая геометрия по материалам
     const byMat = new Map<string, THREE.BufferGeometry[]>()
+    // материалы мебели: uuid -> материал (нужны при слиянии геометрии)
+    const furnMats = new Map<string, THREE.Material>()
     const push = (m: string, geo: THREE.BufferGeometry) => { (byMat.get(m) ?? byMat.set(m, []).get(m)!).push(geo) }
     const lampGeos: Record<LampKind, THREE.BufferGeometry[]> = { hub: [], amber: [], red: [], green: [] }
     for (const s of c.specs) {
@@ -103,6 +106,25 @@ export class World {
           const uvs = new Float32Array(gg.attributes.position.count * 2)
           for (let i = 0; i < gg.attributes.position.count; i++) { uvs[i * 2] = gg.attributes.position.getX(i) / 3; uvs[i * 2 + 1] = gg.attributes.position.getZ(i) / 3 }
           gg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); push('rock', gg); break
+        }
+        case 'furn': {
+          // Мебель: инстансы собираются в общий групповой меш по материалам (см. ниже),
+          // чтобы 20 предметов в комнате не давали 20 draw call.
+          const grp = furnitureMesh(s.kind as string)
+          if (!grp) break
+          grp.position.set(lx, s.y, lz); grp.rotation.y = s.ry ?? 0
+          grp.updateMatrixWorld(true)
+          grp.traverse((o) => {
+            const m = o as THREE.Mesh
+            if (!m.isMesh) return
+            const gg = (m.geometry as THREE.BufferGeometry).clone()
+            gg.applyMatrix4(m.matrixWorld)
+            // в мебели материалы общие (std кеширует по цвету) — ключ по uuid материала
+            const fm = m.material as THREE.Material
+            furnMats.set(fm.uuid, fm)
+            push('furn:' + fm.uuid, gg)
+          })
+          break
         }
         case 'bush': {
           // Пучок травы: два скрещённых квада с альфа-текстурой стеблей (классический
@@ -135,7 +157,8 @@ export class World {
       const merged = mergeGeometries(geos.map((q) => (q.index ? q.toNonIndexed() : q)), false)
       geos.forEach((q) => q.dispose())
       if (!merged) continue
-      const mesh = new THREE.Mesh(merged, mat(m)); mesh.castShadow = this.shadows; mesh.receiveShadow = true; mesh.userData.cast = true
+      const mesh = new THREE.Mesh(merged, m.startsWith('furn:') ? (furnMats.get(m.slice(5)) ?? mat('wood')) : mat(m))
+      mesh.castShadow = this.shadows; mesh.receiveShadow = true; mesh.userData.cast = true
       c.group.add(mesh); c.geos.push(merged)
     }
     for (const kind of Object.keys(lampGeos) as LampKind[]) {

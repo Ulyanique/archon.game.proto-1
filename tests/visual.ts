@@ -3,7 +3,7 @@
 import './stubs'
 import * as THREE from 'three'
 import { Atmosphere, MegaManager } from '../src/engine/world'
-import { weaponModel } from '../src/engine/models'
+import { weaponModel, furnitureMesh } from '../src/engine/models'
 import { WEAPONS } from '../src/game/data'
 
 let fails = 0
@@ -63,6 +63,20 @@ const fogC = new THREE.Color('#9a9384')
 ok(sil.r < fogC.r * 0.8, 'силуэт мега-структуры темнее дымки', `${sil.getHexString()} vs ${fogC.getHexString()}`)
 ok(sil.getHex() !== 0x000000, 'силуэт не абсолютно чёрный')
 ok(mega.built.size > 0, 'мега-структуры строятся', `${mega.built.size} шт`)
+
+// ── 4. Мебель: набор предметов существует и не пустой ────────────────────
+const kinds = ['table', 'chair', 'shelf', 'bed', 'lockerbank', 'desk', 'cratebox', 'stove', 'barrelfire']
+let furnOk = 0
+for (const k of kinds) {
+  const g = furnitureMesh(k)
+  if (!g) { ok(false, `мебель «${k}» существует`); continue }
+  let n = 0
+  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ })
+  if (n >= 2) furnOk++
+  else ok(false, `мебель «${k}» детализирована`, `${n} деталей`)
+}
+ok(furnOk === kinds.length, 'все предметы мебели собраны из нескольких деталей', `${furnOk}/${kinds.length}`)
+ok(furnitureMesh('nope') === null, 'неизвестный тип мебели не создаёт пустую группу')
 
 console.log(fails === 0 ? '\nVISUAL OK' : `\nVISUAL FAIL: ${fails}`)
 if (fails > 0) process.exit(1)

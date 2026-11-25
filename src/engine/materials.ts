@@ -43,9 +43,10 @@ const speckle = (c: CanvasRenderingContext2D, s: number, r: () => number, n: num
   c.globalAlpha = 1
 }
 
-export type MatId = 'ground' | 'bush' | 'plaza' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
+export type MatId = 'ground' | 'wood' | 'bush' | 'plaza' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
 
 let M: Record<string, THREE.Material> | null = null
+
 
 export function materials(): Record<string, THREE.Material> {
   if (M) return M
@@ -88,12 +89,26 @@ export function materials(): Record<string, THREE.Material> {
   const cloth = tex(128, (c, s, r) => { c.fillStyle = '#6a6252'; c.fillRect(0, 0, s, s); for (let i = 0; i < s; i += 2) { c.fillStyle = `rgba(0,0,0,${0.05 + r() * 0.08})`; c.fillRect(i, 0, 1, s) } }, 6, 1)
   const hazard = tex(128, (c, s) => { c.fillStyle = '#c9a227'; c.fillRect(0, 0, s, s); c.fillStyle = '#1a1a1a'; for (let i = -s; i < s * 2; i += 32) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 16, 0); c.lineTo(i + 16 - s, s); c.lineTo(i - s, s); c.fill() } }, 7, 1)
 
+  // Дерево: доски с волокнами и стыками — для мебели и настилов.
+  const woodTex = tex(256, (c, s, r) => {
+    c.fillStyle = '#7a5c3e'; c.fillRect(0, 0, s, s)
+    for (let y = 0; y < s; y += 32) {
+      c.fillStyle = `rgba(${40 + r() * 30 | 0},${26 + r() * 20 | 0},${14 + r() * 12 | 0},.35)`; c.fillRect(0, y, s, 2)
+      for (let i = 0; i < 26; i++) {
+        const yy = y + 3 + r() * 27, x = r() * s, w = 20 + r() * 90
+        c.strokeStyle = `rgba(${30 + r() * 40 | 0},${20 + r() * 26 | 0},${10 + r() * 16 | 0},${0.08 + r() * 0.16})`
+        c.lineWidth = 0.6 + r() * 1.4; c.beginPath(); c.moveTo(x, yy); c.bezierCurveTo(x + w * 0.3, yy + (r() - 0.5) * 3, x + w * 0.6, yy + (r() - 0.5) * 3, x + w, yy); c.stroke()
+      }
+    }
+    speckle(c, s, r, 5000, '#c8a274', '#2a1c10', 2)
+  }, 11, 1)
   const plazaTex = concrete.clone()
   plazaTex.needsUpdate = true
   plazaTex.repeat.set(7, 7)
   M = {
     ground: new THREE.MeshStandardMaterial({ map: ground, vertexColors: true, roughness: 0.96, metalness: 0.0, flatShading: true }),
     concrete: new THREE.MeshStandardMaterial({ map: concrete, color: '#b3ada0', roughness: 0.94, metalness: 0.02 }),
+    wood: new THREE.MeshStandardMaterial({ map: woodTex, color: '#8a6d4e', roughness: 0.92, metalness: 0.02 }),
     bush: new THREE.MeshBasicMaterial({ map: grassTex(), color: '#a89e78', transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
     // Пол плаца: та же бетонная текстура, но с крупным повтором — иначе пятна плитки
     // складывались в заметную шахматку на 56 метрах.

@@ -191,6 +191,97 @@ export function doorMesh(w: number, h: number) {
   g.traverse((o) => { (o as THREE.Mesh).receiveShadow = true })
   return g
 }
+/** Интерьерная мебель. Статичная геометрия, сливается в чанк — без коллайдеров
+ *  у мелочи, крупные предметы получают коробку отдельно (см. world.ts). */
+export function furnitureMesh(kind: string): THREE.Group | null {
+  const g = new THREE.Group()
+  const wood = std('#5a4632', { r: 0.92 })
+  const woodDark = std('#3d3024', { r: 0.95 })
+  const steel = std('#5c636a', { r: 0.6, m: 0.35 })
+  const dark = std('#26282b', { r: 0.85, m: 0.2 })
+  const cloth = std('#6b6350', { r: 0.98 })
+  const rust = std('#7a5340', { r: 0.9, m: 0.1 })
+  switch (kind) {
+    case 'table': {
+      g.add(bx(wood, 1.5, 0.08, 0.9, 0, 0.74, 0))                       // столешница
+      for (const [x, z] of [[-0.66, -0.36], [0.66, -0.36], [-0.66, 0.36], [0.66, 0.36]]) g.add(bx(steel, 0.07, 0.72, 0.07, x, 0.37, z))
+      g.add(bx(steel, 1.3, 0.05, 0.7, 0, 0.16, 0))                      // нижняя связка
+      // на столе: кружка, бумаги, лампа
+      g.add(cy(std('#d8d2c0'), 0.05, 0.11, 0.4, 0.83, 0.2))
+      g.add(bx(std('#cfc7ae'), 0.3, 0.01, 0.22, -0.35, 0.79, 0.1))
+      g.add(cy(dark, 0.02, 0.3, -0.5, 0.94, -0.24)); g.add(cy(std('#ffd9a0', { e: '#ffd9a0', ei: 0.8 }), 0.09, 0.1, -0.5, 1.1, -0.24))
+      break
+    }
+    case 'chair': {
+      g.add(bx(cloth, 0.46, 0.07, 0.46, 0, 0.45, 0))
+      g.add(bx(steel, 0.05, 0.44, 0.05, 0.19, 0.22, 0.19)); g.add(bx(steel, 0.05, 0.44, 0.05, -0.19, 0.22, 0.19))
+      g.add(bx(steel, 0.05, 0.44, 0.05, 0.19, 0.22, -0.19)); g.add(bx(steel, 0.05, 0.44, 0.05, -0.19, 0.22, -0.19))
+      g.add(bx(cloth, 0.46, 0.5, 0.06, 0, 0.72, -0.2))                   // спинка
+      break
+    }
+    case 'shelf': {
+      for (const y of [0.1, 0.62, 1.14]) g.add(bx(steel, 1.6, 0.05, 0.42, 0, y, 0))
+      g.add(bx(steel, 0.05, 1.7, 0.42, -0.78, 0.85, 0)); g.add(bx(steel, 0.05, 1.7, 0.42, 0.78, 0.85, 0))
+      g.add(bx(woodDark, 1.6, 1.7, 0.04, 0, 0.85, -0.2))
+      // банки/коробки на полках
+      for (let i = 0; i < 9; i++) {
+        const x = -0.62 + (i % 5) * 0.3, y = i < 5 ? 0.2 : 0.72
+        g.add(bx(i % 3 ? rust : cloth, 0.2, 0.24, 0.22, x, y + 0.12, 0.02))
+      }
+      break
+    }
+    case 'bed': {
+      g.add(bx(steel, 0.9, 0.14, 2.0, 0, 0.42, 0))                       // рама
+      g.add(bx(cloth, 0.82, 0.16, 1.9, 0, 0.56, 0))                      // матрас
+      g.add(bx(std('#8a8270'), 0.7, 0.12, 0.35, 0, 0.66, -0.72))          // подушка
+      g.add(bx(std('#4c5440'), 0.84, 0.1, 1.0, 0, 0.66, 0.36))            // одеяло
+      for (const [x, z] of [[-0.38, -0.9], [0.38, -0.9], [-0.38, 0.9], [0.38, 0.9]]) g.add(bx(dark, 0.07, 0.36, 0.07, x, 0.18, z))
+      break
+    }
+    case 'lockerbank': {
+      // шкафчики: 3 секции, как в раздевалке
+      for (let i = 0; i < 3; i++) {
+        const x = (i - 1) * 0.62
+        g.add(bx(mat('green'), 0.58, 1.9, 0.5, x, 0.95, 0))
+        g.add(bx(dark, 0.02, 1.7, 0.02, x + 0.27, 0.95, 0.26))
+        g.add(bx(std('#caa030', { e: '#caa030', ei: 0.5 }), 0.12, 0.04, 0.02, x, 1.05, 0.26))
+      }
+      break
+    }
+    case 'desk': {
+      g.add(bx(woodDark, 1.8, 0.09, 0.8, 0, 0.76, 0))
+      g.add(bx(steel, 0.5, 0.72, 0.7, -0.6, 0.38, 0))
+      g.add(bx(steel, 0.06, 0.72, 0.6, 0.75, 0.38, 0))
+      g.add(bx(dark, 0.42, 0.3, 0.06, 0, 0.95, -0.24)); g.add(bx(std('#2fa07a', { e: '#2fa07a', ei: 0.5 }), 0.36, 0.24, 0.02, 0, 0.95, -0.2))
+      g.add(bx(std('#c9c2ab'), 0.28, 0.01, 0.2, 0.55, 0.81, 0.1))
+      break
+    }
+    case 'cratebox': {
+      g.add(bx(wood, 1.0, 0.9, 0.8, 0, 0.45, 0))
+      g.add(bx(steel, 1.02, 0.07, 0.82, 0, 0.86, 0)); g.add(bx(steel, 1.02, 0.07, 0.82, 0, 0.06, 0))
+      g.add(bx(woodDark, 0.3, 0.2, 0.02, 0, 0.5, 0.41))
+      break
+    }
+    case 'stove': {
+      g.add(bx(dark, 0.8, 0.9, 0.7, 0, 0.45, 0))
+      g.add(bx(steel, 0.7, 0.1, 0.6, 0, 0.92, 0))
+      g.add(cy(std('#c8681a', { e: '#ff6a14', ei: 0.7 }), 0.16, 0.04, 0, 0.98, 0))
+      g.add(cy(steel, 0.06, 0.5, 0.2, 1.2, -0.25))
+      break
+    }
+    case 'barrelfire': {
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.9, 14), rust)).position.set(0, 0.45, 0)
+      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.6, 8), std('#ff8a2a', { e: '#ff8a2a', ei: 2.2 }))
+      fire.position.set(0, 1.05, 0); g.add(fire)
+      const l = new THREE.PointLight(0xff9a4a, 2.2, 9, 1.8); l.position.set(0, 1.3, 0); g.add(l)
+      break
+    }
+    default: return null
+  }
+  g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true } })
+  return g
+}
+
 export function deviceMesh(dev: string): { g: THREE.Group; size: [number, number, number]; light?: THREE.Mesh } {
   const g = new THREE.Group(); let size: [number, number, number] = [1, 1.4, 1]; let light: THREE.Mesh | undefined
   switch (dev) {

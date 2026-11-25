@@ -74,6 +74,15 @@ node tools/shot.mjs http://127.0.0.1:4173/ /tmp/npc.png game 1 \
 - Посадка оружия живёт в `VM_TUNE` (`src/engine/player.ts`) — её можно менять в рантайме
   через `window.__archon.tune`, чем и пользуется `tools/vm-tune.mjs`.
 
+## Интерьеры
+
+Мебель — статичная геометрия: `furnitureMesh(kind)` в `models.ts` собирает предмет из блоков,
+`world.ts` сливает её в общий меш чанка по материалу (`furn:<uuid>`), поэтому комната с
+двадцатью предметами не даёт двадцать draw call. Новые типы добавляются в `furnitureMesh`,
+в списочный тест `tests/visual.ts` и расставляются в `sites.ts` через `b.furn(kind, x, z, y, ry)`.
+
+Готовые типы: `table`, `chair`, `shelf`, `bed`, `lockerbank`, `desk`, `cratebox`, `stove`, `barrelfire`.
+
 ## Регрессии
 
 `npm run test:visual` проверяет свойства сцены, из которых складывалась картинка:
