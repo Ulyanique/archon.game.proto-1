@@ -3,7 +3,7 @@
 import './stubs'
 import * as THREE from 'three'
 import { Atmosphere, MegaManager } from '../src/engine/world'
-import { weaponModel, furnitureMesh } from '../src/engine/models'
+import { weaponModel, furnitureMesh, disposeWeaponModel } from '../src/engine/models'
 import { WEAPONS } from '../src/game/data'
 
 let fails = 0
@@ -54,6 +54,34 @@ for (const w of [WEAPONS.w_pistol, WEAPONS.w_shotgun, WEAPONS.w_smg, WEAPONS.w_r
   const mz = new THREE.Vector3(); muzzle.getWorldPosition(mz)
   ok(mz.z < -0.15, `дуло «${w.id}» направлено вперёд`, mz.z.toFixed(2))
 }
+
+// Хват и насечки детализированы геометрией, но слиты по материалам.
+for (const w of Object.values(WEAPONS)) {
+  const model = weaponModel(w)
+  let meshes = 0, triangles = 0, finite = true, owned = 0, disposed = 0, materialDisposed = false
+  model.group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    meshes++
+    const geo = o.geometry, pos = geo.attributes.position
+    triangles += (geo.index?.count ?? pos.count) / 3
+    for (let i = 0; i < pos.array.length; i++) finite &&= Number.isFinite(pos.array[i])
+    if (geo.userData.weaponOwned) { owned++; geo.addEventListener('dispose', () => { disposed++ }) }
+    if (!Array.isArray(o.material)) o.material.addEventListener('dispose', () => { materialDisposed = true })
+  })
+  ok(finite && triangles > 500 && triangles < 6000, `геометрия «${w.id}»: конечна и в бюджете`, `${triangles} треугольников`)
+  ok(meshes <= (w.type === 'sniper' ? 9 : 8), `детали «${w.id}» слиты по материалу`, `${meshes} draw calls`)
+  disposeWeaponModel(model.group)
+  ok(owned > 0 && disposed === owned && !materialDisposed, `смена «${w.id}» освобождает буферы, но не общую палитру`)
+}
+const pistol = weaponModel(WEAPONS.w_pistol)
+pistol.group.updateMatrixWorld(true)
+const gunParts = pistol.group.children.filter((o) => o instanceof THREE.Mesh)
+const through = (origin: THREE.Vector3, direction: THREE.Vector3, distance: number) => new THREE.Raycaster(origin, direction, 0, distance).intersectObjects(gunParts, false)
+ok(through(new THREE.Vector3(0, 0.063, 0.06), new THREE.Vector3(0, 0, -1), 0.06).length === 0, 'целик пистолета имеет настоящий просвет')
+ok(through(new THREE.Vector3(0.017, 0.063, 0.06), new THREE.Vector3(0, 0, -1), 0.06).length > 0, 'стойка целика не исчезла при слиянии')
+ok(through(new THREE.Vector3(0.1, -0.063, -0.068), new THREE.Vector3(-1, 0, 0), 0.2).length === 0, 'спусковая скоба не закрыта сплошным блоком')
+ok(through(new THREE.Vector3(0.1, -0.063, -0.08), new THREE.Vector3(-1, 0, 0), 0.2).length > 0, 'обод спусковой скобы существует')
+disposeWeaponModel(pistol.group)
 
 // ── 3. Мега-структуры: силуэт тёмный, но не чёрный ────────────────────────
 const mega = new MegaManager(new THREE.Scene(), { add() {}, remove() {} } as any)

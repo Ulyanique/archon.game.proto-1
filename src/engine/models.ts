@@ -1,5 +1,6 @@
 // Процедурные модели: люди, роботы, звери, объекты мира, оружие от первого лица
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { mat, boxGeo } from './materials'
 import type { WeaponDef } from '../game/data'
 
@@ -315,20 +316,94 @@ export function deviceMesh(dev: string): { g: THREE.Group; size: [number, number
 // ───── оружие от первого лица ─────
 /** Рука: предплечье в рукаве, кисть в перчатке, большой палец и пальцы на рукояти.
  *  Без руки оружие читается как «летающая палка», поэтому она часть каждой модели. */
-function hand(skin: THREE.Material, glove: THREE.Material, o: { side?: 1 | -1; len?: number } = {}) {
-  const g = new THREE.Group()
-  g.add(bx(glove, 0.07, 0.07, o.len ?? 0.18, 0, -0.05, 0.12))                // предплечье в рукаве (уходит за нижний край кадра)
-  g.add(bx(glove, 0.078, 0.052, 0.095, 0, 0.055, 0.04))                    // тыльная сторона кисти
-  g.add(bx(glove, 0.064, 0.1, 0.078, 0, 0.02, -0.015))                     // ладонь в перчатке
-  g.add(bx(skin, 0.026, 0.06, 0.028, (o.side ?? 1) * 0.048, 0.055, 0.02))   // большой палец (кожа, читается как хват)
-  for (let i = 0; i < 3; i++) g.add(bx(glove, 0.058, 0.021, 0.024, 0, -0.012 + i * 0.023, -0.055)) // пальцы в перчатке
+// Общая геометрия фаланг: скруглённые концы без отдельных сфер на каждом суставе.
+const FINGER = new THREE.CapsuleGeometry(1, 1, 3, 6)
+const SLEEVE = new THREE.CylinderGeometry(0.028, 0.05, 1, 8)
+const UP = new THREE.Vector3(0, 1, 0)
+function roundedSegment(m: THREE.Material, from: number[], to: number[], radius: number) {
+  const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to)
+  const delta = b.clone().sub(a)
+  const mesh = new THREE.Mesh(FINGER, m)
+  mesh.position.copy(a).add(b).multiplyScalar(0.5)
+  mesh.scale.set(radius, delta.length() / 3 + radius * 0.4, radius)
+  mesh.quaternion.setFromUnitVectors(UP, delta.normalize())
+  return mesh
+}
+
+/** Сливаем статичные детали по материалу, не меняя положение кисти как целого.
+ *  Насечки и фаланги не должны стоить отдельного draw call каждая. */
+function batchWeaponParts(g: THREE.Group) {
+  g.updateMatrixWorld(true)
+  const batches = new Map<THREE.Material, THREE.BufferGeometry[]>()
+  for (const o of [...g.children]) {
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) continue
+    let geo = o.geometry.clone().applyMatrix4(o.matrix)
+    if (geo.index) { const flat = geo.toNonIndexed(); geo.dispose(); geo = flat }
+    // ExtrudeGeometry имеет UV и normals, как и box/capsule; группы материалов не нужны.
+    geo.clearGroups()
+    const list = batches.get(o.material) ?? []
+    list.push(geo); batches.set(o.material, list); g.remove(o)
+  }
+  for (const [material, pieces] of batches) {
+    const geo = mergeGeometries(pieces, false)
+    for (const p of pieces) p.dispose()
+    if (!geo) throw new Error('Несовместимая геометрия оружия')
+    geo.userData.weaponOwned = true
+    const mesh = new THREE.Mesh(geo, material); mesh.castShadow = false
+    g.add(mesh)
+  }
+}
+
+function hand(skin: THREE.Material, glove: THREE.Material, o: { side?: 1 | -1 } = {}) {
+  const g = new THREE.Group(), side = o.side ?? 1
+  // Ладонь остаётся на рукояти; вниз поворачивается только предплечье, а не весь хват.
+  const palm = new THREE.Mesh(FINGER, glove)
+  palm.scale.set(0.021, 0.025, 0.033); palm.rotation.z = -side * 0.12
+  g.add(palm)
+  const wrist = new THREE.Vector3(0, -0.018, 0.008)
+  // Локоть уходит назад к игроку и за нижний край, а не висит обрубком под цевьём.
+  const elbow = side === -1 ? new THREE.Vector3(-0.14, -0.42, 0.55) : new THREE.Vector3(0.005, -0.35, 0.26)
+  const sleeve = new THREE.Mesh(SLEEVE, glove)
+  sleeve.position.copy(wrist).add(elbow).multiplyScalar(0.5)
+  sleeve.scale.y = wrist.distanceTo(elbow)
+  sleeve.quaternion.setFromUnitVectors(UP, wrist.clone().sub(elbow).normalize())
+  g.add(sleeve)
+  for (let i = 0; i < 4; i++) {
+    const y = 0.043 - i * 0.024
+    const index = i === 0
+    const bend = [-side * 0.013, y, index ? -0.08 : -0.051]
+    g.add(roundedSegment(glove, [side * 0.008, y, -0.018], bend, index ? 0.008 : 0.009))
+    g.add(roundedSegment(skin, bend, [-side * (index ? 0.03 : 0.052), y - 0.004, index ? -0.086 : -0.049], 0.008))
+  }
+  // Большой палец ложится с противоположной стороны, а не торчит кубиком наружу.
+  g.add(roundedSegment(glove, [-side * 0.008, 0.035, 0.025], [-side * 0.05, 0.047, 0.015], 0.012))
+  g.add(roundedSegment(skin, [-side * 0.05, 0.047, 0.015], [-side * 0.062, 0.032, -0.02], 0.01))
+  batchWeaponParts(g)
   return g
+}
+
+function bevelBox(m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) {
+  const b = 0.003, hw = w / 2 - b, hh = h / 2 - b
+  const shape = new THREE.Shape()
+  shape.moveTo(-hw, -hh); shape.lineTo(hw, -hh); shape.lineTo(hw, hh); shape.lineTo(-hw, hh); shape.closePath()
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1, steps: 1, curveSegments: 1 })
+  geo.translate(0, 0, -d / 2 + b)
+  const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z)
+  return mesh
+}
+
+/** Освобождаем только личные буферы модели: общая палитра и примитивы живут дальше. */
+export function disposeWeaponModel(group: THREE.Object3D) {
+  group.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.geometry.userData.weaponOwned) o.geometry.dispose()
+  })
 }
 
 export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.Object3D; hands: THREE.Object3D } {
   // Параметры подобраны под «оружейный» свет в player.ts: высокий metalness в тёмной сцене
   // превращал оружие в чёрный силуэт, поэтому металл ниже, шероховатость выше.
   const g = new THREE.Group()
+  g.name = w.id
   const body = std(w.color, { r: 0.62, m: 0.35 }), dark = std('#22262a', { r: 0.7, m: 0.25 })
   const steel = std('#4a5054', { r: 0.45, m: 0.65 }), wood = std('#5a4230', { r: 0.85, m: 0.02 })
   const skin = std('#7d5f47', { r: 0.9 }), glove = std('#2b2822', { r: 0.92 })  // кожа темнее: не читается как белая перчатка
@@ -349,13 +424,32 @@ export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.O
       break
     case 'throw': add(bx(body, 0.08, 0.11, 0.08, 0, 0, 0)); add(bx(dark, 0.03, 0.03, 0.05, 0, 0.06, 0)); muzzle.position.set(0, 0, -0.1); break
     case 'pistol':
-      add(bx(steel, 0.05, 0.072, 0.27, 0, 0.015, -0.1))                      // затвор
-      add(bx(body, 0.056, 0.048, 0.2, 0, -0.032, -0.07))                     // рамка
+      add(bevelBox(steel, 0.05, 0.072, 0.27, 0, 0.015, -0.1))                      // затвор
+      add(bevelBox(body, 0.056, 0.048, 0.2, 0, -0.032, -0.07))                     // рамка
       add(bx(dark, 0.048, 0.14, 0.075, 0, -0.1, 0.03))                       // рукоять
-      add(bx(dark, 0.03, 0.032, 0.055, 0, -0.062, -0.03))                    // спусковая скоба
-      add(bx(dark, 0.044, 0.018, 0.016, 0, 0.058, 0.02))                     // целик
+      // Скоба с настоящим отверстием вместо сплошного блока.
+      {
+        const guard = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.003, 6, 16), dark)
+        guard.rotation.y = Math.PI / 2; guard.position.set(0, -0.063, -0.055); add(guard)
+      }
+      add(bx(steel, 0.006, 0.022, 0.006, 0, -0.054, -0.049))                 // спуск
+      // U-образный целик: в просвете остаётся видна мушка.
+      add(bx(dark, 0.044, 0.005, 0.016, 0, 0.053, 0.02))
+      for (const x of [-0.017, 0.017]) add(bx(dark, 0.01, 0.016, 0.016, x, 0.061, 0.02))
+      // Насечки на затворе и окно выброса гильз.
+      for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+        const cut = add(bx(dark, 0.0015, 0.04, 0.003, side * 0.025, 0.016, 0.021 - i * 0.009))
+        cut.rotation.x = -0.18
+      }
+      add(bx(dark, 0.0015, 0.022, 0.045, 0.0255, 0.024, -0.11))
       add(bx(dark, 0.012, 0.016, 0.012, 0, 0.058, -0.2))                     // мушка
-      add(bx(steel, 0.055, 0.062, 0.03, 0, 0.015, -0.25))                    // дульный срез
+      add(bevelBox(steel, 0.05, 0.062, 0.03, 0, 0.015, -0.25))
+      {
+        const crown = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 6, 16), steel)
+        crown.position.set(0, 0.015, -0.267); add(crown)
+        const bore = new THREE.Mesh(new THREE.CircleGeometry(0.009, 16), dark)
+        bore.rotation.y = Math.PI; bore.position.set(0, 0.015, -0.266); add(bore)
+      }
       muzzle.position.set(0, 0.015, -0.27)
       break
     case 'energy':
@@ -393,16 +487,20 @@ export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.O
       add(bx(dark, 0.012, 0.016, 0.012, 0, 0.06, -w.len * 0.92))             // мушка
       muzzle.position.set(0, 0.02, -w.len)
   }
+  batchWeaponParts(g)
   g.add(muzzle)
   // руки: правая на рукояти, левая — поддержка длинного оружия
   const r = hand(skin, glove, { side: 1 })
-  // держим за рукоять ниже и правее, иначе кисть оказывается «под» оружием и читается как белый клин
-  // предплечье уходит ВНИЗ и за кадр: иначе рука рисуется как коричневый блок у камеры
-  r.position.set(0.025, -0.135, 0.075); r.rotation.set(1.35, 0.3, 0.12); r.scale.setScalar(0.85)
+  // Ладонь у правой щёчки рукояти, фаланги огибают её спереди.
+  r.name = 'right-hand'
+  const stockGrip = w.type === 'shotgun' || w.type === 'sniper'
+  r.position.set(0.038, stockGrip ? -0.09 : -0.108, stockGrip ? 0.13 : 0.035); r.rotation.set(0.08, 0.1, -0.05)
   hands.add(r)
   if (w.type === 'shotgun' || w.type === 'sniper' || w.type === 'auto' || w.type === 'rifle') {
-    const l = hand(skin, glove, { side: -1, len: 0.3 })
-    l.position.set(-0.02, -0.13, -0.3); l.rotation.set(0.16, -0.3, -0.14); l.scale.setScalar(0.92)
+    const l = hand(skin, glove, { side: -1 })
+    l.name = 'left-hand'
+    const supportZ = w.type === 'shotgun' ? -0.56 : w.type === 'sniper' ? -0.47 : -w.len * 0.66
+    l.position.set(-0.037, -0.075, supportZ); l.rotation.set(0.16, -0.3, -0.14); l.scale.setScalar(0.92)
     hands.add(l)
   }
   g.add(hands)

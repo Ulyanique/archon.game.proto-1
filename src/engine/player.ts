@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { X, makeNoise, flashLight } from './ctx'
 import type { Prop } from './ctx'
 import { RAPIER } from './physics'
-import { weaponModel } from './models'
+import { weaponModel, disposeWeaponModel } from './models'
 import { WEAPONS, FISTS, ITEMS, type WeaponDef } from '../game/data'
 import { G, useGame } from '../game/store'
 import { bus, count, removeItem, skillNow, useItem, equipWeapon, gainXp, setFlag } from '../game/logic'
@@ -68,7 +68,12 @@ export const VM_TUNE = { fov: 54, hip: [0.19, -0.13, -0.5] as [number, number, n
 function ensureVM() {
   const w = currentWeapon()
   if (vm && vm.id === w.id) return
-  if (vm) vmRoot.remove(vm.group)
+  if (vm) {
+    vmRoot.remove(vm.group)
+    disposeWeaponModel(vm.group)
+    vm.flash.geometry.dispose()
+    ;(vm.flash.material as THREE.Material).dispose()
+  }
   const { group, muzzle } = weaponModel(w)
   const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }))
   flash.visible = false; muzzle.add(flash)
