@@ -2,7 +2,11 @@
 // Каждый пункт — конкретный визуальный баг, найденный скриншот-стендом (tools/shot.mjs).
 import './stubs'
 import * as THREE from 'three'
-import { Atmosphere, MegaManager } from '../src/engine/world'
+import { Atmosphere, MegaManager, lampMats, indoorHubMat, lampEnabled, lampIntensity, lampColor } from '../src/engine/world'
+import { chunkSpecs } from '../src/engine/sites'
+import { Engine } from '../src/engine/engine'
+import { X } from '../src/engine/ctx'
+import { G } from '../src/game/store'
 import { weaponModel, furnitureMesh, disposeWeaponModel } from '../src/engine/models'
 import { WEAPONS } from '../src/game/data'
 
@@ -112,6 +116,36 @@ let fireLights = 0
 fireGrp.traverse((o) => { if ((o as THREE.PointLight).isLight) fireLights++ })
 ok(fireLights >= 1, 'очаг даёт источник света', `${fireLights}`)
 
+// Внутренний аварийный свет не зависит от внешней сети; панель и свет — вместе.
+const inside = { kind: 'hub' as const, indoor: true }, outside = { kind: 'hub' as const }
+ok(lampEnabled(inside, 0) && !lampEnabled(outside, 0), 'отключение сети гасит улицу, но не интерьер')
+ok(lampIntensity(inside, 0, 0, 0) === lampIntensity(inside, 1, 1, 20) && lampIntensity(inside, 0, 0, 0) > 0, 'аварийный свет стабилен при отключении и мерцании сети')
+ok(lampIntensity(outside, 0, 1, 0) === 0 && lampIntensity(outside, 1, 1, 0) > 0, 'уличный свет по-прежнему управляется сетью')
+const oldEmission = lampMats.hub.emissiveIntensity
+lampMats.hub.emissiveIntensity = 0
+ok(indoorHubMat !== lampMats.hub && indoorHubMat.emissiveIntensity > 1, 'потолочная панель не использует мигающий материал улицы')
+lampMats.hub.emissiveIntensity = oldEmission
+// Реальный updateLights должен применять политику, а не только экспортировать её.
+const lighting = new Engine()
+lighting.lamps = Array.from({ length: 8 }, () => new THREE.PointLight(0xffffff, 0))
+lighting.flash = new THREE.SpotLight()
+X.player = { pos: new THREE.Vector3(), flash: false } as any
+X.phys = { raycast: () => null } as any
+X.world = { lampsNear: () => [
+  { ...outside, x: 1, y: 4, z: 0, d: 1 },
+  { ...inside, x: 0, y: 3, z: 0, d: 0 },
+] } as any
+X.now = Math.PI / 2
+const oldPower = G().flags.power
+G().flags.power = 0
+lighting.updateLights(1)
+ok(lighting.assigned.length === 1 && lighting.assigned[0].indoor === true && lighting.lamps[0].intensity > 0, 'движок оставляет потолочный свет при power=0')
+ok(lampMats.red.emissiveIntensity >= 0, 'эмиссия красных панелей не уходит в отрицательные значения')
+if (oldPower === undefined) delete G().flags.power; else G().flags.power = oldPower
+const relaySpecs = chunkSpecs(-6, 0)
+ok(relaySpecs.some((s) => s.k === 'lamp' && s.ceil && s.kind === 'white'), 'в релейной нейтральный рабочий свет, не зелёная заливка')
+const white = new THREE.Color(lampColor.white)
+ok(Math.max(white.r, white.g, white.b) / Math.min(white.r, white.g, white.b) < 2, 'рабочий свет не искажает цвет материалов до монохрома')
 
 console.log(fails === 0 ? '\nVISUAL OK' : `\nVISUAL FAIL: ${fails}`)
 if (fails > 0) process.exit(1)

@@ -51,12 +51,12 @@ class B {
   }
   crate(lx: number, lz: number, ly = 0.5, size = 1) { return this.add({ k: 'prop', type: 'crate', x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, size }) }
   barrel(lx: number, lz: number, ly = 0.5, kind = 'rust') { return this.add({ k: 'prop', type: 'barrel', x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, kind }) }
-  lamp(lx: number, lz: number, kind: 'hub' | 'amber' | 'red' | 'green' = 'amber', h = 4.4) {
+  lamp(lx: number, lz: number, kind: 'hub' | 'amber' | 'red' | 'green' | 'white' = 'amber', h = 4.4) {
     this.box(lx, h / 2, lz, 0.18, h, 0.18, 'dark')
     this.box(lx + 0.0, h + 0.1, lz, 0.9, 0.12, 0.4, 'dark')
     return this.add({ k: 'lamp', x: this.s.x + lx, y: this.s.y0 + h - 0.1, z: this.s.z + lz, kind })
   }
-  ceilLamp(lx: number, lz: number, ly: number, kind: 'hub' | 'amber' | 'red' | 'green' = 'amber') { return this.add({ k: 'lamp', x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, kind, ceil: true }) }
+  ceilLamp(lx: number, lz: number, ly: number, kind: 'hub' | 'amber' | 'red' | 'green' | 'white' = 'amber') { return this.add({ k: 'lamp', x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, kind, ceil: true }) }
   container(lx: number, lz: number, ly: number, ry: number, name: string, loot: [string, number][], o: any = {}) {
     return this.add({ k: 'container', x: this.s.x + lx, y: this.s.y0 + ly, z: this.s.z + lz, ry, name, loot, ...o })
   }
@@ -292,7 +292,7 @@ function buildRelay(b: B) {
   b.box(0, 13, 0, 0.9, 26, 0.9, 'metal'); b.box(0, 22, 0, 6, 0.2, 0.2, 'metal', { solid: false }); b.box(0, 18, 0, 4, 0.2, 0.2, 'metal', { solid: false })
   b.add({ k: 'lamp', x: b.s.x, y: b.s.y0 + 26.5, z: b.s.z, kind: 'red' })
   b.building(0, 12, 7, 6, 3.4, 'n', 'concrete', { doorW: 2.2 })
-  b.terminal(2.4, 14.4, 3.14, 'relay', 0); b.ceilLamp(0, 12, 3.0, 'green')
+  b.terminal(2.4, 14.4, 3.14, 'relay', 0); b.ceilLamp(0, 12, 3.0, 'white')
   // пост радиста: аппаратный стол, стул, койка дежурного, шкафчики
   b.furn('desk', -1.8, 13.6, 0, 0.2)
   b.furn('chair', -1.8, 14.8, 0, Math.PI)

@@ -14,16 +14,32 @@ import { surfaceForMaterial } from './surfaces'
 const RES = 32
 const STEP = CHUNK / RES
 
-export type LampKind = 'hub' | 'amber' | 'red' | 'green'
+export type LampKind = 'hub' | 'amber' | 'red' | 'green' | 'white'
 export interface LampInfo { x: number; y: number; z: number; kind: LampKind; indoor?: boolean }
 
 export const lampMats: Record<LampKind, THREE.MeshStandardMaterial> = {
+  white: new THREE.MeshStandardMaterial({ color: '#fff0da', emissive: '#ffe6c5', emissiveIntensity: 1.6 }),
   hub: new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffb860', emissiveIntensity: 2 }),
   amber: new THREE.MeshStandardMaterial({ color: '#ffd9a0', emissive: '#ff9a3a', emissiveIntensity: 2 }),
   red: new THREE.MeshStandardMaterial({ color: '#ff8a7a', emissive: '#ff2a1a', emissiveIntensity: 2 }),
   green: new THREE.MeshStandardMaterial({ color: '#a0ffc0', emissive: '#4aff8a', emissiveIntensity: 1.6 }),
 }
-export const lampColor: Record<LampKind, number> = { hub: 0xffb860, amber: 0xff9a3a, red: 0xff2a1a, green: 0x4aff8a }
+export const lampColor: Record<LampKind, number> = { hub: 0xffb860, amber: 0xff9a3a, red: 0xff2a1a, green: 0x4aff8a, white: 0xffead2 }
+// Отдельный материал аварийного питания: наружные фонари могут мигать,
+// но их общий материал не должен гасить потолочную панель внутри здания.
+export const indoorHubMat = lampMats.hub.clone()
+indoorHubMat.name = 'indoor-hub'
+
+export function lampEnabled(l: Pick<LampInfo, 'kind' | 'indoor'>, power: number): boolean {
+  return !!l.indoor || l.kind !== 'hub' || power > 0.04
+}
+export function lampIntensity(l: Pick<LampInfo, 'kind' | 'indoor'>, power: number, flick: number, time: number): number {
+  if (l.kind === 'hub') return l.indoor ? 55 : 70 * power * flick
+  if (l.kind === 'white') return 42
+  if (l.kind === 'amber') return 60
+  if (l.kind === 'red') return 18 + 18 * Math.max(0, Math.sin(time * 3))
+  return 30
+}
 
 export class Chunk {
   key: string
@@ -91,7 +107,7 @@ export class World {
     const furnMats = new Map<string, THREE.Material>()
     const fireSpots: { x: number; y: number; z: number }[] = []
     const push = (m: string, geo: THREE.BufferGeometry) => { (byMat.get(m) ?? byMat.set(m, []).get(m)!).push(geo) }
-    const lampGeos: Record<LampKind, THREE.BufferGeometry[]> = { hub: [], amber: [], red: [], green: [] }
+    const lampGeos: Record<LampKind | 'indoorHub', THREE.BufferGeometry[]> = { hub: [], amber: [], red: [], green: [], white: [], indoorHub: [] }
     for (const s of c.specs) {
       const lx = s.x - ox, lz = s.z - oz
       switch (s.k) {
@@ -165,7 +181,7 @@ export class World {
           // Раньше лампа существовала только как источник света — в кадре висела пустота.
           if (s.ceil) {
             const body = boxGeo(0.62, 0.12, 0.34); _m.makeTranslation(lx, s.y, lz); body.applyMatrix4(_m); push('dark', body)
-            const panel = boxGeo(0.5, 0.04, 0.24); _m.makeTranslation(lx, s.y - 0.08, lz); panel.applyMatrix4(_m); lampGeos[s.kind as LampKind].push(panel)
+            const panel = boxGeo(0.5, 0.04, 0.24); _m.makeTranslation(lx, s.y - 0.08, lz); panel.applyMatrix4(_m); (s.kind === 'hub' ? lampGeos.indoorHub : lampGeos[s.kind as LampKind]).push(panel)
             for (const dx of [-0.24, 0.24]) { const rod = boxGeo(0.03, 0.3, 0.03); _m.makeTranslation(lx + dx, s.y + 0.2, lz); rod.applyMatrix4(_m); push('dark', rod) }
           } else {
             const gg = new THREE.BoxGeometry(0.55, 0.1, 0.28); _m.makeTranslation(lx, s.y, lz); gg.applyMatrix4(_m); lampGeos[s.kind as LampKind].push(gg)
@@ -182,13 +198,13 @@ export class World {
       mesh.castShadow = this.shadows; mesh.receiveShadow = true; mesh.userData.cast = true
       c.group.add(mesh); c.geos.push(merged)
     }
-    for (const kind of Object.keys(lampGeos) as LampKind[]) {
+    for (const kind of Object.keys(lampGeos) as (LampKind | 'indoorHub')[]) {
       const geos = lampGeos[kind]; if (!geos.length) continue
       // панель светильника — базовая геометрия: ей нужен UV, иначе текстурированный
       // материал лампы «ломается» (меш рисуется, но без развёртки)
       for (const q of geos) if (!q.attributes.uv) { q.deleteAttribute('uv') }
       const merged = mergeGeometries(geos.map((q) => q.toNonIndexed()), false)
-      if (merged) { c.group.add(new THREE.Mesh(merged, lampMats[kind])); c.geos.push(merged) }
+      if (merged) { c.group.add(new THREE.Mesh(merged, kind === 'indoorHub' ? indoorHubMat : lampMats[kind])); c.geos.push(merged) }
     }
     c.group.position.set(ox, 0, oz)
     this.scene.add(c.group)

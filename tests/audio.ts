@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Physics, RAPIER } from '../src/engine/physics'
 import { audio } from '../src/engine/audio'
+import { X } from '../src/engine/ctx'
+import { spawnProp } from '../src/engine/interact'
 import { footstepLayers, footstepSurface, surfaceForMaterial, surfaceForOwner, type FootstepSurface } from '../src/engine/surfaces'
 
 assert.equal(surfaceForMaterial('concrete2'), 'concrete')
@@ -12,8 +14,8 @@ assert.equal(surfaceForMaterial('hazard'), 'metal')
 assert.equal(surfaceForMaterial('wood'), 'wood')
 assert.equal(surfaceForOwner({ kind: 'terrain' }), 'dust')
 assert.equal(surfaceForOwner({ kind: 'lift' }), 'metal')
-assert.equal(surfaceForOwner({ kind: 'prop', ref: { type: 'crate' } }), 'wood')
-assert.equal(surfaceForOwner({ kind: 'prop', ref: { type: 'barrel' } }), 'metal')
+assert.equal(surfaceForOwner({ kind: 'prop', ref: { kind: 'crate' } }), 'wood')
+assert.equal(surfaceForOwner({ kind: 'prop', ref: { kind: 'barrel' } }), 'metal')
 assert.equal(surfaceForOwner({ kind: 'static', surface: 'wood' }), 'wood')
 assert.equal(surfaceForOwner(undefined), 'dust')
 console.log('ok   материалы пола, подъёмника и физических предметов')
@@ -73,6 +75,13 @@ try {
   assert.equal(footstepSurface(phys, new THREE.Vector3(5, 0.92, 0), body, 0.55), 'dust')
   // Луч не достаёт до этажа внизу во время прыжка.
   assert.equal(footstepSurface(phys, new THREE.Vector3(0, 4, 0), body, 0.55), 'dust')
+  // Не поддельная форма ref: используем настоящий spawnProp из игры.
+  X.phys = phys; X.scene = new THREE.Scene(); X.props = []; X.propMods = {}; X.now = 0
+  const crate = spawnProp('audio-crate', 'crate', 'wood', 3, 0.6, 0, 1)!
+  const barrel = spawnProp('audio-barrel', 'barrel', 'rust', 6, 0.55, 0, 1)!
+  phys.step()
+  assert.equal(footstepSurface(phys, new THREE.Vector3(3, crate.body.translation().y + 1.4, 0), body, 0.55), 'wood')
+  assert.equal(footstepSurface(phys, new THREE.Vector3(6, barrel.body.translation().y + 1.35, 0), body, 0.55), 'metal')
   phys.removeCollider(slab); phys.step()
   assert.equal(footstepSurface(phys, new THREE.Vector3(0, 0.92, 0), body, 0.55), 'dust')
 } finally { phys.world.free() }

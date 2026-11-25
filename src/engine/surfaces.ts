@@ -16,7 +16,7 @@ export function surfaceForOwner(owner?: Owner): FootstepSurface {
   if (owner?.surface) return owner.surface
   if (!owner || owner.kind === 'terrain') return 'dust'
   if (owner.kind === 'lift' || owner.kind === 'door') return 'metal'
-  if (owner.kind === 'prop') return owner.ref?.type === 'crate' ? 'wood' : 'metal'
+  if (owner.kind === 'prop') return owner.ref?.kind === 'crate' ? 'wood' : 'metal'
   return 'concrete'
 }
 

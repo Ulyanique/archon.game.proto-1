@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { X, updateFx } from './ctx'
 import { Physics } from './physics'
-import { World, Atmosphere, MegaManager, lampMats, lampColor } from './world'
+import { World, Atmosphere, MegaManager, lampMats, lampColor, lampEnabled, lampIntensity } from './world'
 import { heightAt, radAt, siteAt } from './terrain'
 import { mat } from './materials'
 import { audio, type AudioState } from './audio'
@@ -503,7 +503,7 @@ export class Engine {
     const power = Math.max(0, Math.min(1, (s.flags.power ?? 0.35) as number))
     const flick = power < 0.75 ? 0.55 + 0.45 * Math.abs(Math.sin(X.now * 13 + Math.sin(X.now * 31) * 3)) * (Math.random() < 0.06 ? 0.2 : 1) : 1
     lampMats.hub.emissiveIntensity = 0.15 + 2.2 * power * flick
-    lampMats.red.emissiveIntensity = 0.8 + Math.sin(X.now * 3) * 0.9
+    lampMats.red.emissiveIntensity = Math.max(0.1, 0.8 + Math.sin(X.now * 3) * 0.9)
     lampMats.amber.emissiveIntensity = 1.8 + Math.sin(X.now * 9) * 0.15
     this.lightT -= dt
     if (this.lightT <= 0) {
@@ -514,14 +514,13 @@ export class Engine {
       const indoor = this.isIndoor()
       const near = lamps.map((l) => ({ ...l, score: l.d - (indoor && l.y > P.pos.y + 1.6 ? 4 : 0) }))
         .sort((a, b) => a.score - b.score)
-      this.assigned = near.filter((l) => l.kind !== 'hub' || power > 0.04).slice(0, this.maxLights)
+      this.assigned = near.filter((l) => lampEnabled(l, power)).slice(0, this.maxLights)
     }
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const L = this.lamps[i]; const a = this.assigned[i]
       if (!a || i >= this.maxLights) { L.intensity += (0 - L.intensity) * Math.min(1, dt * 10); continue }
       L.position.set(a.x, a.y, a.z); L.color.setHex(lampColor[a.kind])
-      let I = a.kind === 'hub' ? 70 * power * flick : a.kind === 'amber' ? 60 : a.kind === 'red' ? 18 + 18 * Math.max(0, Math.sin(X.now * 3)) : 30
-      if (a.kind === 'hub' && power < 0.3) I = 70 * power * flick
+      const I = lampIntensity(a, power, flick, X.now)
       L.intensity += (I - L.intensity) * Math.min(1, dt * 8)
       L.distance = a.kind === 'amber' ? 30 : 26
     }
