@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { X, updateFx } from './ctx'
 import { Physics } from './physics'
-import { World, Atmosphere, MegaManager, lampMats, lampColor, lampEnabled, lampIntensity } from './world'
+import { World, Atmosphere, MegaManager, lampMats, lampColor, lampEnabled, lampIntensity, lampPriority } from './world'
 import { heightAt, radAt, siteAt } from './terrain'
 import { mat } from './materials'
 import { audio, type AudioState } from './audio'
@@ -509,20 +509,20 @@ export class Engine {
     if (this.lightT <= 0) {
       this.lightT = 0.25
       const lamps = X.world.lampsNear(P.pos.x, P.pos.z, 80)
-      // Внутри помещения внешние фонари не должны светить сквозь стены: оставляем
-      // только ближайшие к игроку источники, остальные гасим проксимити-затуханием.
+      // Приоритет локального рабочего света. Полной окклюзии у пула нет:
+      // расстояние и признак помещения лишь снижают влияние внешних фонарей.
       const indoor = this.isIndoor()
-      const near = lamps.map((l) => ({ ...l, score: l.d - (indoor && l.y > P.pos.y + 1.6 ? 4 : 0) }))
+      const near = lamps.map((l) => ({ ...l, score: lampPriority(l, indoor) }))
         .sort((a, b) => a.score - b.score)
       this.assigned = near.filter((l) => lampEnabled(l, power)).slice(0, this.maxLights)
     }
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const L = this.lamps[i]; const a = this.assigned[i]
       if (!a || i >= this.maxLights) { L.intensity += (0 - L.intensity) * Math.min(1, dt * 10); continue }
-      L.position.set(a.x, a.y, a.z); L.color.setHex(lampColor[a.kind])
+      L.position.set(a.x, a.y, a.z); L.color.setHex(a.color ?? lampColor[a.kind])
       const I = lampIntensity(a, power, flick, X.now)
       L.intensity += (I - L.intensity) * Math.min(1, dt * 8)
-      L.distance = a.kind === 'amber' ? 30 : 26
+      L.distance = a.distance ?? (a.kind === 'amber' ? 30 : 26)
     }
     this.flash.intensity = X.player.flash ? 120 : 0
   }

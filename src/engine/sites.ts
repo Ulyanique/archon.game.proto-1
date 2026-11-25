@@ -385,7 +385,7 @@ function buildProc(b: B) {
     b.building(0, 0, 14, 10, 3.8, 'e', 'concrete', { doorW: 2.4, roof: true })
     for (let i = -2; i <= 2; i++) b.box(i * 2.4, 1.5, -3, 1.2, 2.8, 1.2, 'bio')
     b.container(5, 3, 0, 0, 'Лабораторный шкаф', [['c_chem', 4], ['m_antibio', 1], ['m_radaway', 1], ['m_stim', 1]], { id: b.id('c') })
-    b.terminal(-5.4, 2, 1.57, termId(), 0); b.ceilLamp(0, 0, 3.3, 'green'); b.lamp(10, 8, 'green', 3.4)
+    b.terminal(-5.4, 2, 1.57, termId(), 0); b.ceilLamp(0, 0, 3.3, 'white'); b.lamp(10, 8, 'green', 3.4)
     // лаборатория: рабочие столы, стеллажи с образцами, койка для осмотра
     furn('desk', 3.2, 2.6, 0)
     furn('desk', 3.2, 0.2, 0)
@@ -413,6 +413,10 @@ function buildProc(b: B) {
     for (let i = 0; i < 4; i++) b.crate((r() - 0.5) * 24, (r() - 0.5) * 24)
   }
   b.rock((r() - 0.5) * 40, (r() - 0.5) * 40, 1.5 + r() * 2)
+  // Отдельные постоянные ID: свет не сдвигает ни r(), ни ID старых объектов.
+  if (t === 'hamlet') for (const [suffix, x, z] of [['west', -10, -4], ['east', 10, 2]] as const) {
+    b.add({ id: `${b.s.id}:light-${suffix}`, k: 'lamp', x: b.s.x + x, y: b.s.y0 + 2.95, z: b.s.z + z, kind: 'amber', ceil: true })
+  }
 }
 
 const siteSpecCache = new Map<string, Map<string, Spec[]>>()

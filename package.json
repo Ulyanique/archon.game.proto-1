@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck && npm run test:balance && npm run test:sandbox && npm run test:nav && npm run test:anim && npm run test:titlebg && npm run test:visual && npm run test:audio && npm run test:ui && npm run test:sim",
+    "test": "npm run typecheck && npm run test:balance && npm run test:sandbox && npm run test:nav && npm run test:anim && npm run test:titlebg && npm run test:visual && npm run test:interiors && npm run test:audio && npm run test:ui && npm run test:sim",
     "test:ui": "tsx --tsconfig tsconfig.test.json tests/ui2.tsx",
     "test:sim": "tsx --tsconfig tsconfig.test.json tests/harness.ts",
     "test:balance": "tsx --tsconfig tsconfig.test.json tests/balance.ts",
@@ -20,7 +20,9 @@
     "shot": "node tools/shot.mjs",
     "shot:game": "node tools/shot.mjs http://127.0.0.1:4173/ /tmp/archon-game.png game 10",
     "test:visual": "tsx --tsconfig tsconfig.test.json tests/visual.ts",
-    "test:audio": "tsx --tsconfig tsconfig.test.json tests/audio.ts"
+    "test:audio": "tsx --tsconfig tsconfig.test.json tests/audio.ts",
+    "test:interiors": "tsx --tsconfig tsconfig.test.json tests/interiors.ts",
+    "shot:interiors": "node tools/interior-qa.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d": "^0.21.0",

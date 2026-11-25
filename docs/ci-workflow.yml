@@ -30,6 +30,8 @@ jobs:
         run: npm run test:titlebg
       - name: Регрессии рендера (небо, оружие, силуэты)
         run: npm run test:visual
+      - name: Интерьеры (чанки, свет мебели, стабильность генерации)
+        run: npm run test:interiors
       - name: Звуки шагов (тембры, походки, контакт Rapier)
         run: npm run test:audio
       - name: UI-рендер (jsdom)

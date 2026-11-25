@@ -197,7 +197,7 @@ export function doorMesh(w: number, h: number) {
 export function furnitureMesh(kind: string): THREE.Group | null {
   const g = new THREE.Group()
   // Источник света мебели помечается: world.ts выносит его в пул ламп (сцена не должна
-  // светить сквозь стены, поэтому свет получает проксимити-затухание в engine.updateLights).
+  // создавать отдельный источник на каждый предмет в обход ограниченного пула).
   const markLight = (l: THREE.PointLight, kind: string) => { l.userData.lampKind = kind; g.add(l) }
   const wood = std('#5a4632', { r: 0.92 })
   const woodDark = std('#3d3024', { r: 0.95 })
@@ -214,6 +214,8 @@ export function furnitureMesh(kind: string): THREE.Group | null {
       g.add(cy(std('#d8d2c0'), 0.05, 0.11, 0.4, 0.83, 0.2))
       g.add(bx(std('#cfc7ae'), 0.3, 0.01, 0.22, -0.35, 0.79, 0.1))
       g.add(cy(dark, 0.02, 0.3, -0.5, 0.94, -0.24)); g.add(cy(std('#ffd9a0', { e: '#ffd9a0', ei: 0.8 }), 0.09, 0.1, -0.5, 1.1, -0.24))
+      const tableLight = new THREE.PointLight(0xffd7a0, 5, 4.5, 2)
+      tableLight.position.set(-0.5, 1.03, -0.24); markLight(tableLight, 'task')
       break
     }
     case 'chair': {
@@ -259,6 +261,13 @@ export function furnitureMesh(kind: string): THREE.Group | null {
       g.add(bx(dark, 0.42, 0.3, 0.06, 0, 0.95, -0.24)); g.add(bx(std('#2fa07a', { e: '#2fa07a', ei: 0.5 }), 0.36, 0.24, 0.02, 0, 0.95, -0.2))
       const ml = new THREE.PointLight(0x9affc8, 0.9, 3.2, 2); ml.position.set(0, 0.95, -0.1); markLight(ml, 'screen')
       g.add(bx(std('#c9c2ab'), 0.28, 0.01, 0.2, 0.55, 0.81, 0.1))
+      // Настольная лампа: читаемый локальный ориентир вместо общего высветления.
+      g.add(cy(dark, 0.09, 0.035, -0.62, 0.825, 0.12))
+      g.add(cy(steel, 0.012, 0.38, -0.62, 1.02, 0.12))
+      g.add(cy(steel, 0.1, 0.1, -0.62, 1.24, 0.12))
+      g.add(cy(std('#ffe1ae', { e: '#ffe1ae', ei: 1.3 }), 0.083, 0.012, -0.62, 1.185, 0.12))
+      const task = new THREE.PointLight(0xffd7a0, 8, 5.5, 2)
+      task.position.set(-0.62, 1.14, 0.12); markLight(task, 'task')
       break
     }
     case 'cratebox': {
@@ -279,7 +288,7 @@ export function furnitureMesh(kind: string): THREE.Group | null {
       // только сама бочка: пламя, искры и мерцающий свет собираются в World (updateFires)
       const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.9, 14), rust); shell.position.set(0, 0.45, 0); g.add(shell)
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 14), steel); rim.rotation.x = Math.PI / 2; rim.position.y = 0.9; g.add(rim)
-      const l = new THREE.PointLight(0xff9a4a, 2.2, 9, 1.8); l.position.set(0, 1.2, 0); markLight(l, 'fire')
+      const l = new THREE.PointLight(0xff9a4a, 14, 7, 2); l.position.set(0, 1.2, 0); markLight(l, 'fire')
       break
     }
     default: return null

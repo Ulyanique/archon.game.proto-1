@@ -15,7 +15,11 @@ const RES = 32
 const STEP = CHUNK / RES
 
 export type LampKind = 'hub' | 'amber' | 'red' | 'green' | 'white'
-export interface LampInfo { x: number; y: number; z: number; kind: LampKind; indoor?: boolean }
+export interface LampInfo {
+  x: number; y: number; z: number; kind: LampKind; indoor?: boolean
+  source?: 'screen' | 'fire' | 'task'
+  intensity?: number; distance?: number; color?: number
+}
 
 export const lampMats: Record<LampKind, THREE.MeshStandardMaterial> = {
   white: new THREE.MeshStandardMaterial({ color: '#fff0da', emissive: '#ffe6c5', emissiveIntensity: 1.6 }),
@@ -33,12 +37,19 @@ indoorHubMat.name = 'indoor-hub'
 export function lampEnabled(l: Pick<LampInfo, 'kind' | 'indoor'>, power: number): boolean {
   return !!l.indoor || l.kind !== 'hub' || power > 0.04
 }
-export function lampIntensity(l: Pick<LampInfo, 'kind' | 'indoor'>, power: number, flick: number, time: number): number {
+export function lampIntensity(l: Pick<LampInfo, 'kind' | 'indoor' | 'intensity' | 'source'>, power: number, flick: number, time: number): number {
+  if (l.intensity !== undefined) return l.intensity * (l.source === 'fire' ? 0.9 + Math.sin(time * 11) * 0.07 + Math.sin(time * 23.7) * 0.03 : 1)
   if (l.kind === 'hub') return l.indoor ? 55 : 70 * power * flick
   if (l.kind === 'white') return 42
   if (l.kind === 'amber') return 60
   if (l.kind === 'red') return 18 + 18 * Math.max(0, Math.sin(time * 3))
   return 30
+}
+
+/** В помещении рабочая лампа получает слот раньше далёкого уличного фонаря.
+ *  Это приоритет ограниченного пула, не замена окклюзии/теней. */
+export function lampPriority(l: LampInfo & { d: number }, indoor: boolean): number {
+  return l.d - (indoor && l.indoor ? 4 : 0) - (l.source === 'task' ? 10 : 0) + (indoor && !l.indoor ? 16 : 0)
 }
 
 export class Chunk {
@@ -129,7 +140,7 @@ export class World {
         case 'furn': {
           // «живой» огонь (очаг/бочка): геометрия пламени не сливается в чанк — иначе
           // анимировать нечего. Собираем список и создаём после сборки чанка.
-          if (s.kind === 'barrelfire') { fireSpots.push({ x: s.x, y: s.y, z: s.z }); break }
+          if (s.kind === 'barrelfire') fireSpots.push({ x: s.x, y: s.y, z: s.z })
           // Мебель: инстансы собираются в общий групповой меш по материалам (см. ниже),
           // чтобы 20 предметов в комнате не давали 20 draw call.
           const grp = furnitureMesh(s.kind as string)
@@ -141,7 +152,13 @@ export class World {
             if (li.isLight) {
               // свет мебели регистрируем как обычную лампу чанка (пул ограничен, см. MAX_LIGHTS)
               const wp = new THREE.Vector3(); li.getWorldPosition(wp)
-              c.lamps.push({ x: wp.x, y: wp.y, z: wp.z, kind: (li.userData.lampKind === 'fire' ? 'amber' : li.userData.lampKind === 'screen' ? 'green' : 'amber') as LampKind, indoor: true })
+              c.lamps.push({
+                // grp стоит в локальной системе чанка: getWorldPosition здесь ещё
+                // не включает перенос c.group. Геометрия получает его после слияния.
+                x: wp.x + ox, y: wp.y, z: wp.z + oz,
+                kind: li.userData.lampKind === 'screen' ? 'green' : 'amber', indoor: true,
+                source: li.userData.lampKind, intensity: li.intensity, distance: li.distance, color: li.color.getHex(),
+              })
               return
             }
             const m = o as THREE.Mesh
@@ -227,6 +244,7 @@ export class World {
       g.add(sparks)
       c.fires = c.fires ?? []
       c.fires.push({ g, inner, outer, sparks, t: 0 })
+      c.geos.push(inner.geometry, outer.geometry, sparks.geometry)
     }
   }
 
@@ -276,6 +294,7 @@ export class World {
     if (c.phys) this.deactivatePhys(c)
     this.scene.remove(c.group)
     for (const g of c.geos) g.dispose()
+    for (const f of c.fires ?? []) (f.sparks.material as THREE.PointsMaterial).dispose()
   }
 
   /** синхронно строит окрестность — для старта/телепорта */
