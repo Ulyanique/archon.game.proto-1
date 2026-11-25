@@ -71,12 +71,12 @@ try {
 } finally { if (oldPower === undefined) delete G().flags.power; else G().flags.power = oldPower }
 console.log('ok   пул света сохраняет параметры мебели и отдаёт рабочему свету приоритет внутри')
 
-// Отпечаток предыдущего коммита 093461c: вся генерация, кроме ламп,
-// обязана оставаться прежней — включая ID, противников, геометрию, лут и замки.
+// Не-хабовые сайты сохраняют прежние ID, противников, геометрию, лут и замки.
+// Приёмная-9 намеренно перестроена и проверяется отдельно в tests/hub.ts.
 const specs: Spec[] = []
 let hamlets = 0, labs = 0
 for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
-  const site = siteForCell(i, j); if (!site) continue
+  const site = siteForCell(i, j); if (!site || site.type === 'hub') continue
   const all = [...siteSpecsFor(site).values()].flat()
   specs.push(...all.filter((s) => s.k !== 'lamp').sort((a, b) => a.id.localeCompare(b.id)))
   if (site.type === 'hamlet') {
@@ -88,7 +88,7 @@ for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
   if (site.type === 'lab') { labs++; assert.ok(all.some((s) => s.k === 'lamp' && s.ceil && s.kind === 'white')) }
 }
 assert.ok(hamlets > 0 && labs > 0)
-assert.equal(specs.length, 1388)
-assert.equal(createHash('sha256').update(JSON.stringify(specs)).digest('hex'), '14ea39fe9b1c0529a7c30075567239eaf020e4ad51e320a7778a62a921edb5c9')
-console.log('ok   1388 не-световых спецификаций не изменены: seed, постоянные ID, противники и лут')
+assert.equal(specs.length, 1030)
+assert.equal(createHash('sha256').update(JSON.stringify(specs)).digest('hex'), 'ae1d40d91d9322709d7fccefe09b54ecbd2331d7c449dd419f882d9253a4ea27')
+console.log('ok   1030 не-хабовых не-световых спецификаций не изменены: seed, постоянные ID, противники и лут')
 console.log('\nINTERIORS OK')

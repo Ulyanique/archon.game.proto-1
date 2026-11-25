@@ -1,4 +1,5 @@
 // Генерация содержимого сайтов и рассыпной декор чанков (спецификации объектов)
+import { upgradeHub, type HubShell } from './hub-upgrade'
 import { hash2, mulberry } from './noise'
 import { CHUNK, heightAt, siteAt, siteForCell, cellOf, SEED, radAt, type Site } from './terrain'
 import { NPCS, ARCH, PROC_LOGS } from '../game/story'
@@ -11,6 +12,7 @@ type Gap = { c: number; w: number; bottom?: number; top?: number }
 
 class B {
   specs: Spec[] = []
+  hubShells: HubShell[] = []
   n = 0
   constructor(public s: Site, public r: Rnd) {}
   id(t = 's') { return `${this.s.id}:${t}${this.n++}` }
@@ -36,6 +38,7 @@ class B {
     seg(cur, to, 0, h)
   }
   building(lx: number, lz: number, w: number, d: number, h: number, door: 'n' | 's' | 'e' | 'w' | null, mat = 'concrete', o: any = {}) {
+    const start = this.specs.length
     const t = o.t ?? 0.5, dw = o.doorW ?? 2.6, dh = o.doorH ?? 2.8
     const gapFor = (side: string): Gap[] => { const g: Gap[] = door === side ? [{ c: side === 'n' || side === 's' ? lx : lz, w: dw, top: dh }] : []; for (const x of (o.gaps?.[side] ?? [])) g.push(x); return g }
     if (!o.skip?.n) this.wall('x', lz - d / 2, lx - w / 2, lx + w / 2, h, t, mat, gapFor('n'))
@@ -44,6 +47,7 @@ class B {
     if (!o.skip?.e) this.wall('z', lx + w / 2, lz - d / 2, lz + d / 2, h, t, mat, gapFor('e'))
     if (o.roof !== false) this.box(lx, h + 0.15, lz, w + 0.6, 0.3, d + 0.6, o.roofMat ?? 'concrete2')
     if (o.floor !== false) this.box(lx, 0.05, lz, w, 0.1, d, 'concrete2')
+    if (this.s.type === 'hub') this.hubShells.push({ x: lx, z: lz, w, d, h, door, material: mat, options: o, specs: this.specs.slice(start) })
   }
   /** мебель: статичная геометрия, сливается в чанк. ry — поворот вокруг Y */
   furn(kind: string, lx: number, lz: number, ly = 0, ry = 0) {
@@ -425,7 +429,7 @@ export function siteSpecsFor(site: Site): Map<string, Spec[]> {
   if (m) return m
   const b = new B(site, mulberry(Math.floor(hash2(site.ci, site.cj, SEED + 7) * 1e9)))
   switch (site.type) {
-    case 'hub': buildHub(b); break
+    case 'hub': buildHub(b); b.specs = upgradeHub(b.specs, b.hubShells); break
     case 'archive': buildArchive(b); break
     case 'raidcamp': buildRaid(b); break
     case 'relay': buildRelay(b); break

@@ -1,5 +1,6 @@
 // Процедурные модели: люди, роботы, звери, объекты мира, оружие от первого лица
 import * as THREE from 'three'
+import { consoleAssembly, batchStaticAssembly } from './assemblies'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { mat, boxGeo } from './materials'
 import type { WeaponDef } from '../game/data'
@@ -181,10 +182,10 @@ export function lockerMesh() {
   return g
 }
 export function terminalMesh() {
-  const g = new THREE.Group(); const screen = std('#102018', { e: '#42ff9a', ei: 1.2, r: 0.3 })
-  g.add(bx(std('#1a1c1e', { m: 0.7, r: 0.5 }), 0.8, 0.95, 0.55, 0, 0.475, 0)); const s = bx(screen, 0.62, 0.38, 0.05, 0, 1.0, 0.18); s.rotation.x = -0.3; g.add(s)
-  g.add(bx(std('#2a2c2e'), 0.6, 0.06, 0.25, 0, 0.84, 0.3)); const l = new THREE.PointLight(0x42ff9a, 0.6, 5); l.position.set(0, 1.0, 0.7); g.add(l)
-  return { g, screen: s, light: l }
+  const { g, screen } = consoleAssembly()
+  batchStaticAssembly(g, new Set([screen]))
+  const light = new THREE.PointLight(0x42ff9a, 0.6, 5); light.position.set(0, 1.2, .7); g.add(light)
+  return { g, screen, light }
 }
 export function doorMesh(w: number, h: number) {
   const g = new THREE.Group()

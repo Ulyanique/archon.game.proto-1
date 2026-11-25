@@ -1,5 +1,6 @@
 // Мир объектов: динамические тела (честная физика), контейнеры, двери, устройства, лифты, секреты
 import * as THREE from 'three'
+import { humanDoorLeaf, disposeAssembly } from './assemblies'
 import { X, makeNoise } from './ctx'
 import type { Prop } from './ctx'
 import { RAPIER } from './physics'
@@ -129,7 +130,10 @@ export function spawnSpec(s: Spec, key: string) {
     case 'container': spawnContainer(s, key, O); break
     case 'terminal': {
       const { g, screen, light } = terminalMesh(); g.position.set(s.x, s.y, s.z); g.rotation.y = s.ry; X.scene.add(g); O.meshes.push(g)
-      O.cols.push(X.phys.staticBox(s.x, s.y + 0.5, s.z, 0.4, 0.5, 0.28, s.ry, { kind: 'static' }))
+      // Корпус и CRT совпадают с реальной сборкой; лучи не проходят сквозь экран.
+      for (const [y, z, hx, hy, hz] of [[.48, -.05, .3, .48, .24], [1.18, -.04, .4, .3, .3], [.92, .29, .4, .04, .2]]) {
+        O.cols.push(X.phys.staticBox(s.x + Math.sin(s.ry) * z, s.y + y, s.z + Math.cos(s.ry) * z, hx, hy, hz, s.ry, { kind: 'static', surface: 'metal' }))
+      }
       terminals.push({ screen, light, key })
       addInteract(key, { id: s.id, kind: 'terminal', radius: 0.8, pos: () => _p.set(s.x, s.y + 0.9, s.z), prompt: () => 'Использовать терминал', act: () => { audio.sfx('term'); useGame.setState({ terminal: { id: s.term } }) } })
       break
@@ -160,7 +164,7 @@ export function despawnChunk(key: string) {
   X.lifts = X.lifts.filter((d) => { if (d.key === key) { X.scene.remove(d.mesh); X.phys.removeBody(d.body); return false } return true })
   for (let i = terminals.length - 1; i >= 0; i--) if (terminals[i].key === key) terminals.splice(i, 1)
   secrets.splice(0, secrets.length, ...secrets.filter((d) => { if (d.key === key) { X.scene.remove(d.mesh); X.phys.removeBody(d.body); return false } return true }))
-  if (O) { O.meshes.forEach((m) => X.scene.remove(m)); O.cols.forEach((c) => { try { X.phys.removeCollider(c) } catch { /* уже удалён */ } }); chunkObjs.delete(key) }
+  if (O) { O.meshes.forEach((m) => { X.scene.remove(m); disposeAssembly(m) }); O.cols.forEach((c) => { try { X.phys.removeCollider(c) } catch { /* уже удалён */ } }); chunkObjs.delete(key) }
   removeActorsOfChunk(key)
 }
 
@@ -193,15 +197,17 @@ function spawnContainer(s: Spec, key: string, O: ReturnType<typeof objs>) {
 }
 
 // ───────────── двери ─────────────
+function doorOpen(s: Spec) { return !!(G().flags['door:' + s.id] ?? s.defaultOpen) || !!(s.openFlag && flag(s.openFlag)) || !!(s.lock?.power && flag('archive_breaker_off')) }
 function spawnDoor(s: Spec, key: string) {
-  const mesh = doorMesh(s.w, s.h); mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.ry; X.scene.add(mesh)
+  const mesh = s.mode === 'hinge' ? humanDoorLeaf(s.w, s.h) : doorMesh(s.w, s.h); mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.ry; X.scene.add(mesh)
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.ry)
   const rb = X.phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(s.x, s.y + s.h / 2, s.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }))
-  const col = X.phys.world.createCollider(RAPIER.ColliderDesc.cuboid(s.w / 2, s.h / 2, 0.22), rb)
+  const col = X.phys.world.createCollider(RAPIER.ColliderDesc.cuboid(s.w / 2, s.h / 2, s.mode === 'hinge' ? .045 : .22), rb)
   X.phys.owners.set(col.handle, { kind: 'door' })
-  const d = { spec: s, mesh, body: rb, col, open: 0, key, id: s.id, sound: 0 }
+  const d = { spec: s, mesh, body: rb, col, open: doorOpen(s) ? 1 : 0, key, id: s.id, sound: 0 }
   X.doors.push(d)
-  const isOpen = () => !!flag('door:' + s.id) || (s.openFlag && !!flag(s.openFlag))
+  poseDoor(d, true)
+  const isOpen = () => doorOpen(s)
   addInteract(key, {
     id: 'd:' + s.id, kind: 'door', radius: Math.max(1.2, s.w * 0.4), pos: () => _p.set(s.x, s.y + 1.2, s.z),
     prompt: () => {
@@ -226,18 +232,28 @@ function spawnDoor(s: Spec, key: string) {
     },
   })
 }
+function poseDoor(d: typeof X.doors[number], immediate = false) {
+  const s = d.spec
+  let yaw = s.ry, x = s.x, y = s.y, z = s.z
+  if (s.mode === 'hinge') {
+    yaw += d.open * 1.45 * (s.swing ?? 1)
+    x += (Math.cos(yaw) - Math.cos(s.ry)) * s.w / 2
+    z -= (Math.sin(yaw) - Math.sin(s.ry)) * s.w / 2
+  } else {
+    const off = d.open * (s.mode === 'up' ? s.h - .1 : s.w - .2)
+    x += s.mode === 'up' ? 0 : Math.cos(s.ry) * off; z -= s.mode === 'up' ? 0 : Math.sin(s.ry) * off; y += s.mode === 'up' ? off : 0
+  }
+  d.mesh.position.set(x, y, z); d.mesh.rotation.y = yaw
+  const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
+  if (immediate) { d.body.setTranslation({ x, y: y + s.h / 2, z }, true); d.body.setRotation(rot, true) }
+  else { d.body.setNextKinematicTranslation({ x, y: y + s.h / 2, z }); d.body.setNextKinematicRotation(rot) }
+}
 export function updateDoors(dt: number) {
   for (const d of X.doors) {
-    const s = d.spec
-    const open = !!flag('door:' + s.id) || (s.openFlag && !!flag(s.openFlag)) || (s.lock?.power && flag('archive_breaker_off'))
-    const prev = d.open
-    d.open += Math.sign((open ? 1 : 0) - d.open) * Math.min(Math.abs((open ? 1 : 0) - d.open), dt * (s.mode === 'up' ? 0.5 : 0.8))
-    if (Math.abs(d.open - prev) > 0 && (prev === 0 || prev === 1)) { audio.sfx('door') }
-    const off = d.open * (s.mode === 'up' ? s.h - 0.1 : s.w - 0.2)
-    const ca = Math.cos(s.ry), sa = Math.sin(s.ry)
-    const x = s.x + (s.mode === 'up' ? 0 : ca * off), z = s.z + (s.mode === 'up' ? 0 : -sa * off), y = s.y + (s.mode === 'up' ? off : 0)
-    d.mesh.position.set(x, y, z)
-    d.body.setNextKinematicTranslation({ x, y: y + s.h / 2, z })
+    const target = doorOpen(d.spec) ? 1 : 0, prev = d.open
+    d.open += Math.sign(target - d.open) * Math.min(Math.abs(target - d.open), dt * (d.spec.mode === 'up' ? .5 : .8))
+    if (Math.abs(d.open - prev) > 0 && (prev === 0 || prev === 1)) audio.sfx('door')
+    poseDoor(d)
   }
 }
 

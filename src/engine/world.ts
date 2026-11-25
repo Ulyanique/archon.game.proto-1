@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CHUNK, heightAt, groundColor, megaForCell, MEGA_CELL, radAt, type Mega } from './terrain'
 import { chunkSpecs, type Spec } from './sites'
+import { kitMesh, bulbFixture } from './assemblies'
+import { type KitKind } from './kit-contract'
 import { furnitureMesh } from './models'
 import { mat, boxGeo } from './materials'
 import { Physics, type Owner } from './physics'
@@ -10,6 +12,12 @@ import { mulberry, smooth } from './noise'
 import type { Collider } from '@dimforge/rapier3d-compat'
 import { X } from './ctx'
 import { surfaceForMaterial } from './surfaces'
+
+let greenBushMat: THREE.MeshStandardMaterial | undefined
+function greenBushMaterial() {
+  if (!greenBushMat) { greenBushMat = mat('bush').clone() as THREE.MeshStandardMaterial; greenBushMat.color.set('#73985a') }
+  return greenBushMat
+}
 
 const RES = 32
 const STEP = CHUNK / RES
@@ -67,7 +75,7 @@ export class Chunk {
   constructor(public cx: number, public cz: number) { this.key = cx + ',' + cz; this.specs = chunkSpecs(cx, cz) }
 }
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _s2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0)
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _s2 = new THREE.Vector3()
 
 export class World {
   chunks = new Map<string, Chunk>()
@@ -123,9 +131,16 @@ export class World {
       const lx = s.x - ox, lz = s.z - oz
       switch (s.k) {
         case 'box': {
+          if (s.hidden) break
           const gg = boxGeo(s.sx, s.sy, s.sz)
-          if (s.tilt) _q.copy(s.tilt); else _q.setFromAxisAngle(_up, s.ry || 0)
+          if (s.tilt) _q.copy(s.tilt); else _q.setFromEuler(_e.set(s.rx ?? 0, s.ry ?? 0, s.rz ?? 0, 'YXZ'))
           _m.compose(_p.set(lx, s.y, lz), _q, _s); gg.applyMatrix4(_m); push(s.mat, gg); break
+        }
+        case 'gable': {
+          const shape = new THREE.Shape(); shape.moveTo(-s.w / 2, 0); shape.lineTo(s.w / 2, 0); shape.lineTo(0, s.h); shape.closePath()
+          const gg = new THREE.ExtrudeGeometry(shape, { depth: .16, bevelEnabled: false })
+          _m.compose(_p.set(lx, s.y, lz), _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.ry ?? 0), _s)
+          gg.applyMatrix4(_m); push(s.mat, gg); break
         }
         case 'turretpad': { const gg = boxGeo(1.4, 1.2, 1.4); _m.makeTranslation(lx, s.y + 0.6, lz); gg.applyMatrix4(_m); push('dark', gg); break }
         case 'rock': {
@@ -137,13 +152,14 @@ export class World {
           for (let i = 0; i < gg.attributes.position.count; i++) { uvs[i * 2] = gg.attributes.position.getX(i) / 3; uvs[i * 2 + 1] = gg.attributes.position.getZ(i) / 3 }
           gg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); push('rock', gg); break
         }
+        case 'kit':
         case 'furn': {
           // «живой» огонь (очаг/бочка): геометрия пламени не сливается в чанк — иначе
           // анимировать нечего. Собираем список и создаём после сборки чанка.
           if (s.kind === 'barrelfire') fireSpots.push({ x: s.x, y: s.y, z: s.z })
           // Мебель: инстансы собираются в общий групповой меш по материалам (см. ниже),
           // чтобы 20 предметов в комнате не давали 20 draw call.
-          const grp = furnitureMesh(s.kind as string)
+          const grp = s.k === 'kit' ? kitMesh(s.kind as KitKind, s.variant ?? 0) : furnitureMesh(s.kind as string)
           if (!grp) break
           grp.position.set(lx, s.y, lz); grp.rotation.y = s.ry ?? 0
           grp.updateMatrixWorld(true)
@@ -166,7 +182,7 @@ export class World {
             const gg = (m.geometry as THREE.BufferGeometry).clone()
             gg.applyMatrix4(m.matrixWorld)
             // в мебели материалы общие (std кеширует по цвету) — ключ по uuid материала
-            const fm = m.material as THREE.Material
+            const fm = s.kind === 'streetLamp' && m.name === 'frosted-bulb' ? lampMats.hub : m.material as THREE.Material
             furnMats.set(fm.uuid, fm)
             push('furn:' + fm.uuid, gg)
           })
@@ -180,7 +196,7 @@ export class World {
             const gg = new THREE.PlaneGeometry(w, h)
             _e.set(0, s.seed * 6.28 + i * Math.PI / 2, 0); _q.setFromEuler(_e)
             _m.compose(_p.set(lx, s.y + h * 0.5 - 0.05, lz), _q, _s2.set(1, 1, 1))
-            gg.applyMatrix4(_m); push('bush', gg)
+            gg.applyMatrix4(_m); if (s.green) { const m = greenBushMaterial(); furnMats.set(m.uuid, m); push('furn:' + m.uuid, gg) } else push('bush', gg)
           }
           break
         }
@@ -196,11 +212,18 @@ export class World {
         case 'lamp': {
           // Потолочный светильник: корпус в общем меше + светящаяся панель снизу.
           // Раньше лампа существовала только как источник света — в кадре висела пустота.
-          if (s.ceil) {
+          if (s.ceil && s.fixture === 'cage') {
+            const fixture = bulbFixture(); fixture.position.set(lx, s.y, lz); fixture.updateMatrixWorld(true)
+            fixture.traverse((o) => {
+              const mesh = o as THREE.Mesh; if (!mesh.isMesh) return
+              const fm = mesh.name === 'frosted-bulb' ? (s.kind === 'hub' ? indoorHubMat : lampMats[s.kind as LampKind]) : mesh.material as THREE.Material, gg = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld)
+              furnMats.set(fm.uuid, fm); push('furn:' + fm.uuid, gg)
+            })
+          } else if (s.ceil) {
             const body = boxGeo(0.62, 0.12, 0.34); _m.makeTranslation(lx, s.y, lz); body.applyMatrix4(_m); push('dark', body)
             const panel = boxGeo(0.5, 0.04, 0.24); _m.makeTranslation(lx, s.y - 0.08, lz); panel.applyMatrix4(_m); (s.kind === 'hub' ? lampGeos.indoorHub : lampGeos[s.kind as LampKind]).push(panel)
             for (const dx of [-0.24, 0.24]) { const rod = boxGeo(0.03, 0.3, 0.03); _m.makeTranslation(lx + dx, s.y + 0.2, lz); rod.applyMatrix4(_m); push('dark', rod) }
-          } else {
+          } else if (s.fixture !== 'street') {
             const gg = new THREE.BoxGeometry(0.55, 0.1, 0.28); _m.makeTranslation(lx, s.y, lz); gg.applyMatrix4(_m); lampGeos[s.kind as LampKind].push(gg)
           }
           c.lamps.push({ x: s.x, y: s.y - 0.2, z: s.z, kind: s.kind, indoor: !!s.ceil }); break
@@ -277,7 +300,8 @@ export class World {
     c.cols.push(P.staticTrimesh(c.verts!, c.idx!, o))
     const so: Owner = { kind: 'static' }
     for (const s of c.specs) {
-      if (s.k === 'box' && s.solid) c.cols.push(P.staticBox(s.x, s.y, s.z, s.sx / 2, s.sy / 2, s.sz / 2, s.ry || 0, { kind: 'static', surface: surfaceForMaterial(s.mat) }, s.tilt))
+      if (s.k === 'box' && s.solid) c.cols.push(P.staticBox(s.x, s.y, s.z, s.sx / 2, s.sy / 2, s.sz / 2, s.ry || 0, { kind: 'static', surface: surfaceForMaterial(s.mat) }, s.tilt ?? ((s.rx || s.rz) ? new THREE.Quaternion().setFromEuler(new THREE.Euler(s.rx ?? 0, s.ry ?? 0, s.rz ?? 0, 'YXZ')) : undefined)))
+      else if (s.k === 'gable') c.cols.push(P.staticBox(s.x, s.y + s.h / 2, s.z, s.w / 2, s.h / 2, .08, s.ry ?? 0, so))
       else if (s.k === 'rock') c.cols.push(P.staticBall(s.x, s.y + s.r * s.sq * 0.1, s.z, Math.max(0.5, s.r * 0.78 * Math.max(0.7, s.sq)), so))
       else if (s.k === 'pole') c.cols.push(P.staticBox(s.x, s.y + 4.75, s.z, 0.25, 4.75, 0.25, 0, so))
       else if (s.k === 'turretpad') c.cols.push(P.staticBox(s.x, s.y + 0.6, s.z, 0.7, 0.6, 0.7, 0, so))

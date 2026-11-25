@@ -1,4 +1,5 @@
 // Процедурный рельеф бесконечного мира: высота, радиация, сайты (поселения, бункеры, лагеря)
+import { hubRelief } from './hub-layout'
 import { fbm, hash2, ridged, smooth, mulberry } from './noise'
 import { ARCH, RAID, RELAY } from '../game/story'
 
@@ -58,6 +59,7 @@ export function heightAt(x: number, z: number): number {
     const t = 1 - smooth(s.r, s.r + 55, d)
     if (t > 0) h = h + (s.y0 - h) * t
   }
+  if (s?.type === 'hub') h += hubRelief(x, z)
   return h
 }
 export function radAt(x: number, z: number): number {
@@ -81,6 +83,10 @@ export function groundColor(x: number, z: number, h: number, slope: number, out:
   r += (0.55 - r) * rad * 0.7; g += (0.78 - g) * rad * 0.7; b += (0.22 - b) * rad * 0.7
   const s = siteAt(x, z)
   if (s) { const d = Math.hypot(x - s.x, z - s.z); const t = 1 - smooth(s.r - 5, s.r + 45, d); r += (0.5 - r) * t * 0.5; g += (0.46 - g) * t * 0.5; b += (0.42 - b) * t * 0.5 }
+  if (s?.type === 'hub') {
+    const green = Math.min(.65, hubRelief(x, z) * 2 + (Math.abs(x) > 8 && Math.abs(z) > 24 ? .2 : .06))
+    r += (.31 - r) * green; g += (.41 - g) * green; b += (.22 - b) * green
+  }
   out[0] = r * 1.15; out[1] = g * 1.15; out[2] = b * 1.15
 }
 
