@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CHUNK, heightAt, groundColor, megaForCell, MEGA_CELL, radAt, type Mega } from './terrain'
 import { chunkSpecs, type Spec } from './sites'
+import { wearMaterial } from './weathering'
 import { kitMesh, bulbFixture } from './assemblies'
 import { type KitKind } from './kit-contract'
 import { furnitureMesh } from './models'
@@ -132,9 +133,15 @@ export class World {
       switch (s.k) {
         case 'box': {
           if (s.hidden) break
-          const gg = boxGeo(s.sx, s.sy, s.sz)
+          const gg = boxGeo(s.sx, s.sy, s.sz, s.tile ?? 4)
           if (s.tilt) _q.copy(s.tilt); else _q.setFromEuler(_e.set(s.rx ?? 0, s.ry ?? 0, s.rz ?? 0, 'YXZ'))
           _m.compose(_p.set(lx, s.y, lz), _q, _s); gg.applyMatrix4(_m); push(s.mat, gg); break
+        }
+        case 'wear': {
+          const gg = new THREE.PlaneGeometry(s.w, s.h), fm = wearMaterial(s.kind, s.variant ?? 0)
+          _q.setFromEuler(_e.set(s.rx ?? 0, s.ry ?? 0, s.rz ?? 0, 'YXZ'))
+          _m.compose(_p.set(lx, s.y, lz), _q, _s); gg.applyMatrix4(_m)
+          furnMats.set(fm.uuid, fm); push('furn:' + fm.uuid, gg); break
         }
         case 'gable': {
           const shape = new THREE.Shape(); shape.moveTo(-s.w / 2, 0); shape.lineTo(s.w / 2, 0); shape.lineTo(0, s.h); shape.closePath()
@@ -235,7 +242,8 @@ export class World {
       geos.forEach((q) => q.dispose())
       if (!merged) continue
       const mesh = new THREE.Mesh(merged, m.startsWith('furn:') ? (furnMats.get(m.slice(5)) ?? mat('wood')) : mat(m))
-      mesh.castShadow = this.shadows; mesh.receiveShadow = true; mesh.userData.cast = true
+      mesh.castShadow = this.shadows && !(mesh.material as THREE.Material).userData.surfaceOverlay; mesh.receiveShadow = true; mesh.userData.cast = !((mesh.material as THREE.Material).userData.surfaceOverlay)
+      if ((mesh.material as THREE.Material).userData.surfaceOverlay) mesh.renderOrder = 1
       c.group.add(mesh); c.geos.push(merged)
     }
     for (const kind of Object.keys(lampGeos) as (LampKind | 'indoorHub')[]) {

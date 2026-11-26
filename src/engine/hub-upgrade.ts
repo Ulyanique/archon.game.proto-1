@@ -1,5 +1,6 @@
 // Авторская логика участка использует те же сборки, что могут использовать proc-сайты.
 // Новые ID имеют свой namespace; старые динамические объекты не перенумеровываются.
+import { clinicWeathering } from './clinic-weathering'
 import type { Spec } from './sites'
 import type { KitKind } from './kit-contract'
 import { kitColliders } from './kit-contract'
@@ -47,6 +48,8 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
     const remove = new Set(shell.specs.filter((s) => s.k === 'box' && s.sy > .5).map((s) => s.id))
     for (let i = out.length - 1; i >= 0; i--) if (remove.has(out[i].id)) out.splice(i, 1)
     const freshStart = out.length
+    const clinic = b.name === 'clinic', wallMat = clinic ? 'limePlaster' : shell.material
+    for (const s of shell.specs) if (clinic && s.k === 'box' && s.sy === .1) { s.mat = 'castConcrete'; s.tile = 1.5 }
     for (const side of ['n', 's', 'e', 'w']) {
       const alongX = side === 'n' || side === 's', length = alongX ? b.w : b.d
       const center = alongX ? b.x : b.z, fixed = alongX ? b.z + (side === 's' ? 1 : -1) * b.d / 2 : b.x + (side === 'e' ? 1 : -1) * b.w / 2
@@ -63,21 +66,21 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
       }
       const seg = (a: number, c: number, low: number, high: number) => {
         if (c - a < .01 || high <= low) return
-        box(alongX ? (a + c) / 2 : fixed, (low + high) / 2, alongX ? fixed : (a + c) / 2, alongX ? c - a : .42, high - low, alongX ? .42 : c - a, shell.material)
+        box(alongX ? (a + c) / 2 : fixed, (low + high) / 2, alongX ? fixed : (a + c) / 2, alongX ? c - a : .42, high - low, alongX ? .42 : c - a, wallMat, clinic ? { tile: 1 } : {})
       }
       let cursor = center - length / 2
       for (const gap of gaps.sort((a, b) => a.c - b.c)) { seg(cursor, gap.c - gap.w / 2, 0, b.h); seg(gap.c - gap.w / 2, gap.c + gap.w / 2, 0, gap.bottom); seg(gap.c - gap.w / 2, gap.c + gap.w / 2, gap.top, b.h); cursor = gap.c + gap.w / 2 }
       seg(cursor, center + length / 2, 0, b.h)
       // Цоколь/пояс над окнами связывают стену, но не перекрывают дверь.
-      if (shell.door !== side && !shell.options.gaps?.[side]) box(alongX ? b.x : fixed, .22, alongX ? fixed : b.z, alongX ? length : .49, .42, alongX ? .49 : length, 'concrete2')
-      box(alongX ? b.x : fixed, b.h - .22, alongX ? fixed : b.z, alongX ? length + .2 : .53, .18, alongX ? .53 : length + .2, 'plasterB', { solid: false })
+      if (shell.door !== side && !shell.options.gaps?.[side]) box(alongX ? b.x : fixed, .22, alongX ? fixed : b.z, alongX ? length : .49, .42, alongX ? .49 : length, clinic ? 'castConcrete' : 'concrete2', clinic ? { tile: 1 } : {})
+      box(alongX ? b.x : fixed, b.h - .22, alongX ? fixed : b.z, alongX ? length + .2 : .53, .18, alongX ? .53 : length + .2, clinic ? 'clinicTrim' : 'plasterB', { solid: false })
     }
     // Форма крыши зависит от назначения: администрация — парапет, остальные — скаты.
     if (b.name !== 'admin') {
       const rise = b.name === 'chapel' ? 2.1 : b.name === 'barracks' ? 1.3 : .8
-      for (const sign of [-1, 1]) box(b.x + sign * b.w / 4, b.h + .3 + rise / 2, b.z, Math.hypot(b.w / 2 + .5, rise), .14, b.d + 1.1, b.name === 'clinic' ? 'green' : 'rust', { rz: -sign * Math.atan2(rise, b.w / 2 + .5) })
+      for (const sign of [-1, 1]) box(b.x + sign * b.w / 4, b.h + .3 + rise / 2, b.z, Math.hypot(b.w / 2 + .5, rise), .14, b.d + 1.1, clinic ? 'clinicTrim' : 'rust', { rz: -sign * Math.atan2(rise, b.w / 2 + .5) })
       box(b.x, b.h + rise + .32, b.z, .25, .15, b.d + 1.3, 'metal', { solid: false })
-      for (const side of [-1, 1]) add({ k: 'gable', x: b.x, y: b.h + .3, z: b.z + side * b.d / 2, w: b.w, h: rise, mat: shell.material })
+      for (const side of [-1, 1]) add({ k: 'gable', x: b.x, y: b.h + .3, z: b.z + side * b.d / 2, w: b.w, h: rise, mat: wallMat })
     } else for (const sign of [-1, 1]) box(b.x + sign * b.w / 2, b.h + .45, b.z, .35, .7, b.d + .6, 'concrete2')
     // Стропильные торцы, карниз, водосток и ремонтные накладки.
     for (const sign of [-1, 1]) {
@@ -86,6 +89,7 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
     }
     if (b.name === 'clinic') {
       // На глухом участке фасада: обслуживание с улицы, трубы не пересекают окна.
+      box(b.x, .06, b.z - b.d / 2 - .1, 2.3, .12, .4, 'castConcrete', { tile: 1 })
       kit('wallVent', b.x - 2.8, 2.9, b.z - b.d / 2 - .3, Math.PI)
       kit('utilityBox', b.x + 2.7, 1.65, b.z - b.d / 2 - .25, Math.PI)
     }
@@ -134,7 +138,7 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
     const [px, pz] = clinicPoint(x, z); return kit(kind, px, 0, pz, yaw + clinic.angle)
   }
   const [padX, padZ] = clinicPoint(14.2, 11.5)
-  box(padX, .025, padZ, 4.8, .05, 2.5, 'concrete2', { ry: clinic.angle })
+  box(padX, .025, padZ, 4.8, .05, 2.5, 'castConcrete', { ry: clinic.angle, tile: 1.5 })
   clinicKit('waitingCanopy', 14.2, 11.5)
   clinicKit('bench', 13.5, 11.8)
   clinicKit('planter', 10.8, 11.5, 0)
@@ -168,5 +172,6 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
       kit('streetLamp', s.x, 0, s.z)
     }
   }
+  out.push(...clinicWeathering())
   return out
 }

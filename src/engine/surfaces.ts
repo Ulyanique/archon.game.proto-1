@@ -8,7 +8,7 @@ export type FootstepGait = 'walk' | 'crouch' | 'sprint'
 
 export function surfaceForMaterial(mat?: string): FootstepSurface {
   if (mat === 'wood') return 'wood'
-  if (['metal', 'rust', 'dark', 'hazard', 'orange', 'green'].includes(mat ?? '')) return 'metal'
+  if (['paintedSteel', 'clinicTrim', 'metal', 'rust', 'dark', 'hazard', 'orange', 'green'].includes(mat ?? '')) return 'metal'
   return 'concrete'
 }
 

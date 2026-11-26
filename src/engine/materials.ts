@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { finishMaterial } from './finishes'
 import { mulberry } from './noise'
 
 function tex(size: number, draw: (c: CanvasRenderingContext2D, s: number, r: () => number) => void, seed: number, repeat = 1): THREE.CanvasTexture {
@@ -43,7 +44,7 @@ const speckle = (c: CanvasRenderingContext2D, s: number, r: () => number, n: num
   c.globalAlpha = 1
 }
 
-export type MatId = 'ground' | 'fire' | 'fireOuter' | 'wood' | 'bush' | 'plaza' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
+export type MatId = 'clinicTrim' | 'limePlaster' | 'castConcrete' | 'paintedSteel' | 'ground' | 'fire' | 'fireOuter' | 'wood' | 'bush' | 'plaza' | 'concrete' | 'concrete2' | 'metal' | 'rust' | 'orange' | 'green' | 'glass' | 'bio' | 'rubber' | 'rock' | 'hazard' | 'cloth' | 'screen' | 'dark' | 'emissive_red' | 'plasterB'
 
 let M: Record<string, THREE.Material> | null = null
 
@@ -133,7 +134,7 @@ export function materials(): Record<string, THREE.Material> {
   }
   return M
 }
-export const mat = (id: string) => materials()[id] ?? materials().concrete
+export const mat = (id: string) => id === 'clinicTrim' ? finishMaterial('paintedSteel', '#657c70') : id === 'limePlaster' || id === 'castConcrete' || id === 'paintedSteel' ? finishMaterial(id) : materials()[id] ?? materials().concrete
 
 /** Box с UV, пропорциональными реальным размерам (текстура не растягивается) */
 export function boxGeo(sx: number, sy: number, sz: number, tile = 4): THREE.BoxGeometry {

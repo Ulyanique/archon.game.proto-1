@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { finishMaterial } from './finishes'
 import { mat } from './materials'
 import { mulberry } from './noise'
 import type { KitKind } from './kit-contract'
@@ -153,15 +154,16 @@ export function kitMesh(kind: KitKind, variant = 0): THREE.Group {
       }
       break
     case 'waitingCanopy': {
+      const coating = finishMaterial('paintedSteel', '#82958a'), roof = finishMaterial('paintedSteel', '#bec5b5')
       for (const x of [-2.05, 2.05]) for (const z of [-.8, .8]) {
-        p.box('canopy-post', metal, [.08, 2.7, .08], [x, 1.35, z])
+        p.box('canopy-post', coating, [.08, 2.7, .08], [x, 1.35, z])
         p.box('base-plate', metal, [.2, .02, .2], [x, .02, z])
         for (const dx of [-.065, .065]) p.cylinder('anchor-bolt', enamel, .012, .04, [x + dx, .04, z])
         p.beam('knee-brace', metal, [x, 2.2, z], [x - Math.sign(x) * .4, 2.65, z], .018)
       }
-      for (const z of [-.8, .8]) p.box('canopy-purlin', metal, [4.4, .12, .06], [0, 2.67, z])
+      for (const z of [-.8, .8]) p.box('canopy-purlin', coating, [4.4, .12, .06], [0, 2.67, z])
       // Поликарбонатный лист с уклоном и частыми рёбрами, не массивная плита.
-      p.box('canopy-sheet', enamel, [4.55, .025, 2.1], [0, 2.77, 0], [-.06, 0, 0])
+      p.box('canopy-sheet', roof, [4.55, .025, 2.1], [0, 2.77, 0], [-.06, 0, 0])
       for (let i = 0; i < 18; i++) p.box('sheet-rib', metal, [.014, .015, 2.1], [-2.13 + i * .25, 2.79, 0], [-.06, 0, 0])
       p.beam('drip-edge', metal, [-2.3, 2.69, -1.05], [2.3, 2.69, -1.05], .025)
       p.box('waiting-sign', label('ОЖИДАНИЕ / 09'), [1.65, .3, .025], [0, 2.48, 1.065]); break
@@ -293,12 +295,12 @@ export function batchStaticAssembly(group: THREE.Group, keep: Set<THREE.Object3D
     list.push(copy.applyMatrix4(o.matrixWorld))
   })
   group.userData.parts = parts.map((p) => p.name)
-  for (const part of parts) part.removeFromParent()
+  for (const part of parts) { part.removeFromParent(); if (part.userData.ownedAssemblyGeometry) part.geometry.dispose() }
   for (const [material, list] of buckets) {
     const merged = mergeGeometries(list, false); list.forEach((g) => g.dispose())
     if (!merged) throw new Error('Несовместимая геометрия сборки')
     const mesh = new THREE.Mesh(merged, material); mesh.name = 'batched-parts'; mesh.userData.ownedAssemblyGeometry = true
-    mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh)
+    mesh.castShadow = !material.userData.surfaceOverlay; mesh.receiveShadow = true; if (material.userData.surfaceOverlay) mesh.renderOrder = 1; group.add(mesh)
   }
 }
 export function disposeAssembly(group: THREE.Object3D) {

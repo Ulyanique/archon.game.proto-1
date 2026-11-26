@@ -2,12 +2,11 @@
 // Типовые прототипы: автомат баночных напитков и перевязочная станция с отсосом.
 import * as THREE from 'three'
 import { Parts, label, batchStaticAssembly } from './assemblies'
+import { finishMaterial } from './finishes'
+import { wearPatch } from './weathering'
 import { mat } from './materials'
 
-const paint = new THREE.MeshStandardMaterial({ color: '#873c32', metalness: .3, roughness: .63 })
-const cream = new THREE.MeshStandardMaterial({ color: '#c7c8b2', metalness: .18, roughness: .58 })
 const stainless = new THREE.MeshStandardMaterial({ color: '#8f9c98', metalness: .72, roughness: .35 })
-const green = new THREE.MeshStandardMaterial({ color: '#456e61', metalness: .2, roughness: .65 })
 const indicator = new THREE.MeshStandardMaterial({ color: '#9ad9ba', emissive: '#5aaf83', emissiveIntensity: .8 })
 
 function feet(p: Parts, x: number, z: number) {
@@ -25,6 +24,7 @@ function screws(p: Parts, x: number, ys: number[], z: number) {
 export type DetailedDevice = 'vending' | 'medstation'
 export function detailedDevice(dev: DetailedDevice) {
   const p = new Parts()
+  const paint = finishMaterial('paintedSteel', '#873c32'), cream = finishMaterial('paintedSteel', '#c7c8b2'), green = finishMaterial('paintedSteel', '#456e61')
   let lamp: THREE.Mesh
   if (dev === 'vending') {
     feet(p, .36, .3)
@@ -58,6 +58,11 @@ export function detailedDevice(dev: DetailedDevice) {
     p.cylinder('service-lock', stainless, .018, .012, [.4, .62, .43], [Math.PI / 2, 0, 0])
     lamp = p.box('ready-indicator', indicator, [.05, .018, .008], [.285, 1.52, .444])
     screws(p, .4, [.13, 1.8], .421)
+    // Контактный износ: низ сервисной дверцы и кромки, не случайная ржавчина на витрине.
+    for (const x of [-.43,.43]) p.g.add(wearPatch('paintChip',.025,1.25,[x,.9,.419],[],0))
+    p.g.add(wearPatch('shoe',.48,.11,[0,.4,.421]))
+    p.g.add(wearPatch('rust',.065,.2,[-.443,.34,.43],[],2))
+
   } else {
     feet(p, .32, .21)
     p.round('medical-pedestal', green, [.82, .87, .5], [0, .52, -.025])
@@ -85,6 +90,7 @@ export function detailedDevice(dev: DetailedDevice) {
     }
     p.beam('handpiece', stainless, [.46, 1.1, .2], [.46, 1.22, .2], .02)
     screws(p, .36, [.28, .78, 1.54], .253)
+    p.g.add(wearPatch('paintChip',.025,.45,[-.33,.52,.254],[],2))
   }
   p.g.name = `device:${dev}`
   batchStaticAssembly(p.g, new Set([lamp]))

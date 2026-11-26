@@ -38,6 +38,8 @@ jobs:
         run: npm run test:interiors
       - name: Приёмная-9 (сборки, сохранения, двери и коллизии Rapier)
         run: npm run test:hub
+      - name: Материалы и причинный износ (карты, маски, размещение, буферы)
+        run: npm run test:weathering
       - name: Звуки шагов (тембры, походки, контакт Rapier)
         run: npm run test:audio
       - name: UI-рендер (jsdom)

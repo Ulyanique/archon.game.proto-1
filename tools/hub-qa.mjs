@@ -18,6 +18,8 @@ const allScenes = [
   { id:'clinic-inside', eye:[18,1.7,16], target:[15,1.1,20] },
   { id:'clinic-court', eye:[19,1.7,5], target:[14.7,1.65,12.5] },
   { id:'clinic-service', eye:[12,2.1,11.8], target:[15.1,2.7,13.6] },
+  { id:'clinic-wear', eye:[10.5,1.6,15.2], target:[13.4,1.1,16] },
+  { id:'clinic-threshold', eye:[18.9,1.25,11.2], target:[18.4,.25,14.4] },
   { id:'vending-detail', eye:[13.5,1.6,17.1], target:[11,1.1,17] },
   { id:'medical-detail', eye:[19.2,1.7,19], target:[21,1.1,21] },
   { id:'night-market', eye:[-5,1.7,27], target:[-15,1.7,15], time:21 },

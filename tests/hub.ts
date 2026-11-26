@@ -158,10 +158,18 @@ assert.equal(G().money,60);assert.equal(G().inventory.d_volt,cans+4);assert.equa
 med.act();assert.equal(G().money,40);assert.ok(G().hp>1 && !G().bleeding && !G().infection && G().rad===10)
 useGame.setState({money:0,hp:1});med.act();assert.equal(G().hp,1)
 console.log(`ok   вход в клинику свободен (local z=${clinicZ.toFixed(2)}); фасады аппаратов имеют коллизию; продажа/лимит/лечение/нехватка денег сохранены`)
+const overlayGeos=new Set<THREE.BufferGeometry>(); let overlayReleased=0
+X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.userData.surfaceOverlay){
+  assert.equal(o.castShadow,false);assert.equal(o.renderOrder,1);overlayGeos.add(o.geometry)
+}})
+assert.ok(overlayGeos.size>0)
+for(const geo of overlayGeos)geo.addEventListener('dispose',()=>{overlayReleased++})
+X.world.setQuality(2,true)
+X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.userData.surfaceOverlay)assert.equal(o.castShadow,false)})
 let allocated=0,released=0
 X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry){allocated++;o.geometry.addEventListener('dispose',()=>{released++})}})
 assert.ok(allocated>0)
-X.world.clearAll(); assert.equal(released,allocated,'выгрузка должна освобождать объединённые буферы дверей/аппаратов')
+X.world.clearAll(); assert.equal(overlayReleased,overlayGeos.size,'при выгрузке освобождаются также статические накладки чанков'); assert.equal(released,allocated,'выгрузка должна освобождать объединённые буферы дверей/аппаратов')
 X.world.warm(0,0,1)
 assert.ok(X.doors.filter((d)=>String(d.id).startsWith('hub:entry:admin:')).every((d)=>d.open===0),'закрытие сохраняется при пересборке чанка')
 X.world.clearAll()
