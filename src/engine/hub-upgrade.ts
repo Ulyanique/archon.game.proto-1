@@ -143,6 +143,7 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
   clinicKit('bench', 13.5, 11.8)
   clinicKit('planter', 10.8, 11.5, 0)
   clinicKit('bin', 16.1, 9.8)
+  kit('supplyStack', -8.2, 0, 24.1)
   kit('marketStall', -14, 0, 16)
   kit('sign-market', -14, 2.65, 17.8)
   kit('sink', 21.7, 0, 20.2, -Math.PI / 2)

@@ -136,6 +136,11 @@ export function kitMesh(kind: KitKind, variant = 0): THREE.Group {
     p.box('lettering', label(text), [2.72, .62, .005], [0, 0, .04])
     for (const x of [-1.3, 1.3]) p.cylinder('sign-bolt', enamel, .02, .016, [x, .26, .048], [Math.PI / 2, 0, 0])
   } else switch (kind) {
+    case 'supplyStack':
+      for(const y of [.08,.48,.89])p.box('crate-batten',wood,[1.2,.06,.8],[0,y,0])
+      for(const x of [-.56,.56])for(const z of [-.36,.36])p.box('crate-stile',wood,[.07,.9,.07],[x,.47,z])
+      for(let i=0;i<6;i++)for(const z of [-.38,.38])p.box('crate-plank',wood,[.18,.8,.035],[-.5+i*.2,.48,z])
+      p.box('supply-label',label('ПРИПАСЫ / 09'),[.7,.18,.008],[0,.61,-.405],[0,Math.PI,0]);break
     case 'medicalCabinet':
       p.box('cabinet-back', enamel, [1.1, 1.7, .04], [0, .95, -.21])
       for (const x of [-.53, .53]) p.box('cabinet-side', enamel, [.04, 1.7, .46], [x, .95, 0])

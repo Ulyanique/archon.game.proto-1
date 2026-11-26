@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { X, makeNoise, sparks, flashLight } from './ctx'
 import { RAPIER } from './physics'
-import { humanoid, hound, swarmBeast, drone, turret, type ActorModel } from './models'
+import { humanoid, hound, swarmBeast, drone, turret, crateMesh, std, type ActorModel } from './models'
 import { ENEMIES, type EnemyDef } from '../game/data'
 import { NPCS, type NpcDef } from '../game/story'
 import { G, useGame } from '../game/store'
@@ -12,9 +12,13 @@ import { audio } from './audio'
 import { skillValue, derived, type BodyPart } from '../game/rules'
 import type { Spec } from './sites'
 import { findNavPath, navLineClear, isWalkable } from './navgrid'
+import { NpcRoutine, routineFor } from './routines'
 import { AnimStateMachine, type AnimClip } from './anim'
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3()
+let routineCargoTemplate: THREE.Object3D | undefined
+const routineCargo = () => (routineCargoTemplate ??= crateMesh()).clone(true)
+const ROUTINE_BOARD=new THREE.BoxGeometry(.25,.025,.32), ROUTINE_PAPER=new THREE.BoxGeometry(.22,.004,.28)
 const NPC_WEAPON = { dmg: 11, rpm: 210, range: 32, vel: 300, spread: 4, color: '#ffd080' }
 const COMP_WEAPON = { dmg: 15, rpm: 150, range: 38, vel: 380, spread: 2.5, color: '#ffe0a0' }
 const COMP_LINES = ['Тихо тут. Это обычно плохой знак.', 'Я бы не стала открывать ту дверь. Но ты откроешь.', 'Знаешь, что самое страшное в этом мире? Он не злой. Он просто… считает.', 'Если что — стреляй первым. Извиняться потом.', 'Мира любила считать звёзды. Говорила — они складываются.', 'Хочу пить. И чтобы никто не стрелял. Одно из двух.']
@@ -42,6 +46,11 @@ export class Actor {
   private coverFrom = new THREE.Vector3()
   /** путь A* по навигационной сетке (мировые координаты) */
   path: [number, number][] = []; pathIdx = 0; pathT = 0; pathGoal: [number, number] = [0, 0]
+  routine?: NpcRoutine
+  private routineBlend = 0
+  private routineArm = 0
+  private cargo?: THREE.Object3D
+  private clipboard?: THREE.Group
   private reachT = 0; private reachClear = true; private reachGoal: [number, number] = [0, 0]
 
   get disabled() {
@@ -102,6 +111,8 @@ export class Actor {
   }
   die(dir: THREE.Vector3, momentum: number, by: string) {
     this.dead = true
+    if(this.cargo)this.cargo.visible=false
+    if(this.clipboard)this.clipboard.visible=false
     if (this.kind === 'enemy' && this.def!.machine) { sparks(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), new THREE.Vector3(0, 1, 0), 0xffa030, 14, 6); flashLight(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xff9a40, 8, 0.3); audio.impact(this.pos, 'stone') }
     onKill(this, by)
     X.phys.removeBody(this.body)
@@ -117,10 +128,12 @@ export class Actor {
   }
 
   // ───── перемещение ─────
-  move(dx: number, dz: number, speed: number, dt: number, fly = false) {
+  move(dx: number, dz: number, speed: number, dt: number, fly = false, precise = false) {
     // мягкий запрет идти в непроходимую точку — только для «свободного» движения:
     // если путь уже проложен A*, доверяем ему и не мешаем (иначе обход зацикливается)
-    if (!fly && !this.path.length && (dx || dz) && !isWalkable(this.pos.x + dx * 0.9, this.pos.z + dz * 0.9)) {
+    // Точный подход к рабочей точке проверяет Rapier: грубая клетка не должна
+    // отталкивать NPC от прилавка за 1.6 м до безопасного места. Бой сохраняет старый режим.
+    if (!fly && !precise && !this.path.length && (dx || dz) && !isWalkable(this.pos.x + dx * 0.9, this.pos.z + dz * 0.9)) {
       const side = Math.atan2(dx, dz) + Math.PI / 2
       if (isWalkable(this.pos.x + Math.sin(side) * 0.9, this.pos.z + Math.cos(side) * 0.9)) { dx = Math.sin(side); dz = Math.cos(side) }
       else if (isWalkable(this.pos.x - Math.sin(side) * 0.9, this.pos.z - Math.cos(side) * 0.9)) { dx = -Math.sin(side); dz = -Math.cos(side) }
@@ -150,7 +163,7 @@ export class Actor {
   }
 
   /** шагает к точке: по A*-пути, если прямой проход перекрыт, иначе напрямую */
-  walkTo(tx: number, tz: number, speed: number, dt: number, stopDist = 0.5, fly = false): boolean {
+  walkTo(tx: number, tz: number, speed: number, dt: number, stopDist = 0.5, fly = false, precise = false): boolean {
     let dx = tx - this.pos.x, dz = tz - this.pos.z
     const d = Math.hypot(dx, dz)
     if (d < stopDist) { this.path = []; this.pathIdx = 0; this.move(0, 0, 0, dt, fly); return true }
@@ -179,7 +192,7 @@ export class Actor {
       } else if (this.path.length) { this.path = []; this.pathIdx = 0 }
     }
     dx /= d; dz /= d
-    if (!fly) {
+    if (!fly && !(precise && d < 2)) {
       this.steerT -= dt
       if (this.steerT <= 0) {
         this.steerT = 0.18
@@ -197,7 +210,7 @@ export class Actor {
       if (this.steerCache.lengthSq() < 0.01) { this.steerCache.set(dx, 0, dz) }
     }
     this.turnTo(Math.atan2(dx, dz), dt, 7)
-    this.move(dx, dz, speed, dt, fly)
+    this.move(dx, dz, speed, dt, fly, precise && d < 2)
     return false
   }
   turnTo(yaw: number, dt: number, rate = 8) { const d = angDiff(this.yaw, yaw); this.yaw += Math.sign(d) * Math.min(Math.abs(d), rate * dt) }
@@ -251,6 +264,16 @@ export class Actor {
     if (this.talking) { this.faceTarget(P.pos, dt, 6); this.move(0, 0, 0, dt); return }
     const n = this.npc!
     const h = ((G().time % 24) + 24) % 24
+    const def=routineFor(this.npcId??'',this.id,h)
+    if(def){
+      if(this.routine?.def!==def)this.routine=new NpcRoutine(def)
+      const nearPlayer=d<2.1
+      this.routine.update(dt,this,nearPlayer || this.stun>0 || X.now-this.lastHurt<1)
+      if(nearPlayer)this.faceTarget(P.pos,dt,3)
+      return
+    }
+    this.routine=undefined
+
     let tgt: [number, number] = n.post
     if (h >= 18 && h < 22 && n.social) tgt = n.social
     else if (h >= 22 || h < 6) tgt = n.home
@@ -521,6 +544,28 @@ export class Actor {
         } else {
           m.arms[0].rotation.x = -pose.armSwing; m.arms[1].rotation.x = pose.armSwing
         }
+        // Бытовые позы смешиваются только у мирных NPC, без влияния на боевые клипы.
+        const r=this.kind==='npc'&&!this.hostile?this.routine:undefined
+        const action=!this.talking?r?.action:null, carry=!!r?.carrying
+        const active=carry || !!action
+        this.routineBlend=THREE.MathUtils.damp(this.routineBlend,active?1:0,10,dt)
+        const blend=this.routineBlend
+        if(carry || action==='inspect' || action==='sort' || action==='lift'){
+          const t=r?.elapsed??0, pulse=Math.sin(t*(action==='sort'?5:2))
+          this.routineArm=carry?-.8:action==='inspect'?-.87:action==='lift'?-.7:-1.05+pulse*.12
+        }
+        if(blend>.001 && !armed)for(const a of m.arms)a.rotation.x=THREE.MathUtils.lerp(a.rotation.x,this.routineArm,blend)
+        if(!this.cargo && r?.def.id==='market-supply'){
+          this.cargo=routineCargo();this.cargo.name='routine-cargo';this.cargo.scale.setScalar(.44);this.cargo.position.set(0,1.08,.4);g.add(this.cargo)
+        }
+        if(!this.clipboard && r){
+          this.clipboard=new THREE.Group();this.clipboard.name='routine-clipboard'
+          const board=new THREE.Mesh(ROUTINE_BOARD,std('#5c4e35'));this.clipboard.add(board)
+          const paper=new THREE.Mesh(ROUTINE_PAPER,std('#c9c5ad'));paper.position.y=.016;this.clipboard.add(paper)
+          this.clipboard.position.set(0,1.08,.43);this.clipboard.rotation.x=-.25;g.add(this.clipboard)
+        }
+        if(this.cargo)this.cargo.visible=!!carry && blend>.5
+        if(this.clipboard)this.clipboard.visible=action==='inspect' && !carry && blend>.5
         if (m.gun) m.gun.visible = armed
         if (m.head) {
           // «взгляд»: у мирных провожает игрока, у бойцов смотрит на цель
