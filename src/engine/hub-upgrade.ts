@@ -26,6 +26,8 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
   }
   // Убираем старые клинические заглушки до разворота здания: это не новые шкафы.
   for (const s of out) if (s.k === 'box' && ((s.x === 15.2 && s.z === 21.4 && s.sx === .9) || (s.x === 17.2 && s.z === 21.6 && s.sx === 1.8))) { s.hidden = true; s.solid = false }
+  // Шкаф не должен стоять поперёк входа. Сохраняем его ID, переносим к глухой стене.
+  for (const s of out) if (s.k === 'furn' && s.kind === 'lockerbank' && s.x === 18.2 && s.z === 15.2) Object.assign(s, { k: 'kit', kind: 'medicalCabinet', x: 15, z: 14.8 })
   // Небольшой остров мощения вместо бетонного ковра 56×56 м.
   const plaza = out.find((s) => s.k === 'box' && s.mat === 'plaza')!
   Object.assign(plaza, { sx: 15, sz: 16, y: .025, sy: .05 })
@@ -82,6 +84,11 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
       box(b.x + sign * (b.w / 2 + .3), b.h + .16, b.z, .17, .2, b.d + 1, 'dark', { solid: false })
       kit('downpipe', b.x + sign * (b.w / 2 + .32), b.h - 3.4, b.z - b.d / 2 + .3)
     }
+    if (b.name === 'clinic') {
+      // На глухом участке фасада: обслуживание с улицы, трубы не пересекают окна.
+      kit('wallVent', b.x - 2.8, 2.9, b.z - b.d / 2 - .3, Math.PI)
+      kit('utilityBox', b.x + 2.7, 1.65, b.z - b.d / 2 - .25, Math.PI)
+    }
     // Вход: стойки, перемычка, козырёк. Фасадные двери — распашные, не шлюз.
     if (shell.door) {
       const front = shell.door, ns = front === 'n' || front === 's', dir = front === 'n' || front === 'w' ? -1 : 1
@@ -112,14 +119,26 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
   }
   // Обжитая клиника: оборудование вдоль стен, центральный проход остаётся свободен.
   for (const s of out) if (s.k === 'furn' && s.kind === 'bed' && s.x > 13 && s.x < 23 && s.z > 13 && s.z < 23) { s.k = 'kit'; s.kind = 'medicalBed' }
-  for (const s of out.filter((s) => s.k === 'kit' && s.kind === 'medicalBed')) {
-    for (const c of kitColliders('medicalBed')) box(s.x, s.y + c.y, s.z, c.sx, c.sy, c.sz, c.material, { ry: s.ry, hidden: true, id: s.id + ':collision' })
+  for (const s of out.filter((s) => s.k === 'kit' && (s.kind === 'medicalBed' || s.kind === 'medicalCabinet'))) {
+    for (const c of kitColliders(s.kind)) box(s.x, s.y + c.y, s.z, c.sx, c.sy, c.sz, c.material, { ry: s.ry, hidden: true, id: s.id + ':collision' })
   }
   for (const s of out) {
     if (s.k === 'furn' && s.kind === 'barrelfire' && s.x === -17.5) { s.x = -26; s.z = -9 }
     if (s.k === 'box' && s.x === -14 && s.z === 16 && s.sy === .2) s.hidden = true
     if (s.k === 'box' && s.x === -14 && s.z === 17.3 && s.sy === 1.2) s.hidden = true
   }
+  // Небольшой медицинский двор: крытое ожидание отдельно от дверного створа.
+  const clinic = HUB_BUILDINGS.find((b) => b.name === 'clinic')!
+  const clinicPoint = (x: number, z: number) => rotateXZ(x, z, clinic.x, clinic.z, clinic.angle)
+  const clinicKit = (kind: KitKind, x: number, z: number, yaw = Math.PI) => {
+    const [px, pz] = clinicPoint(x, z); return kit(kind, px, 0, pz, yaw + clinic.angle)
+  }
+  const [padX, padZ] = clinicPoint(14.2, 11.5)
+  box(padX, .025, padZ, 4.8, .05, 2.5, 'concrete2', { ry: clinic.angle })
+  clinicKit('waitingCanopy', 14.2, 11.5)
+  clinicKit('bench', 13.5, 11.8)
+  clinicKit('planter', 10.8, 11.5, 0)
+  clinicKit('bin', 16.1, 9.8)
   kit('marketStall', -14, 0, 16)
   kit('sign-market', -14, 2.65, 17.8)
   kit('sink', 21.7, 0, 20.2, -Math.PI / 2)

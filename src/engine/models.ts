@@ -1,5 +1,6 @@
 // Процедурные модели: люди, роботы, звери, объекты мира, оружие от первого лица
 import * as THREE from 'three'
+import { detailedDevice } from './device-assemblies'
 import { consoleAssembly, batchStaticAssembly } from './assemblies'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { mat, boxGeo } from './materials'
@@ -299,14 +300,13 @@ export function furnitureMesh(kind: string): THREE.Group | null {
 }
 
 export function deviceMesh(dev: string): { g: THREE.Group; size: [number, number, number]; light?: THREE.Mesh } {
+  if (dev === 'vending' || dev === 'medstation') return detailedDevice(dev)
   const g = new THREE.Group(); let size: [number, number, number] = [1, 1.4, 1]; let light: THREE.Mesh | undefined
   switch (dev) {
     case 'generator': {
       g.add(bx(mat('orange'), 2.6, 1.6, 1.4, 0, 0.8, 0)); g.add(cy(mat('metal'), 0.35, 1.2, -0.7, 2.0, 0)); g.add(cy(mat('metal'), 0.3, 1.0, 0.5, 1.9, 0))
       light = bx(std('#300', { e: '#ff7a1a', ei: 2 }), 0.2, 0.2, 0.05, 0.9, 1.3, 0.72); g.add(light); size = [2.6, 1.6, 1.4]; break
     }
-    case 'vending': g.add(bx(std('#8a2a2a', { m: 0.4 }), 0.95, 1.9, 0.85, 0, 0.95, 0)); light = bx(std('#bfe', { e: '#9fe8ff', ei: 1.2 }), 0.7, 1.0, 0.05, 0, 1.2, 0.44); g.add(light); size = [0.95, 1.9, 0.85]; break
-    case 'medstation': g.add(bx(mat('concrete'), 0.9, 1.7, 0.6, 0, 0.85, 0)); light = bx(std('#143', { e: '#44ff88', ei: 2 }), 0.4, 0.4, 0.05, 0, 1.3, 0.32); g.add(light); g.add(bx(std('#143', { e: '#44ff88', ei: 2 }), 0.15, 0.5, 0.05, 0, 1.3, 0.33)); size = [0.9, 1.7, 0.6]; break
     case 'intercom': g.add(bx(std('#222', { m: 0.7 }), 0.3, 0.45, 0.2, 0, 1.3, 0)); light = bx(std('#400', { e: '#ff3a2a', ei: 2.4 }), 0.08, 0.08, 0.03, 0, 1.45, 0.11); g.add(light); g.add(bx(std('#222', { m: 0.7 }), 0.1, 1.1, 0.1, 0, 0.55, -0.05)); size = [0.3, 1.5, 0.3]; break
     case 'breaker_ext': case 'breaker_main': g.add(bx(std('#3a3d40', { m: 0.7 }), 0.8, 1.3, 0.3, 0, 0.9, 0)); g.add(bx(std('#c33'), 0.1, 0.5, 0.1, 0, 1.0, 0.2)); light = bx(std('#300', { e: '#ff6a2a', ei: 2 }), 0.1, 0.1, 0.04, 0.25, 1.4, 0.16); g.add(light); size = [0.8, 1.3, 0.3]; break
     case 'jobs': {

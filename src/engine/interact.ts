@@ -1,6 +1,6 @@
 // Мир объектов: динамические тела (честная физика), контейнеры, двери, устройства, лифты, секреты
 import * as THREE from 'three'
-import { humanDoorLeaf, disposeAssembly } from './assemblies'
+import { humanDoorLeaf, batchStaticAssembly, disposeAssembly } from './assemblies'
 import { X, makeNoise } from './ctx'
 import type { Prop } from './ctx'
 import { RAPIER } from './physics'
@@ -160,7 +160,7 @@ export function despawnChunk(key: string) {
     removeProp(p)
   }
   X.interactables = X.interactables.filter((i) => i.chunk !== key)
-  X.doors = X.doors.filter((d) => { if (d.key === key) { X.scene.remove(d.mesh); X.phys.removeBody(d.body); return false } return true })
+  X.doors = X.doors.filter((d) => { if (d.key === key) { X.scene.remove(d.mesh); disposeAssembly(d.mesh); X.phys.removeBody(d.body); return false } return true })
   X.lifts = X.lifts.filter((d) => { if (d.key === key) { X.scene.remove(d.mesh); X.phys.removeBody(d.body); return false } return true })
   for (let i = terminals.length - 1; i >= 0; i--) if (terminals[i].key === key) terminals.splice(i, 1)
   secrets.splice(0, secrets.length, ...secrets.filter((d) => { if (d.key === key) { X.scene.remove(d.mesh); X.phys.removeBody(d.body); return false } return true }))
@@ -199,7 +199,9 @@ function spawnContainer(s: Spec, key: string, O: ReturnType<typeof objs>) {
 // ───────────── двери ─────────────
 function doorOpen(s: Spec) { return !!(G().flags['door:' + s.id] ?? s.defaultOpen) || !!(s.openFlag && flag(s.openFlag)) || !!(s.lock?.power && flag('archive_breaker_off')) }
 function spawnDoor(s: Spec, key: string) {
-  const mesh = s.mode === 'hinge' ? humanDoorLeaf(s.w, s.h) : doorMesh(s.w, s.h); mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.ry; X.scene.add(mesh)
+  const mesh = s.mode === 'hinge' ? humanDoorLeaf(s.w, s.h) : doorMesh(s.w, s.h)
+  if (s.mode === 'hinge') batchStaticAssembly(mesh)
+  mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.ry; X.scene.add(mesh)
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.ry)
   const rb = X.phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(s.x, s.y + s.h / 2, s.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }))
   const col = X.phys.world.createCollider(RAPIER.ColliderDesc.cuboid(s.w / 2, s.h / 2, s.mode === 'hinge' ? .045 : .22), rb)

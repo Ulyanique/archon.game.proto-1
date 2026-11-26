@@ -6,8 +6,8 @@ import { siteForCell, heightAt } from '../src/engine/terrain'
 import { upgradeHub, type HubShell } from '../src/engine/hub-upgrade'
 import type { Spec } from '../src/engine/sites'
 import { siteSpecsFor } from '../src/engine/sites'
-import { terminalMesh } from '../src/engine/models'
-import { kitMesh, bulbFixture, consoleAssembly, disposeAssembly } from '../src/engine/assemblies'
+import { terminalMesh, deviceMesh } from '../src/engine/models'
+import { kitMesh, bulbFixture, consoleAssembly, humanDoorLeaf, disposeAssembly } from '../src/engine/assemblies'
 import { HUB_BUILDINGS, rotateXZ } from '../src/engine/hub-layout'
 import { kitColliders, type KitKind } from '../src/engine/kit-contract'
 import { X } from '../src/engine/ctx'
@@ -49,7 +49,7 @@ for (const b of HUB_BUILDINGS.filter((b) => b.angle)) {
 }
 console.log('ok   45 старых интерактивных ID/содержимое сохранены; проёмы, деревья, двери, скаты и неплоские участки')
 
-const kinds: KitKind[] = ['tree','poplar','bench','planter','sink','radiator','medicalBed','bin','litter','window','bulkhead','streetLamp','marketStall','downpipe','sign-clinic']
+const kinds: KitKind[] = ['waitingCanopy','wallVent','utilityBox','medicalCabinet','tree','poplar','bench','planter','sink','radiator','medicalBed','bin','litter','window','bulkhead','streetLamp','marketStall','downpipe','sign-clinic']
 for (const kind of kinds) {
   const a = kitMesh(kind, 2), b = kitMesh(kind, 2)
   assert.notEqual(a, b); a.position.x = 500; assert.equal(b.position.x, 0)
@@ -75,12 +75,33 @@ assert.ok(compactMeshes<=8 && compact.g.userData.parts.includes('keycap'))
 disposeAssembly(compact.g); assert.equal(disposed,owned)
 console.log('ok   сборки из отдельных деталей, метровый масштаб, общий кеш без общей позы, ограниченный поликаунт')
 
+// Дверное окно действительно вырезано: луч в стекло не встречает стальной подложки.
+const leaf = humanDoorLeaf(1.385, 2.72); leaf.updateMatrixWorld(true)
+const visionRay = new THREE.Raycaster(new THREE.Vector3(.08, 2.72*.73, 1), new THREE.Vector3(0,0,-1), 0, 2)
+const visionHits = visionRay.intersectObject(leaf, true)
+assert.ok(visionHits.length > 0 && visionHits.every((h)=>h.object.name==='wired-glass'))
+const lowerRay = new THREE.Raycaster(new THREE.Vector3(.08,.4,1),new THREE.Vector3(0,0,-1),0,2)
+assert.ok(lowerRay.intersectObject(leaf,true).some((h)=>h.object.name==='steel-leaf-bottom'))
+for (const dev of ['vending','medstation']) {
+  const a=deviceMesh(dev), b=deviceMesh(dev)
+  assert.notEqual(a.g,b.g); assert.ok(a.light && a.g.children.includes(a.light))
+  const bounds=new THREE.Box3().setFromObject(a.g), dim=bounds.getSize(new THREE.Vector3())
+  assert.ok(bounds.min.y>=0 && bounds.max.y<=a.size[1]+.01 && dim.x<=a.size[0]+.01 && dim.z<=a.size[2]+.01, `${dev}: визуальные габариты не совпали с физическими`)
+  const names: string[]=a.g.userData.parts
+  for(const name of dev==='vending' ? ['levelling-foot','compressor-louvre','drink-can','coin-slot','delivery-flap'] : ['pressure-gauge','suction-hose','handpiece','instrument-tray','sterile-bottle']) assert.ok(names.includes(name))
+  let meshes=0, triangles=0, owned=0, freed=0
+  a.g.traverse((o)=>{if(o instanceof THREE.Mesh){meshes++;triangles+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3;if(o.userData.ownedAssemblyGeometry){owned++;o.geometry.addEventListener('dispose',()=>{freed++})}}})
+  assert.ok(meshes<=12 && triangles<30000, `${dev}: ${meshes} мешей, ${triangles} треугольников`)
+  disposeAssembly(a.g);assert.equal(freed,owned);disposeAssembly(b.g)
+}
+console.log('ok   дверное стекло без стальной подложки; аппараты собраны из деталей, объединены и освобождают локальные буферы')
+
 X.scene = new THREE.Scene(); X.phys = await Physics.create()
 X.props=[]; X.actors=[]; X.interactables=[]; X.projectiles=[]; X.noises=[]; X.propMods={}; X.fxLights=[]; X.fxMeshes=[]; X.lifts=[]; X.doors=[]; X.now=0; X.ts=1
 const controller = X.phys.world.createCharacterController(.02)
 controller.setUp({x:0,y:1,z:0}); controller.enableAutostep(.42,.2,false); controller.enableSnapToGround(.3); controller.setMaxSlopeClimbAngle(Math.PI*.3); X.ctrl=controller
 X.world=new World(X.scene,X.phys)
-X.world.onActivate=(c) => { for (const s of c.specs) if (['door','terminal'].includes(s.k)) spawnSpec(s,c.key) }
+X.world.onActivate=(c) => { for (const s of c.specs) if (['door','terminal','device'].includes(s.k)) spawnSpec(s,c.key) }
 X.world.onDeactivate=(c) => despawnChunk(c.key)
 createPlayer(0,1,58)
 const engine = new Engine(); engine.newGame(withArchetype(newCharacter(),'fighter'))
@@ -112,7 +133,36 @@ assert.ok(findNavPath(-18,-7,-18,-16))
 const clinic=HUB_BUILDINGS.find((b)=>b.name==='clinic')!
 const [dx,dz]=rotateXZ(18,12,18,18,clinic.angle)
 assert.ok(findNavPath(dx,dz,18,18),'NPC должен найти путь через развёрнутый вход')
-X.world.clearAll(); X.world.warm(0,0,1)
+// Реальная капсула проходит в повёрнутую клинику; новый шкаф и навес не заграждают вход.
+const [cx,cz]=rotateXZ(18,11,18,18,clinic.angle)
+Input.keys.clear(); X.player.pos.set(cx,1.05,cz);X.player.prev.copy(X.player.pos);X.player.vel.set(0,0,0);X.player.yaw=Math.PI+clinic.angle;X.player.body.setTranslation(X.player.pos,true)
+for(let i=0;i<30;i++){stepPlayer(1/60);X.phys.step()}
+walk()
+const [,clinicZ]=rotateXZ(X.player.pos.x,X.player.pos.z,18,18,-clinic.angle)
+assert.ok(clinicZ>17.5, `вход в клинику перегорожен: local z=${clinicZ}`)
+const vendSpec=specs.find((s)=>s.k==='device' && s.dev==='vending')!
+const medSpec=specs.find((s)=>s.k==='device' && s.dev==='medstation')!
+const vend=X.interactables.find((i)=>i.id==='dev:'+vendSpec.id)!, med=X.interactables.find((i)=>i.id==='dev:'+medSpec.id)!
+assert.ok(vend && med)
+for(const s of [vendSpec,medSpec]) {
+  const front=new THREE.Vector3(s.x+Math.sin(s.ry)*1.2,s.y+1.1,s.z+Math.cos(s.ry)*1.2)
+  const dir=new THREE.Vector3(-Math.sin(s.ry),0,-Math.cos(s.ry))
+  const rayHit=X.phys.raycast(front,dir,1.5)
+  assert.ok(rayHit && rayHit.owner?.kind==='static' && rayHit.dist<1, `${s.dev}: неверная коллизия фасада`)
+  assert.ok(front.distanceTo((s.dev==='vending'?vend:med).pos())<2,'панель должна быть в зоне взаимодействия')
+}
+useGame.setState({money:100,hp:1,rad:40,bleeding:true,infection:true,rep:{...G().rep,settlers:0}})
+const cans=G().inventory.d_volt??0
+for(let i=0;i<5;i++)vend.act()
+assert.equal(G().money,60);assert.equal(G().inventory.d_volt,cans+4);assert.equal(G().flags.vend,4)
+med.act();assert.equal(G().money,40);assert.ok(G().hp>1 && !G().bleeding && !G().infection && G().rad===10)
+useGame.setState({money:0,hp:1});med.act();assert.equal(G().hp,1)
+console.log(`ok   вход в клинику свободен (local z=${clinicZ.toFixed(2)}); фасады аппаратов имеют коллизию; продажа/лимит/лечение/нехватка денег сохранены`)
+let allocated=0,released=0
+X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry){allocated++;o.geometry.addEventListener('dispose',()=>{released++})}})
+assert.ok(allocated>0)
+X.world.clearAll(); assert.equal(released,allocated,'выгрузка должна освобождать объединённые буферы дверей/аппаратов')
+X.world.warm(0,0,1)
 assert.ok(X.doors.filter((d)=>String(d.id).startsWith('hub:entry:admin:')).every((d)=>d.open===0),'закрытие сохраняется при пересборке чанка')
 X.world.clearAll()
 console.log(`ok   Rapier: вход через открытую дверь (z=${openZ.toFixed(2)}), закрытая останавливает (z=${closedZ.toFixed(2)}), совпадение позы, стекло, A* и пересборка`)

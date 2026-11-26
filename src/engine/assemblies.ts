@@ -23,7 +23,7 @@ const ball = geo('ball', () => new THREE.SphereGeometry(1, 12, 8))
 const cyl = geo('cylinder', () => new THREE.CylinderGeometry(1, 1, 1, 12))
 const ring = geo('ring', () => new THREE.TorusGeometry(1, .055, 5, 16))
 
-class Parts {
+export class Parts {
   g = new THREE.Group()
   add(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, scale: number[], pos: number[], rot: number[] = []) {
     const mesh = new THREE.Mesh(geometry, material); mesh.name = name
@@ -112,7 +112,7 @@ function tree(p: Parts, variant: number, narrow: boolean) {
   }
 }
 const labelMaterials = new Map<string, THREE.Material>()
-function label(text: string) {
+export function label(text: string) {
   let m = labelMaterials.get(text); if (m) return m
   const c = document.createElement('canvas'); c.width = 512; c.height = 128
   const ctx = c.getContext('2d')!; ctx.fillStyle = '#23362e'; ctx.fillRect(0, 0, 512, 128)
@@ -135,6 +135,61 @@ export function kitMesh(kind: KitKind, variant = 0): THREE.Group {
     p.box('lettering', label(text), [2.72, .62, .005], [0, 0, .04])
     for (const x of [-1.3, 1.3]) p.cylinder('sign-bolt', enamel, .02, .016, [x, .26, .048], [Math.PI / 2, 0, 0])
   } else switch (kind) {
+    case 'medicalCabinet':
+      p.box('cabinet-back', enamel, [1.1, 1.7, .04], [0, .95, -.21])
+      for (const x of [-.53, .53]) p.box('cabinet-side', enamel, [.04, 1.7, .46], [x, .95, 0])
+      for (const y of [.12, .75, 1.25, 1.79]) p.box('cabinet-shelf', enamel, [1.1, .035, .46], [0, y, 0])
+      for (const x of [-.45, .45]) for (const z of [-.15, .15]) p.cylinder('cabinet-foot', metal, .025, .14, [x, .07, z])
+      for (const x of [-.27, .27]) {
+        p.box('lower-door', enamel, [.515, .56, .025], [x, .44, .238])
+        p.box('glass-door', mat('glass'), [.485, .93, .014], [x, 1.27, .238])
+        for (const edge of [-.255, .255]) p.box('door-stile', metal, [.025, 1, .028], [x + edge, 1.27, .24])
+        for (const y of [.78, 1.76]) p.box('door-rail', metal, [.53, .025, .028], [x, y, .24])
+        p.beam('cabinet-handle', metal, [x * .2, 1.1, .28], [x * .2, 1.27, .28], .01)
+      }
+      for (const y of [.84, 1.34]) for (let i = 0; i < 6; i++) {
+        p.cylinder('medicine-bottle', i % 2 ? enamel : metal, .04, .13, [-.4 + i * .16, y, .03])
+        p.cylinder('medicine-cap', dark, .042, .02, [-.4 + i * .16, y + .073, .03])
+      }
+      break
+    case 'waitingCanopy': {
+      for (const x of [-2.05, 2.05]) for (const z of [-.8, .8]) {
+        p.box('canopy-post', metal, [.08, 2.7, .08], [x, 1.35, z])
+        p.box('base-plate', metal, [.2, .02, .2], [x, .02, z])
+        for (const dx of [-.065, .065]) p.cylinder('anchor-bolt', enamel, .012, .04, [x + dx, .04, z])
+        p.beam('knee-brace', metal, [x, 2.2, z], [x - Math.sign(x) * .4, 2.65, z], .018)
+      }
+      for (const z of [-.8, .8]) p.box('canopy-purlin', metal, [4.4, .12, .06], [0, 2.67, z])
+      // Поликарбонатный лист с уклоном и частыми рёбрами, не массивная плита.
+      p.box('canopy-sheet', enamel, [4.55, .025, 2.1], [0, 2.77, 0], [-.06, 0, 0])
+      for (let i = 0; i < 18; i++) p.box('sheet-rib', metal, [.014, .015, 2.1], [-2.13 + i * .25, 2.79, 0], [-.06, 0, 0])
+      p.beam('drip-edge', metal, [-2.3, 2.69, -1.05], [2.3, 2.69, -1.05], .025)
+      p.box('waiting-sign', label('ОЖИДАНИЕ / 09'), [1.65, .3, .025], [0, 2.48, 1.065]); break
+    }
+    case 'wallVent': {
+      p.round('condenser-case', enamel, [1.25, .62, .38], [0, 0, .1])
+      for (const x of [-.34, .34]) {
+        p.cylinder('fan-recess', dark, .235, .012, [x, 0, .3], [Math.PI / 2, 0, 0])
+        for (let j = 0; j < 4; j++) {
+          const a = j * Math.PI / 2
+          p.box('fan-blade', metal, [.08, .29, .012], [x + Math.sin(a) * .07, Math.cos(a) * .07, .315], [0, 0, -a + .4])
+        }
+        for (const r of [.09, .16, .23]) p.ring('fan-grille', metal, r, [x, 0, .34])
+        for (const d of [-.12, .12]) p.beam('grille-strut', metal, [x + d, -.2, .34], [x + d, .2, .34], .004)
+        p.cylinder('fan-hub', enamel, .038, .035, [x, 0, .345], [Math.PI / 2, 0, 0])
+        p.beam('wall-bracket', metal, [x, -.35, -.1], [x, -.35, .32], .025)
+      }
+      p.beam('insulated-line', dark, [.6, -.1, -.07], [.73, -.1, -.07], .025)
+      p.beam('pipe-riser', dark, [.73, -.1, -.07], [.73, -.9, -.07], .025)
+      p.box('rating-plate', label('ТЕХ / 09'), [.2, .07, .005], [0, -.23, .3]); break
+    }
+    case 'utilityBox':
+      p.round('junction-cabinet', metal, [.34, .46, .13], [0, 0, .02])
+      p.box('cabinet-door', enamel, [.3, .41, .018], [0, 0, .098])
+      p.box('electrical-warning', label('!  220'), [.18, .09, .006], [0, .07, .111])
+      p.cylinder('cabinet-latch', metal, .014, .018, [.1, -.09, .12], [Math.PI / 2, 0, 0])
+      for (const x of [-.09, .09]) { p.cylinder('cable-gland', metal, .025, .05, [x, -.25, .015]); p.beam('conduit', dark, [x, -.27, .015], [x, -1.45, .015], .015) }
+      break
     case 'streetLamp': {
       p.cylinder('pole-flange', metal, .18, .06, [0, .05, 0]); p.cylinder('tapered-pole', metal, .065, 4.3, [0, 2.18, 0])
       p.beam('outreach-arm', metal, [0, 4.32, 0], [.42, 4.32, 0], .035)
@@ -209,10 +264,16 @@ export function kitMesh(kind: KitKind, variant = 0): THREE.Group {
 
 export function humanDoorLeaf(w: number, h: number) {
   const p = new Parts()
-  p.round('steel-leaf', enamel, [w, h, .065], [0, h / 2, 0], .02)
+  // Четыре части полотна вокруг сквозного выреза, а не стекло поверх стали.
+  const ow = w * .5, bottom = h * .61, top = h * .85
+  for (const side of [-1, 1]) p.box('steel-leaf', enamel, [(w - ow) / 2, h, .065], [side * (w + ow) / 4, h / 2, 0])
+  p.box('steel-leaf-bottom', enamel, [ow, bottom, .065], [0, bottom / 2, 0])
+  p.box('steel-leaf-top', enamel, [ow, h - top, .065], [0, (h + top) / 2, 0])
   p.box('inset-lower-panel', metal, [w - .18, h * .4, .018], [0, h * .28, .045])
-  p.box('vision-dark-recess', mat('dark'), [w * .5, h * .24, .01], [0, h * .73, .045])
-  p.box('wired-glass', mat('glass'), [w * .44, h * .2, .012], [0, h * .73, .052])
+  for (const x of [-ow / 2, ow / 2]) p.box('vision-frame', metal, [.025, top - bottom + .025, .085], [x, (top + bottom) / 2, 0])
+  for (const y of [bottom, top]) p.box('vision-frame', metal, [ow + .025, .025, .085], [0, y, 0])
+  p.box('wired-glass', mat('glass'), [ow - .02, top - bottom - .02, .012], [0, (top + bottom) / 2, 0])
+  for (let i = 1; i < 4; i++) p.box('glass-wire', metal, [.002, top - bottom - .025, .002], [-ow / 2 + i * ow / 4, (top + bottom) / 2, .008])
   for (const z of [-.09, .09]) p.beam('pull-handle', metal, [w * .3, .9, z], [w * .3, 1.13, z], .014)
   for (const y of [.25, h / 2, h - .25]) p.cylinder('barrel-hinge', metal, .025, .11, [-w / 2, y, 0])
   p.box('kick-plate', metal, [w - .08, .18, .012], [0, .13, .046]); return p.g
