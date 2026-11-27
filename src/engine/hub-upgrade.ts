@@ -29,6 +29,11 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
   for (const s of out) if (s.k === 'box' && ((s.x === 15.2 && s.z === 21.4 && s.sx === .9) || (s.x === 17.2 && s.z === 21.6 && s.sx === 1.8))) { s.hidden = true; s.solid = false }
   // Шкаф не должен стоять поперёк входа. Сохраняем его ID, переносим к глухой стене.
   for (const s of out) if (s.k === 'furn' && s.kind === 'lockerbank' && s.x === 18.2 && s.z === 15.2) Object.assign(s, { k: 'kit', kind: 'medicalCabinet', x: 15, z: 14.8 })
+  // Мастерская: сохраняем ID мебели, но освобождаем центральный маршрут к панели.
+  for(const s of out){
+    if(s.k==='furn' && s.kind==='desk' && s.x===19.2 && s.z===-13.2) Object.assign(s,{k:'kit',kind:'workbench',x:17.9,z:-11.85})
+    else if(s.k==='furn' && s.kind==='cratebox' && (s.x===21.2 || s.x===21.9) && s.z< -12 && s.z> -13) Object.assign(s,{k:'kit',kind:'partsBin',x:s.x===21.2?18.2:18.9,z:-15.2,ry:0})
+  }
   // Небольшой остров мощения вместо бетонного ковра 56×56 м.
   const plaza = out.find((s) => s.k === 'box' && s.mat === 'plaza')!
   Object.assign(plaza, { sx: 15, sz: 16, y: .025, sy: .05 })
@@ -105,7 +110,7 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
       box(ax, 2.98, az, dw + .9, .13, 1.65, 'metal', { ry: yaw, solid: false })
       for (const side of [-1, 1]) { const [x, z] = local(side * dw * .48, .75); box(x, 2.65, z, .06, .6, .06, 'dark', { ry: yaw, solid: false }) }
       const [signX, signZ] = local(0, .3)
-      kit(b.name === 'clinic' ? 'sign-clinic' : b.name === 'admin' ? 'sign-admin' : b.name === 'bar' ? 'sign-bar' : 'sign-market', signX, 3.5, signZ, yaw)
+      kit(b.name === 'clinic' ? 'sign-clinic' : b.name === 'admin' ? 'sign-admin' : b.name === 'bar' ? 'sign-bar' : b.name === 'workshop' ? 'sign-workshop' : 'sign-market', signX, b.name === 'workshop' ? 3.75 : 3.5, signZ, yaw)
       if (b.name === 'admin' || b.name === 'clinic' || b.name === 'bar') {
         for (const side of [-1, 1]) {
           const [x, z] = local(side * dw / 4, 0)
@@ -121,10 +126,14 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
       }
     }
   }
-  // Обжитая клиника: оборудование вдоль стен, центральный проход остаётся свободен.
+  // Обжитые помещения: оборудование вдоль стен, центральные проходы свободны.
   for (const s of out) if (s.k === 'furn' && s.kind === 'bed' && s.x > 13 && s.x < 23 && s.z > 13 && s.z < 23) { s.k = 'kit'; s.kind = 'medicalBed' }
-  for (const s of out.filter((s) => s.k === 'kit' && (s.kind === 'medicalBed' || s.kind === 'medicalCabinet'))) {
-    for (const c of kitColliders(s.kind)) box(s.x, s.y + c.y, s.z, c.sx, c.sy, c.sz, c.material, { ry: s.ry, hidden: true, id: s.id + ':collision' })
+  for (const s of out.filter((s) => s.k === 'kit' && (s.kind === 'medicalBed' || ['medicalCabinet','workbench','partsBin'].includes(s.kind)))) {
+    const colliders=kitColliders(s.kind)
+    for (const [i,c] of colliders.entries()) {
+      const [x,z]=rotateXZ(s.x+c.x,s.z+c.z,s.x,s.z,s.ry??0)
+      box(x, s.y + c.y, z, c.sx, c.sy, c.sz, c.material, { ry: s.ry, hidden: true, id: s.id + ':collision' + (colliders.length>1?':'+i:'') })
+    }
   }
   for (const s of out) {
     if (s.k === 'furn' && s.kind === 'barrelfire' && s.x === -17.5) { s.x = -26; s.z = -9 }
@@ -143,6 +152,10 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
   clinicKit('bench', 13.5, 11.8)
   clinicKit('planter', 10.8, 11.5, 0)
   clinicKit('bin', 16.1, 9.8)
+  // Над оборудованием, не поперёк северного технологического прохода.
+  kit('cableTray',21,3.12,-17.3); kit('cableTray',24,3.12,-17.3)
+  kit('utilityBox',25.8,2.55,-17.75)
+  kit('flue',23.9,2.21,-16.82)
   kit('supplyStack', -8.2, 0, 24.1)
   kit('marketStall', -14, 0, 16)
   kit('sign-market', -14, 2.65, 17.8)

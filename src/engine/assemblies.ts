@@ -131,11 +131,66 @@ export function kitMesh(kind: KitKind, variant = 0): THREE.Group {
   const p = new Parts(), wood = mat('wood'), dark = mat('dark')
   if (kind === 'tree' || kind === 'poplar') tree(p, variant, kind === 'poplar')
   else if (kind.startsWith('sign-')) {
-    const text = ({ 'sign-clinic': '+  МЕДПУНКТ', 'sign-admin': 'РЕГИСТРАЦИЯ / 09', 'sign-market': 'ОБМЕН И ПРИПАСЫ', 'sign-bar': 'ДНО БОЧКИ', 'sign-gate': 'ПРИЁМНАЯ — 9' } as Record<string, string>)[kind] ?? kind
+    const text = ({ 'sign-workshop': 'МАСТЕРСКАЯ / ТГ-9', 'sign-clinic': '+  МЕДПУНКТ', 'sign-admin': 'РЕГИСТРАЦИЯ / 09', 'sign-market': 'ОБМЕН И ПРИПАСЫ', 'sign-bar': 'ДНО БОЧКИ', 'sign-gate': 'ПРИЁМНАЯ — 9' } as Record<string, string>)[kind] ?? kind
     p.box('enamel-sign', metal, [2.8, .7, .07], [0, 0, 0])
     p.box('lettering', label(text), [2.72, .62, .005], [0, 0, .04])
     for (const x of [-1.3, 1.3]) p.cylinder('sign-bolt', enamel, .02, .016, [x, .26, .048], [Math.PI / 2, 0, 0])
   } else switch (kind) {
+    case 'workbench': {
+      const coating=finishMaterial('paintedSteel','#687b70')
+      p.box('hardwood-worktop',wood,[2.25,.09,.85],[0,.94,0])
+      for(const x of [-.97,.97])for(const z of [-.32,.32]){
+        p.box('bench-angle-leg',coating,[.055,.9,.055],[x,.45,z]);p.box('bench-foot',metal,[.14,.02,.14],[x,.02,z])
+      }
+      for(const z of [-.32,.32])p.box('bench-stretcher',coating,[2,.055,.04],[0,.22,z])
+      p.box('undershelf',coating,[1.9,.035,.6],[0,.25,0])
+      p.box('tool-board',coating,[2.2,.95,.035],[0,1.52,-.4])
+      for(let row=0;row<7;row++)for(let col=0;col<16;col++)p.box('peg-hole',dark,[.012,.012,.003],[-1+col*.13,1.14+row*.12,-.379])
+      for(let i=0;i<5;i++){
+        const x=-.85+i*.19
+        p.beam('spanner-shaft',metal,[x,1.34,-.35],[x,1.65+(i%2)*.08,-.35],.012)
+        p.ring('spanner-ring',metal,.032,[x,1.67+(i%2)*.08,-.35])
+        p.box('tool-hook',metal,[.035,.012,.06],[x,1.69,-.37])
+      }
+      p.beam('hammer-handle',wood,[.3,1.33,-.34],[.3,1.68,-.34],.019)
+      p.box('hammer-head',metal,[.19,.07,.06],[.3,1.7,-.34])
+      for(const x of [.57,.74,.91]){p.cylinder('driver-handle',mat('rubber'),.024,.13,[x,1.54,-.34]);p.beam('driver-shaft',metal,[x,1.6,-.34],[x,1.78,-.34],.007)}
+      p.cylinder('vise-base',metal,.13,.045,[.67,1.01,.25])
+      p.box('vise-body',metal,[.22,.13,.2],[.67,1.09,.28])
+      for(const z of [.22,.43])p.box('vise-jaw',metal,[.26,.095,.045],[.67,1.17,z])
+      p.beam('vise-screw',metal,[.67,1.08,.25],[.67,1.08,.5],.018)
+      p.beam('vise-tommy-bar',metal,[.55,1.08,.5],[.8,1.08,.5],.008)
+      p.box('repair-mat',mat('rubber'),[.64,.008,.42],[-.4,.99,.03])
+      for(let i=0;i<5;i++)p.cylinder('loose-bolt',metal,.012,.045,[-.57+i*.06,1.01,.13],[0,0,Math.PI/2])
+      p.box('bench-label',label('ИНСТРУМЕНТ / 09'),[.6,.13,.005],[-.6,.88,.43]);break
+    }
+    case 'partsBin':
+      p.box('bin-bottom',metal,[.65,.035,.6],[0,.025,0])
+      for(const x of [-.31,.31])p.box('bin-side',metal,[.035,.3,.6],[x,.18,0])
+      for(const z of [-.28,.28])p.box('bin-end',metal,[.65,.3,.035],[0,.18,z])
+      for(let i=0;i<12;i++)p.cylinder('stored-bearing',dark,.045,.035,[-.22+(i%4)*.14,.08+Math.floor(i/4)*.025,-.16+Math.floor(i/4)*.15],[Math.PI/2,0,i*.2]);break
+    case 'flue': {
+      const pipe=finishMaterial('paintedSteel','#68716b')
+      p.cylinder('flue-riser',pipe,.056,3.3,[0,1.65,0])
+      for(const y of [.3,1.6,2.8]){
+        p.ring('flue-clamp',metal,.063,[0,y,0],[Math.PI/2,0,0])
+      }
+      p.box('roof-flashing',pipe,[.36,.025,.36],[0,2.86,0],[0,0,-.144])
+      p.cylinder('flashing-collar',pipe,.115,.14,[0,2.9,0])
+      p.cylinder('flue-weather-cap',metal,.12,.035,[0,3.4,0])
+      for(const x of [-.07,.07])p.beam('cap-strut',metal,[x,3.28,0],[x,3.4,0],.007)
+      break
+    }
+    case 'cableTray':
+      for(const z of [-.14,.14])p.box('tray-side',metal,[3,.09,.025],[0,0,z])
+      for(let i=0;i<13;i++)p.box('tray-rung',metal,[.025,.025,.28],[-1.43+i*.24,-.025,0])
+      for(const z of [-.07,0,.07])p.beam('power-cable',dark,[-1.5,.025,z],[1.5,.025,z],.013)
+      for(const x of [-1.1,1.1]){
+        p.beam('tray-wall-bracket',metal,[x,-.07,.14],[x,-.07,-.5],.018)
+        p.beam('tray-brace',metal,[x,-.07,0],[x,-.32,-.5],.012)
+        p.box('tray-backplate',metal,[.1,.38,.025],[x,-.15,-.5])
+      }
+      break
     case 'supplyStack':
       for(const y of [.08,.48,.89])p.box('crate-batten',wood,[1.2,.06,.8],[0,y,0])
       for(const x of [-.56,.56])for(const z of [-.36,.36])p.box('crate-stile',wood,[.07,.9,.07],[x,.47,z])

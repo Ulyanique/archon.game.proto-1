@@ -1,9 +1,11 @@
 // Метры, Y вверх, фасад +Z. Коллизия только у крупных частей, не у листьев/проводов.
-export type KitKind = 'supplyStack' | 'medicalCabinet' | 'waitingCanopy' | 'wallVent' | 'utilityBox' | 'marketStall' | 'streetLamp' | 'downpipe' | 'tree' | 'poplar' | 'bench' | 'planter' | 'sink' | 'radiator' | 'medicalBed' | 'bin' | 'litter' | 'bulkhead' | 'window' | 'sign-clinic' | 'sign-admin' | 'sign-market' | 'sign-bar' | 'sign-gate'
+export type KitKind = 'flue' | 'workbench' | 'partsBin' | 'cableTray' | 'sign-workshop' | 'supplyStack' | 'medicalCabinet' | 'waitingCanopy' | 'wallVent' | 'utilityBox' | 'marketStall' | 'streetLamp' | 'downpipe' | 'tree' | 'poplar' | 'bench' | 'planter' | 'sink' | 'radiator' | 'medicalBed' | 'bin' | 'litter' | 'bulkhead' | 'window' | 'sign-clinic' | 'sign-admin' | 'sign-market' | 'sign-bar' | 'sign-gate'
 export interface KitCollider { x: number; y: number; z: number; sx: number; sy: number; sz: number; material: string }
 export const kitColliders = (kind: KitKind): KitCollider[] => {
   const box = (sx: number, sy: number, sz: number, y: number, material = 'metal'): KitCollider[] => [{ x: 0, y, z: 0, sx, sy, sz, material }]
   switch (kind) {
+    case 'workbench': return [{x:0,y:.5,z:0,sx:2.25,sy:1,sz:1.03,material:'metal'},{x:0,y:1.5,z:-.4,sx:2.2,sy:1,sz:.08,material:'metal'}]
+    case 'partsBin': return box(.65,.36,.6,.18)
     case 'supplyStack': return box(1.2,.95,.8,.475,'wood')
     case 'medicalCabinet': return box(1.1, 1.8, .46, .9)
     case 'waitingCanopy': return [{ x: 0, y: 2.77, z: 0, sx: 4.55, sy: .16, sz: 2.1, material: 'metal' }, ...[-2.05, 2.05].flatMap((x) => [-.8, .8].map((z) => ({ x, y: 1.35, z, sx: .08, sy: 2.7, sz: .08, material: 'metal' })))]

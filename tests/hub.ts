@@ -7,13 +7,13 @@ import { upgradeHub, type HubShell } from '../src/engine/hub-upgrade'
 import type { Spec } from '../src/engine/sites'
 import { siteSpecsFor } from '../src/engine/sites'
 import { terminalMesh, deviceMesh } from '../src/engine/models'
-import { kitMesh, bulbFixture, consoleAssembly, humanDoorLeaf, disposeAssembly } from '../src/engine/assemblies'
+import { kitMesh, bulbFixture, consoleAssembly, humanDoorLeaf, batchStaticAssembly, disposeAssembly } from '../src/engine/assemblies'
 import { HUB_BUILDINGS, rotateXZ } from '../src/engine/hub-layout'
 import { kitColliders, type KitKind } from '../src/engine/kit-contract'
 import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
 import { World } from '../src/engine/world'
-import { spawnSpec, despawnChunk, updateDoors } from '../src/engine/interact'
+import { spawnSpec, despawnChunk, updateDoors, updateSecrets } from '../src/engine/interact'
 import { Engine } from '../src/engine/engine'
 import { createPlayer, Input, stepPlayer } from '../src/engine/player'
 import { G, useGame, newCharacter } from '../src/game/store'
@@ -49,7 +49,7 @@ for (const b of HUB_BUILDINGS.filter((b) => b.angle)) {
 }
 console.log('ok   45 старых интерактивных ID/содержимое сохранены; проёмы, деревья, двери, скаты и неплоские участки')
 
-const kinds: KitKind[] = ['waitingCanopy','wallVent','utilityBox','medicalCabinet','tree','poplar','bench','planter','sink','radiator','medicalBed','bin','litter','window','bulkhead','streetLamp','marketStall','downpipe','sign-clinic']
+const kinds: KitKind[] = ['workbench','partsBin','cableTray','flue','sign-workshop','waitingCanopy','wallVent','utilityBox','medicalCabinet','tree','poplar','bench','planter','sink','radiator','medicalBed','bin','litter','window','bulkhead','streetLamp','marketStall','downpipe','sign-clinic']
 for (const kind of kinds) {
   const a = kitMesh(kind, 2), b = kitMesh(kind, 2)
   assert.notEqual(a, b); a.position.x = 500; assert.equal(b.position.x, 0)
@@ -82,13 +82,13 @@ const visionHits = visionRay.intersectObject(leaf, true)
 assert.ok(visionHits.length > 0 && visionHits.every((h)=>h.object.name==='wired-glass'))
 const lowerRay = new THREE.Raycaster(new THREE.Vector3(.08,.4,1),new THREE.Vector3(0,0,-1),0,2)
 assert.ok(lowerRay.intersectObject(leaf,true).some((h)=>h.object.name==='steel-leaf-bottom'))
-for (const dev of ['vending','medstation']) {
+for (const dev of ['vending','medstation','generator']) {
   const a=deviceMesh(dev), b=deviceMesh(dev)
   assert.notEqual(a.g,b.g); assert.ok(a.light && a.g.children.includes(a.light))
   const bounds=new THREE.Box3().setFromObject(a.g), dim=bounds.getSize(new THREE.Vector3())
-  assert.ok(bounds.min.y>=0 && bounds.max.y<=a.size[1]+.01 && dim.x<=a.size[0]+.01 && dim.z<=a.size[2]+.01, `${dev}: визуальные габариты не совпали с физическими`)
+  assert.ok(bounds.min.y>=0 && bounds.max.y<=a.size[1]+.01 && dim.x<=a.size[0]+.01 && dim.z<=a.size[2]+.01, `${dev}: визуальные габариты не совпали с физическими: ${bounds.min.toArray()} → ${bounds.max.toArray()}`)
   const names: string[]=a.g.userData.parts
-  for(const name of dev==='vending' ? ['levelling-foot','compressor-louvre','drink-can','coin-slot','delivery-flap'] : ['pressure-gauge','suction-hose','handpiece','instrument-tray','sterile-bottle']) assert.ok(names.includes(name))
+  for(const name of dev==='vending' ? ['levelling-foot','compressor-louvre','drink-can','coin-slot','delivery-flap'] : dev==='medstation' ? ['pressure-gauge','suction-hose','handpiece','instrument-tray','sterile-bottle'] : ['skid-rail','rubber-isolator','cylinder-head','injector-line','alternator-fin','radiator-louvre','meter-needle','output-socket']) assert.ok(names.includes(name))
   let meshes=0, triangles=0, owned=0, freed=0
   a.g.traverse((o)=>{if(o instanceof THREE.Mesh){meshes++;triangles+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3;if(o.userData.ownedAssemblyGeometry){owned++;o.geometry.addEventListener('dispose',()=>{freed++})}}})
   assert.ok(meshes<=12 && triangles<30000, `${dev}: ${meshes} мешей, ${triangles} треугольников`)
@@ -96,12 +96,29 @@ for (const dev of ['vending','medstation']) {
 }
 console.log('ok   дверное стекло без стальной подложки; аппараты собраны из деталей, объединены и освобождают локальные буферы')
 
+// Новая мебель пакетируется тем же способом, что статические чанки.
+for(const kind of ['workbench','partsBin','cableTray','flue','sign-workshop'] as const){
+  const g=kitMesh(kind); batchStaticAssembly(g)
+  let meshes=0,owned=0,freed=0,triangles=0
+  g.traverse((o)=>{if(o instanceof THREE.Mesh){meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;if(o.userData.ownedAssemblyGeometry){owned++;o.geometry.addEventListener('dispose',()=>freed++)}}})
+  assert.ok(meshes<=8 && triangles<20000, `${kind}: ${meshes} мешей / ${triangles} треугольников`)
+  disposeAssembly(g); assert.equal(freed,owned)
+}
+const benchSpec=specs.find((s)=>s.kind==='workbench')!
+assert.ok(benchSpec && benchSpec.ry===Math.PI/2)
+const benchColliders=specs.filter((s)=>s.id.startsWith(benchSpec.id+':collision'))
+assert.equal(benchColliders.length,2)
+assert.ok(Math.abs(benchColliders[1].x-(benchSpec.x-.4))<1e-6,'задняя панель коллизии поворачивается вместе с верстаком')
+assert.ok(specs.some((s)=>s.kind==='sign-workshop'))
+assert.ok(!specs.some((s)=>s.kind==='sign-market' && s.x>15 && s.z<0))
+console.log('ok   мастерская: пакетирование/освобождение пяти модулей, поворот двух коллизий верстака, собственная вывеска')
+
 X.scene = new THREE.Scene(); X.phys = await Physics.create()
 X.props=[]; X.actors=[]; X.interactables=[]; X.projectiles=[]; X.noises=[]; X.propMods={}; X.fxLights=[]; X.fxMeshes=[]; X.lifts=[]; X.doors=[]; X.now=0; X.ts=1
 const controller = X.phys.world.createCharacterController(.02)
 controller.setUp({x:0,y:1,z:0}); controller.enableAutostep(.42,.2,false); controller.enableSnapToGround(.3); controller.setMaxSlopeClimbAngle(Math.PI*.3); X.ctrl=controller
 X.world=new World(X.scene,X.phys)
-X.world.onActivate=(c) => { for (const s of c.specs) if (['door','terminal','device'].includes(s.k)) spawnSpec(s,c.key) }
+X.world.onActivate=(c) => { for (const s of c.specs) if (['door','terminal','device','secret'].includes(s.k)) spawnSpec(s,c.key) }
 X.world.onDeactivate=(c) => despawnChunk(c.key)
 createPlayer(0,1,58)
 const engine = new Engine(); engine.newGame(withArchetype(newCharacter(),'fighter'))
@@ -158,6 +175,47 @@ assert.equal(G().money,60);assert.equal(G().inventory.d_volt,cans+4);assert.equa
 med.act();assert.equal(G().money,40);assert.ok(G().hp>1 && !G().bleeding && !G().infection && G().rad===10)
 useGame.setState({money:0,hp:1});med.act();assert.equal(G().hp,1)
 console.log(`ok   вход в клинику свободен (local z=${clinicZ.toFixed(2)}); фасады аппаратов имеют коллизию; продажа/лимит/лечение/нехватка денег сохранены`)
+// Мастерская: все перемещения между точками — stepPlayer + настоящий Rapier,
+// без телепортации сквозь мебель. Один начальный перенос только к входу стенда.
+const moveTo=(x:number,z:number)=>{
+  Input.keys.add('KeyW')
+  let reached=false
+  for(let i=0;i<360;i++){
+    const p=X.player,dx=x-p.pos.x,dz=z-p.pos.z
+    if(Math.hypot(dx,dz)<.12){reached=true;break}
+    p.yaw=Math.atan2(-dx,-dz);stepPlayer(1/60);X.phys.step()
+  }
+  Input.keys.clear()
+  assert.ok(reached,`проход к (${x},${z}) заблокирован: ${X.player.pos.toArray()}`)
+}
+Input.keys.clear(); X.player.pos.set(22,1.05,-8);X.player.prev.copy(X.player.pos);X.player.vel.set(0,0,0);X.player.body.setTranslation(X.player.pos,true)
+for(let i=0;i<30;i++){stepPlayer(1/60);X.phys.step()}
+moveTo(22,-13.7)
+moveTo(19.1,-13.7);moveTo(19.1,-11.5) // рабочая сторона верстака и место Талии
+const benchHit=X.phys.raycast(new THREE.Vector3(18.9,1.55,-11.85),new THREE.Vector3(-1,0,0),2,X.player.body)
+assert.ok(benchHit && Math.abs(benchHit.point.x-17.54)<.03,`верхняя коллизия инструментального щита должна совпасть с визуальной: ${benchHit?.point.toArray()}`)
+moveTo(19.5,-15.9);moveTo(19.5,-16.35)
+const genTermSpec=specs.find((s)=>s.k==='terminal' && s.term==='gen')!
+const genTerm=X.interactables.find((i)=>i.id===genTermSpec.id)!
+assert.ok(genTerm && X.player.pos.distanceTo(genTerm.pos())<1.6)
+genTerm.act();assert.equal(G().terminal?.id,'gen');useGame.setState({terminal:null})
+moveTo(22,-15);moveTo(24.4,-15.1)
+const genSpec=specs.find((s)=>s.k==='device' && s.dev==='generator')!
+const gen=X.interactables.find((i)=>i.id==='dev:'+genSpec.id)!
+assert.ok(gen && X.player.pos.distanceTo(gen.pos())<1.6)
+assert.equal(gen.prompt(),'Осмотреть генератор');gen.act();assert.equal(G().flags.gen_checked,true)
+const genHit=X.phys.raycast(new THREE.Vector3(24.4,1.2,-15.1),new THREE.Vector3(0,0,-1),1,X.player.body)
+assert.ok(genHit && Math.abs(genHit.point.z+15.64)<.02,'фасад нового генератора имеет физическую преграду')
+moveTo(22,-15);moveTo(22,-17.25)
+const secret=X.interactables.find((i)=>i.id==='s:secret_hub')!
+assert.ok(secret && X.player.pos.distanceTo(secret.pos())<1)
+// Закрытая панель останавливает капсулу; перк исключает случайный бросок проверки.
+X.player.yaw=0;walk();assert.ok(X.player.pos.z> -17.6)
+useGame.setState({character:{...G().character,perks:[...G().character.perks,'observer']}})
+secret.act();assert.equal(G().flags['sec:secret_hub'],true)
+for(let i=0;i<120;i++){updateSecrets(1/60);X.phys.step()}
+moveTo(22,-20.8);assert.ok(X.player.pos.y<1.3,'проход без прыжка/забирания на мебель')
+console.log('ok   Rapier: вход мастерской → рабочая сторона верстака → терминал gen → генератор → закрытая/открытая тайная панель; действия и флаги сохранены')
 const overlayGeos=new Set<THREE.BufferGeometry>(); let overlayReleased=0
 X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.userData.surfaceOverlay){
   assert.equal(o.castShadow,false);assert.equal(o.renderOrder,1);overlayGeos.add(o.geometry)

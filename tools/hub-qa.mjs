@@ -22,6 +22,10 @@ const allScenes = [
   { id:'clinic-threshold', eye:[18.9,1.25,11.2], target:[18.4,.25,14.4] },
   { id:'vending-detail', eye:[13.5,1.6,17.1], target:[11,1.1,17] },
   { id:'medical-detail', eye:[19.2,1.7,19], target:[21,1.1,21] },
+  { id:'workshop-entry', eye:[19,1.7,-4.8], target:[22,1.7,-14] },
+  { id:'generator-detail', eye:[22.5,1.7,-13.5], target:[24.4,1.1,-16.4] },
+  { id:'workbench-detail', eye:[20.5,1.7,-14.3], target:[17.9,1.2,-11.85] },
+  { id:'workshop-passage', eye:[22,1.7,-15.2], target:[22,1.5,-19.5] },
   { id:'night-market', eye:[-5,1.7,27], target:[-15,1.7,15], time:21 },
 ].map((s)=>({...s,origin:[0,0,0]}))
 if (selected?.some((id) => !allScenes.some((s) => s.id === id))) throw new Error('Неизвестный ID сцены')
