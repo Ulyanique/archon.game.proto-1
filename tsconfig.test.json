@@ -13,6 +13,7 @@
     "src",
     "vite.config.ts",
     "tools/interior-scenes.ts",
-    "tools/archive-scenes.ts"
+    "tools/archive-scenes.ts",
+    "tools/procedural-scenes.ts"
   ]
 }

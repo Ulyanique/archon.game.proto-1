@@ -1,6 +1,7 @@
 import { capturePointerForQA } from './browser-session.mjs'
 // Приёмная-9: одинаковые камеры до/после, день и вечер.
 // node tools/hub-qa.mjs [outDir] [comma-separated-scene-ids]
+import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -14,6 +15,8 @@ const quality = process.env.SHOT_QUALITY ?? 'medium'
 const aoEnabled = process.env.SHOT_AO !== '0'
 // Для точного сравнения переносов: без начального игрового шага/отдачи/пыли.
 const stable = process.env.SHOT_STABLE === '1'
+// Для новых эталонов процедурных локаций; старые world-эталоны не меняем.
+const cpuCanvas = process.env.SHOT_CANVAS_CPU === '1'
 if (!['low','medium','high','ultra'].includes(quality)) throw new Error('Неизвестный SHOT_QUALITY')
 // SHOT_SCENES позволяет тому же стабильному стенду снимать другие сайты.
 const allScenes = process.env.SHOT_SCENES ? JSON.parse(readFileSync(process.env.SHOT_SCENES, 'utf8')) : [
@@ -48,6 +51,15 @@ const allScenes = process.env.SHOT_SCENES ? JSON.parse(readFileSync(process.env.
 ].map((s)=>({...s,origin:[0,0,0]}))
 if (selected?.some((id) => !allScenes.some((s) => s.id === id))) throw new Error('Неизвестный ID сцены')
 const scenes = allScenes.filter((s) => !selected || selected.includes(s.id))
+const baseline = process.env.SHOT_BASELINE
+if (baseline) {
+  assert.notEqual(out, resolve(baseline), 'Результат не должен перезаписывать эталон')
+  assert.ok(stable, 'Для точного сравнения нужен SHOT_STABLE=1')
+  const before = JSON.parse(readFileSync(join(baseline, 'report.json'), 'utf8'))
+  assert.deepEqual(before.errors, [], 'Эталон содержит ошибки браузера')
+  assert.deepEqual(scenes.map(s => s.id), before.scenes.map(s => s.id), 'Для сравнения нужен тот же порядок сцен')
+}
+const exactMatches = []
 mkdirSync(out, { recursive: true })
 const libDir = join(tmpdir(), 'al2023', 'lib')
 if (!existsSync(join(libDir, 'libnspr4.so'))) {
@@ -57,7 +69,10 @@ if (!existsSync(join(libDir, 'libnspr4.so'))) {
 process.env.LD_LIBRARY_PATH = [libDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')
 process.env.FONTCONFIG_PATH ??= join(tmpdir(), 'fonts')
 const browser = await puppeteer.launch({
-  args: [...chromium.args, '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions', '--js-flags=--max-old-space-size=768', '--renderer-process-limit=1'],
+  // Skia может выбирать GPU/CPU для Canvas2D-градиентов: даже старый бандл
+  // при повторе давал разные concrete-текстуры и разницу PNG в 1/255.
+  // Фиксируем только растеризацию Canvas2D в QA; WebGL остаётся настоящим.
+  args: [...chromium.args, '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions', ...(cpuCanvas ? ['--disable-accelerated-2d-canvas'] : []), '--js-flags=--max-old-space-size=768', '--renderer-process-limit=1'],
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
   executablePath: await chromium.executablePath(), headless: true, protocolTimeout: 600_000,
 })
@@ -157,6 +172,13 @@ try {
     info.pixels = { mean: +(sum / n).toFixed(2), darkPercent: +(100 * dark / n).toFixed(2) }
     results.push(info)
     writeFileSync(join(out, 'report.json'), JSON.stringify({ viewport: [1024, 640], errors, scenes: results }, null, 2) + '\n')
+    if (baseline) {
+      const before = PNG.sync.read(readFileSync(join(baseline, `${scene.id}.png`)))
+      assert.equal(png.width, before.width)
+      assert.equal(png.height, before.height)
+      assert.ok(png.data.equals(before.data), `${scene.id}: изменились пиксели сцены`)
+      exactMatches.push(scene.id)
+    }
     console.log(scene.id, JSON.stringify(info.pixels), '→', path)
     // Строгое A/B: не двигаем камеру, AI, свет или оружие; меняется только AO.
     if (process.env.SHOT_COMPARE_AO === '1' && info.ao?.enabled) {
@@ -200,7 +222,12 @@ try {
       return results.sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
     })
     writeFileSync(join(out, 'canvas-textures.json'), JSON.stringify(canvasTextures, null, 2) + '\n')
+    if (baseline) assert.deepEqual(canvasTextures, JSON.parse(readFileSync(join(baseline, 'canvas-textures.json'), 'utf8')), 'Изменились Canvas2D-текстуры')
     console.log('ok canvas:', canvasTextures.length, 'текстур с настоящими пикселями Canvas2D')
+  }
+  if (baseline) {
+    writeFileSync(join(out, 'exact-matches.json'), JSON.stringify(exactMatches, null, 2) + '\n')
+    console.log('ok exact:', exactMatches.length, 'попиксельно одинаковых PNG')
   }
 
   if (process.env.SHOT_LIFECYCLE === '1') {
