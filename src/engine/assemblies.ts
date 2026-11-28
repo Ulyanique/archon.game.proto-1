@@ -11,6 +11,7 @@ import type { KitKind } from './kit-contract'
 
 const metal = new THREE.MeshStandardMaterial({ color: '#59625e', metalness: .55, roughness: .65 })
 const enamel = new THREE.MeshStandardMaterial({ color: '#bcc4af', metalness: .22, roughness: .65 })
+const rubbleStone=new THREE.MeshStandardMaterial({color:'#837e6c',roughness:.98});rubbleStone.userData.groundDetail=true
 const bark = new THREE.MeshStandardMaterial({ color: '#62513f', roughness: 1 })
 const soil = new THREE.MeshStandardMaterial({ color: '#403b28', roughness: 1 })
 const linen = new THREE.MeshStandardMaterial({ color: '#9eab99', roughness: 1 })
@@ -136,6 +137,20 @@ export function kitMesh(kind: KitKind, variant = 0): THREE.Group {
     p.box('lettering', label(text), [2.72, .62, .005], [0, 0, .04])
     for (const x of [-1.3, 1.3]) p.cylinder('sign-bolt', enamel, .02, .016, [x, .26, .048], [Math.PI / 2, 0, 0])
   } else switch (kind) {
+    case 'pallet':
+      for(const x of [-.54,0,.54])p.box('pallet-runner',wood,[.11,.09,.88],[x,.055,0])
+      for(let i=0;i<6;i++)p.box('pallet-deck-board',wood,[1.3,.035,.13],[0,.122,-.375+i*.15])
+      for(const x of [-.54,.54])for(const z of [-.37,.37])p.cylinder('pallet-nail',metal,.008,.004,[x,.142,z])
+      break
+    case 'roadsideRubble': {
+      const r=mulberry(517+variant)
+      const stone=geo('aggregate-stone',()=>new THREE.IcosahedronGeometry(1,0))
+      for(let i=0;i<19;i++){
+        const radius=.02+r()*.045
+        p.add('aggregate-stone',stone,rubbleStone,[radius,radius*.5,radius*.75],[(r()-.5)*.7,radius*.3,(r()-.5)*2],[r(),r()*6,r()])
+      }
+      break
+    }
     case 'workbench': {
       const coating=finishMaterial('paintedSteel','#687b70')
       p.box('hardwood-worktop',wood,[2.25,.09,.85],[0,.94,0])

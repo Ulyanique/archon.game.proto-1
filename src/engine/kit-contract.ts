@@ -1,9 +1,10 @@
 // Метры, Y вверх, фасад +Z. Коллизия только у крупных частей, не у листьев/проводов.
-export type KitKind = 'flue' | 'workbench' | 'partsBin' | 'cableTray' | 'sign-workshop' | 'supplyStack' | 'medicalCabinet' | 'waitingCanopy' | 'wallVent' | 'utilityBox' | 'marketStall' | 'streetLamp' | 'downpipe' | 'tree' | 'poplar' | 'bench' | 'planter' | 'sink' | 'radiator' | 'medicalBed' | 'bin' | 'litter' | 'bulkhead' | 'window' | 'sign-clinic' | 'sign-admin' | 'sign-market' | 'sign-bar' | 'sign-gate'
+export type KitKind = 'pallet' | 'roadsideRubble' | 'flue' | 'workbench' | 'partsBin' | 'cableTray' | 'sign-workshop' | 'supplyStack' | 'medicalCabinet' | 'waitingCanopy' | 'wallVent' | 'utilityBox' | 'marketStall' | 'streetLamp' | 'downpipe' | 'tree' | 'poplar' | 'bench' | 'planter' | 'sink' | 'radiator' | 'medicalBed' | 'bin' | 'litter' | 'bulkhead' | 'window' | 'sign-clinic' | 'sign-admin' | 'sign-market' | 'sign-bar' | 'sign-gate'
 export interface KitCollider { x: number; y: number; z: number; sx: number; sy: number; sz: number; material: string }
 export const kitColliders = (kind: KitKind): KitCollider[] => {
   const box = (sx: number, sy: number, sz: number, y: number, material = 'metal'): KitCollider[] => [{ x: 0, y, z: 0, sx, sy, sz, material }]
   switch (kind) {
+    case 'pallet': return box(1.3,.14,.9,.07,'wood')
     case 'workbench': return [{x:0,y:.5,z:0,sx:2.25,sy:1,sz:1.03,material:'metal'},{x:0,y:1.5,z:-.4,sx:2.2,sy:1,sz:.08,material:'metal'}]
     case 'partsBin': return box(.65,.36,.6,.18)
     case 'supplyStack': return box(1.2,.95,.8,.475,'wood')

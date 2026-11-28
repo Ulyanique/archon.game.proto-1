@@ -6,6 +6,7 @@ import type { KitKind } from './kit-contract'
 import { kitColliders } from './kit-contract'
 import { HUB_BUILDINGS, rotateXZ, hubRelief } from './hub-layout'
 import { mulberry } from './noise'
+import { HUB_PATHS, allowsHubGrass } from './hub-ground-layout'
 
 export interface HubShell { x: number; z: number; w: number; d: number; h: number; door: string | null; material: string; options: any; specs: Spec[] }
 export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
@@ -41,11 +42,19 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
     const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 2.5)
     for (let i = 0; i < n; i++) {
       const t = (i + .5) / n
-      box(ax + (bx - ax) * t, .025 + (i % 3) * .004, az + (bz - az) * t, width, .045, len / n - .07, 'concrete2', { ry: Math.atan2(bx - ax, bz - az), solid: false })
+      const slab=box(ax + (bx - ax) * t, .002 + (i % 3) * .003, az + (bz - az) * t, width, .055, len / n - .055, 'castConcrete', { ry: Math.atan2(bx - ax, bz - az), seed: i+Math.round(ax*99+az*137) })
+      slab.k='paving'
     }
   }
-  path(0, 47, 0, 9, 4.3); path(-3, 7, -14, 19, 3); path(-3, -2, -18, -9, 3)
-  path(5, 5, 18, 11.5, 2.8); path(7, -3, 22, -9, 2.6)
+  for(const [ax,az,bx,bz,w] of HUB_PATHS)path(ax,az,bx,bz,w)
+  // Тара на поддонах в разгрузочном кармане, а не одиночные ящики у оси ворот.
+  for(const s of out){
+    if(s.k==='prop' && s.type==='crate' && s.x===-6 && s.z===26)Object.assign(s,{x:-7.4,z:29.6,y:.64})
+    else if(s.k==='prop' && s.type==='crate' && s.x===4 && s.z===30)Object.assign(s,{x:-8.9,z:29.6,y:.64})
+    else if(s.k==='prop' && s.type==='barrel' && s.x===10 && s.z===30)Object.assign(s,{x:-7.2,z:31.5})
+  }
+  kit('pallet',-7.4,0,29.6);kit('pallet',-8.9,0,29.6)
+  for(const z of [28,32,36,40,44])for(const side of [-1,1])kit('roadsideRubble',side*2.55,0,z,0,(Math.floor(z/4)+(side>0?1:0))%4)
   // Домам нужны настоящие проёмы, не нарисованные окна на сплошной стене.
   for (const shell of shells) {
     const b = HUB_BUILDINGS.find((b) => b.x === shell.x && b.z === shell.z)
@@ -186,6 +195,7 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
       kit('streetLamp', s.x, 0, s.z)
     }
   }
+  for(let i=out.length-1;i>=0;i--)if(out[i].k==='bush' && out[i].id.startsWith('hub:detail:') && !allowsHubGrass(out[i].x,out[i].z))out.splice(i,1)
   out.push(...clinicWeathering())
   return out
 }

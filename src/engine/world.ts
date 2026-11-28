@@ -14,6 +14,8 @@ import type { Collider } from '@dimforge/rapier3d-compat'
 import { X } from './ctx'
 import { surfaceForMaterial } from './surfaces'
 import { shadowAnchor } from './shadow-anchor'
+import { hubGroundMaterial } from './ground-surfaces'
+import { pavingGeometry, pavingMaterial } from './paving'
 
 let greenBushMat: THREE.MeshStandardMaterial | undefined
 function greenBushMaterial() {
@@ -118,7 +120,8 @@ export class World {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals()
-    const tm = new THREE.Mesh(g, mat('ground')); tm.receiveShadow = true
+    const ground=mat('ground') as THREE.MeshStandardMaterial
+    const tm = new THREE.Mesh(g, c.cx>=-1 && c.cx<=0 && c.cz>=-1 && c.cz<=0 ? hubGroundMaterial(ground) : ground); tm.receiveShadow = true
     c.group.add(tm); c.geos.push(g)
     c.verts = wv; c.idx = idx
 
@@ -132,6 +135,11 @@ export class World {
     for (const s of c.specs) {
       const lx = s.x - ox, lz = s.z - oz
       switch (s.k) {
+        case 'paving': {
+          const fm=pavingMaterial(), gg=pavingGeometry(s.sx,s.sz,s.seed)
+          _q.setFromEuler(_e.set(0,s.ry??0,0));_m.compose(_p.set(lx,s.y,lz),_q,_s);gg.applyMatrix4(_m)
+          furnMats.set(fm.uuid,fm);push('furn:'+fm.uuid,gg);break
+        }
         case 'box': {
           if (s.hidden) break
           const gg = boxGeo(s.sx, s.sy, s.sz, s.tile ?? 4)
@@ -243,7 +251,8 @@ export class World {
       geos.forEach((q) => q.dispose())
       if (!merged) continue
       const mesh = new THREE.Mesh(merged, m.startsWith('furn:') ? (furnMats.get(m.slice(5)) ?? mat('wood')) : mat(m))
-      mesh.castShadow = this.shadows && !(mesh.material as THREE.Material).userData.surfaceOverlay; mesh.receiveShadow = true; mesh.userData.cast = !((mesh.material as THREE.Material).userData.surfaceOverlay)
+      mesh.userData.cast = !((mesh.material as THREE.Material).userData.surfaceOverlay || (mesh.material as THREE.Material).userData.groundDetail)
+      mesh.castShadow = this.shadows && mesh.userData.cast; mesh.receiveShadow = true
       if ((mesh.material as THREE.Material).userData.surfaceOverlay) mesh.renderOrder = 1
       c.group.add(mesh); c.geos.push(merged)
     }
@@ -310,6 +319,7 @@ export class World {
     const so: Owner = { kind: 'static' }
     for (const s of c.specs) {
       if (s.k === 'box' && s.solid) c.cols.push(P.staticBox(s.x, s.y, s.z, s.sx / 2, s.sy / 2, s.sz / 2, s.ry || 0, { kind: 'static', surface: surfaceForMaterial(s.mat) }, s.tilt ?? ((s.rx || s.rz) ? new THREE.Quaternion().setFromEuler(new THREE.Euler(s.rx ?? 0, s.ry ?? 0, s.rz ?? 0, 'YXZ')) : undefined)))
+      else if (s.k === 'paving') c.cols.push(P.staticBox(s.x,s.y+.0275,s.z,s.sx/2,.0275,s.sz/2,s.ry??0,{kind:'static',surface:'concrete'}))
       else if (s.k === 'gable') c.cols.push(P.staticBox(s.x, s.y + s.h / 2, s.z, s.w / 2, s.h / 2, .08, s.ry ?? 0, so))
       else if (s.k === 'rock') c.cols.push(P.staticBall(s.x, s.y + s.r * s.sq * 0.1, s.z, Math.max(0.5, s.r * 0.78 * Math.max(0.7, s.sq)), so))
       else if (s.k === 'pole') c.cols.push(P.staticBox(s.x, s.y + 4.75, s.z, 0.25, 4.75, 0.25, 0, so))

@@ -15,6 +15,11 @@ const aoEnabled = process.env.SHOT_AO !== '0'
 if (!['low','medium','high','ultra'].includes(quality)) throw new Error('Неизвестный SHOT_QUALITY')
 const allScenes = [
   { id:'arrival', eye:[0,1.7,58], target:[0,2.2,35] },
+  { id:'ground-entry', eye:[0,1.7,44], target:[-3,.35,28] },
+  { id:'ground-crossing', eye:[8,1.7,28], target:[-7,.4,34] },
+  { id:'unloading-detail', eye:[-4,1.7,33], target:[-8,.5,29.6] },
+  { id:'market-yard', eye:[-3,1.7,28], target:[-13,1,19] },
+  { id:'paving-detail', eye:[3.5,1.5,37], target:[1.6,.08,33] },
   { id:'plaza', eye:[4,1.7,27], target:[-14,2,-12] },
   { id:'admin', eye:[-15,1.7,-5], target:[-19,1.6,-16] },
   { id:'clinic', eye:[8,1.7,9], target:[18,1.7,18] },
