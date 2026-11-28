@@ -10,6 +10,9 @@ import { PNG } from 'pngjs'
 
 const out = resolve(process.argv[2] ?? 'preview/hub')
 const selected = process.argv[3]?.split(',')
+const quality = process.env.SHOT_QUALITY ?? 'medium'
+const aoEnabled = process.env.SHOT_AO !== '0'
+if (!['low','medium','high','ultra'].includes(quality)) throw new Error('Неизвестный SHOT_QUALITY')
 const allScenes = [
   { id:'arrival', eye:[0,1.7,58], target:[0,2.2,35] },
   { id:'plaza', eye:[4,1.7,27], target:[-14,2,-12] },
@@ -68,6 +71,12 @@ try {
     // Кадры ставятся вручную: AI, ход часов и автоадаптация не меняют сравнение.
     window.__archon.engine.ready = false
   })
+  await page.evaluate(({quality, aoEnabled}) => {
+    const {G,engine}=window.__archon
+    G().settings = {...G().settings,quality}
+    engine.applyQuality()
+    if (engine.worldPipeline?.ao) engine.worldPipeline.ao.enabled = aoEnabled
+  }, {quality,aoEnabled})
   for (const scene of scenes) {
     const info = await page.evaluate((s) => {
       const { X, G, engine } = window.__archon
@@ -83,8 +92,16 @@ try {
       G().time = s.time ?? 9.5; G().flags.power = 0.35; X.now = 0.25
       engine.eyeY = 0.7; engine.combat = false; engine.lightT = 0
       // Один синхронный кадр; за dt=1 интерполяция света успевает установиться.
+      const renderer=X.renderer, reset=renderer.info.autoReset
+      renderer.info.autoReset=false; renderer.info.reset()
       engine.render(1, 1, true)
+      const frame={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}
+      renderer.info.autoReset=reset
+      const pipeline=engine.worldPipeline, ao=pipeline?.ao
       return {
+        quality:G().settings.quality, pipeline:pipeline?.status,
+        ao:ao?{enabled:ao.enabled,width:ao.width,height:ao.height,samples:ao.gtaoMaterial.defines.SAMPLES}:null,
+        frame,
         ...s, time: G().time, power: G().flags.power, indoor: engine.isIndoor(),
         assigned: engine.assigned.map((l) => ({ ...l })),
         lights: engine.lamps.filter((l) => l.intensity > 0).map((l) => ({ position: l.position.toArray(), intensity: l.intensity, distance: l.distance })),
@@ -105,6 +122,52 @@ try {
     results.push(info)
     writeFileSync(join(out, 'report.json'), JSON.stringify({ viewport: [1024, 640], errors, scenes: results }, null, 2) + '\n')
     console.log(scene.id, JSON.stringify(info.pixels), '→', path)
+    // Строгое A/B: не двигаем камеру, AI, свет или оружие; меняется только AO.
+    if (process.env.SHOT_COMPARE_AO === '1' && info.ao?.enabled) {
+      await page.evaluate(() => {
+        const {engine}=window.__archon
+        engine.worldPipeline.ao.enabled=false
+        engine.worldPipeline.render(0); engine.renderViewModel()
+        engine.worldPipeline.ao.enabled=true
+      })
+      const noaoPath=join(out,`${scene.id}-noao.png`)
+      await page.screenshot({path:noaoPath})
+      const noao=PNG.sync.read(readFileSync(noaoPath))
+      const difference=(x0,y0,x1,y1)=>{
+        let sum=0,changed=0,n=0
+        for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+          const i=(y*png.width+x)*4
+          const d=(Math.abs(png.data[i]-noao.data[i])+Math.abs(png.data[i+1]-noao.data[i+1])+Math.abs(png.data[i+2]-noao.data[i+2]))/3
+          sum+=d;changed+=Number(d>2);n++
+        }
+        return {meanAbsolute:+(sum/n).toFixed(4),changedPercent:+(100*changed/n).toFixed(2)}
+      }
+      info.comparison={world:difference(220,180,740,440),lowerRight:difference(700,450,1000,630),upperCenter:difference(350,10,650,100)}
+      writeFileSync(join(out,'report.json'),JSON.stringify({viewport:[1024,640],errors,scenes:results},null,2)+'\n')
+    }
     if (errors.length) throw new Error(errors.join('\n'))
+  }
+  if (process.env.SHOT_LIFECYCLE === '1') {
+    const lifecycle=await page.evaluate(() => {
+      const {engine,X,G}=window.__archon, pipeline=engine.worldPipeline
+      if (pipeline.status!=='active') throw new Error('Для lifecycle QA нужен активный HDR pipeline')
+      const states=[]
+      const draw=(quality,width=1024,height=640)=>{
+        pipeline.configure(quality); pipeline.resize(width,height,1)
+        pipeline.render(0);engine.renderViewModel()
+        const state={quality,status:pipeline.status,width:pipeline.composer?.readBuffer.width??0,height:pipeline.composer?.readBuffer.height??0,textures:X.renderer.info.memory.textures,geometries:X.renderer.info.memory.geometries}
+        states.push(state);return state
+      }
+      const baseline=draw('medium')
+      for(let i=0;i<2;i++){
+        draw('low');draw('high',800,500)
+        const back=draw('medium')
+        if(back.textures!==baseline.textures || back.geometries!==baseline.geometries) throw new Error(`Рост GPU-ресурсов: ${JSON.stringify({baseline,back})}`)
+      }
+      pipeline.configure(G().settings.quality);engine.resize()
+      return states
+    })
+    writeFileSync(join(out,'report.json'),JSON.stringify({viewport:[1024,640],errors,scenes:results,lifecycle},null,2)+'\n')
+    console.log('ok lifecycle: medium → low → high/resize → medium, два цикла без роста textures/geometries')
   }
 } finally { await browser.close() }

@@ -34,6 +34,8 @@ jobs:
         run: npm run test:creation
       - name: Регрессии рендера (небо, оружие, силуэты)
         run: npm run test:visual
+      - name: HDR/GTAO (профили, буферы, изоляция и стабильность теней)
+        run: npm run test:render
       - name: Интерьеры (чанки, свет мебели, стабильность генерации)
         run: npm run test:interiors
       - name: Приёмная-9 (сборки, сохранения, двери и коллизии Rapier)

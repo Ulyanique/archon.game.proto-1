@@ -13,6 +13,7 @@ import { mulberry, smooth } from './noise'
 import type { Collider } from '@dimforge/rapier3d-compat'
 import { X } from './ctx'
 import { surfaceForMaterial } from './surfaces'
+import { shadowAnchor } from './shadow-anchor'
 
 let greenBushMat: THREE.MeshStandardMaterial | undefined
 function greenBushMaterial() {
@@ -398,11 +399,9 @@ export class Atmosphere {
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      // ShaderMaterial не участвует в tone mapping/цветовом пространстве рендерера сам по себе,
-      // поэтому ACES + sRGB-кодирование делаем вручную: иначе небо выглядело почти чёрным в полдень.
+      // Линейное небо: в прямом рендере преобразуют chunks, в HDR — OutputPass.
+      // Не запекать ACES/sRGB здесь: иначе постобработка применит их второй раз.
       fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vP;
-        vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
-        vec3 toSRGB(vec3 c){ return mix(c*12.92, 1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055, step(0.0031308,c)); }
         void main(){
           vec3 d = normalize(vP);
           float h = max(d.y, 0.0);
@@ -411,7 +410,9 @@ export class Atmosphere {
           c += sunCol * (pow(s, 18.0) * 0.55 + pow(s, 500.0) * 2.5);
           // мягкая дымка у самого горизонта — воздух не «обрезан» линией
           c = mix(c, hor * 1.02, pow(1.0 - h, 6.0) * 0.5);
-          gl_FragColor = vec4(toSRGB(aces(c * 0.95)), 1.0);
+          gl_FragColor = vec4(c * 0.82, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     })
     this.dome = new THREE.Mesh(geo, m); this.dome.scale.setScalar(4500); this.dome.renderOrder = -10; this.dome.frustumCulled = false
@@ -498,9 +499,9 @@ export class Atmosphere {
     this.sun.color.set(moon ? '#8ea4d0' : '#ffe6c4').lerp(col('#ff9a50'), dusk * 0.7)
     this.sun.intensity = moon ? 0.3 * (1 - smooth(-0.9, -0.1, e) * 0.2) : 3.1 * smooth(0.0, 0.3, e) + 0.12
     const ld = moon ? dir.clone().negate().setY(Math.abs(dir.y)) : dir
-    const snap = (v: number) => Math.round(v / 2) * 2
-    this.sun.target.position.set(snap(cam.x), 0, snap(cam.z))
-    this.sun.position.set(snap(cam.x) + ld.x * 150, ld.y * 150 + 40, snap(cam.z) + ld.z * 150)
+    const lightOffset = ld.clone().multiplyScalar(150); lightOffset.y += 40
+    shadowAnchor(cam, lightOffset, this.sun.shadow.mapSize.x, 70, this.sun.target.position)
+    this.sun.position.copy(this.sun.target.position).add(lightOffset)
     this.sun.target.updateMatrixWorld()
     // туман
     this.tmp.copy(this.uniforms.hor.value).multiplyScalar(0.9)

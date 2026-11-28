@@ -14,14 +14,14 @@ let fails = 0
 const ok = (c: boolean, name: string, info = '') => { if (c) console.log('ok  ', name, info); else { fails++; console.log('FAIL', name, info) } }
 
 // ── 1. Небо не может быть «сырым» ShaderMaterial ──────────────────────────
-// Раньше в шейдере не было ACES/sRGB, и небо в 09:30 было почти чёрным.
+// Прямой рендер и HDR должны преобразовывать линейное небо ровно один раз.
 const scene = new THREE.Scene()
 const atmo = new Atmosphere(scene, 0)
 const domeMat = atmo.dome.material as THREE.ShaderMaterial
 const src = domeMat.fragmentShader
-ok(/aces\(/.test(src), 'небо: тональная компрессия ACES в шейдере')
-ok(/toSRGB\(/.test(src), 'небо: sRGB-кодирование в шейдере')
-ok(/gl_FragColor = vec4\(toSRGB/.test(src), 'небо: результат проходит через sRGB')
+ok(src.includes('#include <tonemapping_fragment>'), 'небо: стандартный tone mapping chunk')
+ok(src.includes('#include <colorspace_fragment>'), 'небо: стандартный output color chunk')
+ok(!/vec3 (aces|toSRGB)\(/.test(src), 'небо: нет запечённого ACES/sRGB перед OutputPass')
 
 // звёзды днём не видны, ночью — видны
 atmo.update(new THREE.Vector3(), 12, 0, 1)

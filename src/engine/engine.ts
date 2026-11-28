@@ -22,6 +22,7 @@ import { writeSave, readSave } from './saves'
 import { noise2, smooth } from './noise'
 import { WorldEvents } from './events'
 import { TitleBackdrop } from './titlebg'
+import { WorldRenderPipeline } from './render-pipeline'
 import { navReset } from './navgrid'
 import { markScouted } from '../game/jobs'
 import { CHUNK } from './terrain'
@@ -39,6 +40,7 @@ const MAX_LIGHTS = 8
 
 export class Engine {
   canvas!: HTMLCanvasElement
+  worldPipeline?: WorldRenderPipeline
   ready = false; running = false
   last = 0; acc = 0
   lamps: THREE.PointLight[] = []
@@ -62,6 +64,7 @@ export class Engine {
     const s = G().settings
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: s.quality !== 'low', powerPreference: 'high-performance' })
     this.gl2 = renderer.capabilities.isWebGL2
+    renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; G().note('Потеряна графика (WebGL). Восстановление…', 'bad') })
@@ -97,6 +100,7 @@ export class Engine {
     this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false })); this.dust.frustumCulled = false; scene.add(this.dust)
     createPlayer(0, 3, 58)
     initViewModel()
+    this.worldPipeline = new WorldRenderPipeline(renderer, scene, camera)
     this.applyQuality()
     this.bindEvents()
     this.ready = true
@@ -132,6 +136,7 @@ export class Engine {
     this.maxLights = q.lights
     this.lamps.forEach((l, i) => { l.visible = i < q.lights })
     X.camera.fov = G().settings.fov
+    this.worldPipeline?.configure(G().settings.quality)
     this.resize()
   }
   maxLights = 4
@@ -140,7 +145,9 @@ export class Engine {
     if (!this.canvas || !X.renderer) return
     this.titleBg?.resize(window.innerWidth, window.innerHeight)
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight
-    X.renderer.setSize(w, h, false); X.camera.aspect = w / h; X.camera.updateProjectionMatrix()
+    X.renderer.setSize(w, h, false)
+    this.worldPipeline?.resize(w, h, X.renderer.getPixelRatio())
+    X.camera.aspect = w / h; X.camera.updateProjectionMatrix()
     if (X.vmCam) { X.vmCam.aspect = w / h; X.vmCam.updateProjectionMatrix() }
   }
 
@@ -458,7 +465,8 @@ export class Engine {
     // автосохранение
     this.saveT += dt
     if (this.saveT > 150 && s.settings.autosave && !P.dead && !ui && !this.combat) { this.saveT = 0; this.saveGame('auto') }
-    X.renderer.render(X.scene, cam)
+    if (this.worldPipeline) this.worldPipeline.render(dt)
+    else X.renderer.render(X.scene, cam)
     this.renderViewModel()
   }
 
