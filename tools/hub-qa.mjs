@@ -15,7 +15,8 @@ const aoEnabled = process.env.SHOT_AO !== '0'
 // Для точного сравнения переносов: без начального игрового шага/отдачи/пыли.
 const stable = process.env.SHOT_STABLE === '1'
 if (!['low','medium','high','ultra'].includes(quality)) throw new Error('Неизвестный SHOT_QUALITY')
-const allScenes = [
+// SHOT_SCENES позволяет тому же стабильному стенду снимать другие сайты.
+const allScenes = process.env.SHOT_SCENES ? JSON.parse(readFileSync(process.env.SHOT_SCENES, 'utf8')) : [
   { id:'arrival', eye:[0,1.7,58], target:[0,2.2,35] },
   { id:'ground-entry', eye:[0,1.7,44], target:[-3,.35,28] },
   { id:'ground-crossing', eye:[8,1.7,28], target:[-7,.4,34] },

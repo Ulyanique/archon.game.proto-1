@@ -12,6 +12,7 @@
     "tests",
     "src",
     "vite.config.ts",
-    "tools/interior-scenes.ts"
+    "tools/interior-scenes.ts",
+    "tools/archive-scenes.ts"
   ]
 }
