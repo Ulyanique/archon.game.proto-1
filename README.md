@@ -36,6 +36,11 @@ Zustand, процедурный Web Audio, IndexedDB-сейвы.
 `test:desert` проверяет отсутствие городских башен в пустоши и их размещение
 только внутри города; `npm run shot:desert -- preview/desert` — четыре направления
 стартового горизонта в Chromium.
+`test:view-model` — 300 эталонных контрактов оружия от первого лица, live bindings,
+освещения, поз, RNG и освобождения ресурсов; `test:kit-cache` — 330 комбинаций
+сборок с отдельными иерархиями и общими geometry/material.
+`npm run shot:view-model -- preview/view-model` — девять моделей в трёх позах
+в Chromium; `SHOT_BASELINE` включает точное сравнение PNG и состояния моделей.
 `test:environment` — 157 эталонных контрактов атмосферы и динамических событий;
 `npm run shot:events -- preview/events` — четыре события с настоящими актёрами,
 предметами и журналом в Chromium.
