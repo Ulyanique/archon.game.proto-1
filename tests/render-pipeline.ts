@@ -7,6 +7,7 @@ import { shadowAnchor } from '../src/engine/shadow-anchor'
 import { Atmosphere } from '../src/engine/world'
 import { Engine } from '../src/engine/engine'
 import { X } from '../src/engine/ctx'
+import { useGame } from '../src/game/store'
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1.6, .08, 6500)
 let direct = 0
@@ -119,4 +120,20 @@ const first = atmosphere.sun.position.clone().sub(atmosphere.sun.target.position
 atmosphere.update(new THREE.Vector3(10.2, 1.7, 20.1), 9.5, 0, 1)
 assert.ok(atmosphere.sun.position.clone().sub(atmosphere.sun.target.position).distanceTo(first) < 1e-8, 'ходьба не меняет направление солнца')
 console.log('ok   тени: привязка в плоскости света, ошибка ≤ половины текселя, отрицательные координаты и вертикальный свет')
+
+// Загруженная титульная иллюстрация не должна скрывать работающий WebGL-pass.
+const oldRAF=globalThis.requestAnimationFrame, previousScreen=useGame.getState().screen
+let backdropUpdates=0, backdropDraws=0
+try {
+  globalThis.requestAnimationFrame=(()=>0) as typeof requestAnimationFrame
+  useGame.setState({screen:'title'})
+  const titleEngine=new Engine();titleEngine.ready=true
+  titleEngine.titleBg={update:()=>backdropUpdates++,scene,cam:camera} as any
+  X.renderer={render:()=>backdropDraws++} as unknown as THREE.WebGLRenderer
+  titleEngine.titleArtVisible=true;titleEngine.frame(16)
+  assert.equal(backdropUpdates,0);assert.equal(backdropDraws,0)
+  titleEngine.titleArtVisible=false;titleEngine.frame(32)
+  assert.equal(backdropUpdates,1);assert.equal(backdropDraws,1)
+} finally { globalThis.requestAnimationFrame=oldRAF;useGame.setState({screen:previousScreen}) }
+console.log('ok   титул: нет скрытого WebGL-прохода под иллюстрацией, резервный фон при её отказе рисуется')
 console.log('\nRENDER PIPELINE OK')

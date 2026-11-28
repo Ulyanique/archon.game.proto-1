@@ -111,6 +111,7 @@ export class Engine {
   }
 
   /** Фон титульного экрана: отдельная сцена, живёт только на экране заголовка. */
+  titleArtVisible = false
   titleBg?: TitleBackdrop
   async startTitleBackdrop() {
     try {
@@ -317,7 +318,13 @@ export class Engine {
     this.lock()
     return true
   }
-  quitToTitle() { this.running = false; useGame.setState({ screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null }); this.unlock() }
+  quitToTitle() {
+    this.running = false
+    useGame.setState({ screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null })
+    this.unlock()
+    // newGame освобождает резервную сцену; она нужна снова при отказе иллюстрации.
+    if (!this.titleBg) void this.startTitleBackdrop()
+  }
 
   // ───── цикл ─────
   frame = (t: number) => {
@@ -327,6 +334,8 @@ export class Engine {
     if (this.contextLost) return
     const s = G()
     if (!this.running || s.screen !== 'game') {
+      // Не рисуем невидимую WebGL-сцену под загруженной непрозрачной иллюстрацией.
+      if (s.screen === 'title' && this.titleArtVisible) return
       if (s.screen === 'title' && this.titleBg) {
         this.titleBg.update(Math.min(0.05, dt))
         X.renderer.render(this.titleBg.scene, this.titleBg.cam)

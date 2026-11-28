@@ -33,7 +33,8 @@ await show('hud', <Hud />)
   await show('title', <Title ready />)
   const html = root.innerHTML
   const has = (s: string) => html.includes(s)
-  const okT = has('ARCHON') && has('Новая игра') && has('Продолжить') && has('Об игре')
+  const labels = [...root.querySelectorAll('nav[aria-label="Главное меню"] button')].map(b => b.getAttribute('aria-label'))
+  const okT = has('ARCHON') && ['Новая игра','Продолжить','Загрузить игру','Настройки','Управление','О проекте'].every(label => labels.includes(label)) && labels.length === 6
   console.log(okT ? 'OK   title: меню собрано' : 'ERR  title: меню пустое', html.length)
   if (!okT) bad++
   // без сохранений «Продолжить» заблокировано

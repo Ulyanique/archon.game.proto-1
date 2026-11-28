@@ -44,6 +44,26 @@ try {
   await act(async () => { button('Новая игра').click() })
   assert.equal(node.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Новая игра')
   await key('Escape')
+  assert.equal(node.querySelectorAll('nav[aria-label="Главное меню"] button').length, 6)
+  await key('h', 'KeyH')
+  assert.equal(node.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Управление')
+  assert.ok(node.querySelector('[role="dialog"]')?.textContent?.includes('WASD'))
+  assert.ok(node.querySelector('.title-shell')?.hasAttribute('inert'))
+  await key('Escape'); await key('a', 'KeyA')
+  assert.equal(node.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'О проекте')
+  await key('Escape')
+  const image = node.querySelector<HTMLImageElement>('.title-art')!
+  assert.ok(image && image.alt === '' && image.getAttribute('aria-hidden') === 'true')
+  await act(async () => { image.dispatchEvent(new window.Event('load')) })
+  assert.equal(engine.titleArtVisible, true)
+  await act(async () => { image.dispatchEvent(new window.Event('error')) })
+  assert.equal(engine.titleArtVisible, false, 'ошибка иллюстрации возвращает WebGL-фон')
+  assert.ok(!image.classList.contains('is-ready'))
+  for(const b of node.querySelectorAll<HTMLButtonElement>('nav button')){
+    assert.ok(b.getAttribute('aria-label') && b.getAttribute('aria-keyshortcuts'))
+    assert.ok(node.querySelector('#'+b.getAttribute('aria-describedby')))
+  }
+  console.log('ok   шесть рабочих пунктов, управление/о проекте, описания/горячие клавиши, загрузка и отказ иллюстрации')
   console.log('ok   запуск, блокировка пустых сохранений, стрелки, фокус, Tab и Esc')
 
   await act(async () => { useGame.setState({ screen: 'game' }) })
