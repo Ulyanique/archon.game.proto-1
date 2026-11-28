@@ -25,6 +25,9 @@ Zustand, процедурный Web Audio, IndexedDB-сейвы.
 `test:generation` — 801 контракт генерации локаций/чанков и создания актёров;
 `npm run shot:archive -- preview/archive` — три стабильных ракурса Объекта К
 в настоящем Chromium (`SHOT_URL` задаёт адрес production preview).
+`test:interaction` — 916 точных трасс движения/диалогов/дверей/предметов;
+`npm run shot:runtime -- preview/runtime` — клавиатура, физика, дверь, подбор
+и настоящий React-диалог в Chromium.
 
 ## Быстрый старт
 
