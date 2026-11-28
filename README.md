@@ -28,6 +28,9 @@ Zustand, процедурный Web Audio, IndexedDB-сейвы.
 `test:interaction` — 916 точных трасс движения/диалогов/дверей/предметов;
 `npm run shot:runtime -- preview/runtime` — клавиатура, физика, дверь, подбор
 и настоящий React-диалог в Chromium.
+`test:panels-ui` — 29 эталонных состояний карты/настроек/торговли/терминала/взлома
+(DOM, Canvas2D и эффекты); `npm run shot:panels -- preview/panels` — 12 кадров
+и действия через настоящий UI. `SHOT_BASELINE=<папка>` включает пиксельное сравнение.
 
 ## Быстрый старт
 

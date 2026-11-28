@@ -1,0 +1,25 @@
+// Эталон bec24a9 снят до переноса; suites разделены по панелям.
+import './jsdomsetup'
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { testPanel as hacking } from './panels/hacking'
+import { cleanup, errors, install, result } from './panels/harness'
+import { testPanel as map } from './panels/map'
+import { testPanel as settings } from './panels/settings'
+import { testPanel as shop } from './panels/shop'
+import { testPanel as terminal } from './panels/terminal'
+try {
+  install()
+  await map()
+  await settings()
+  await shop()
+  await terminal()
+  await hacking()
+  assert.deepEqual(errors, [])
+  const fixture = new URL('./fixtures/panels-ui.json', import.meta.url)
+  if (process.env.RECORD_PANELS === '1') writeFileSync(fixture, JSON.stringify(result, null, 2) + '\n')
+  else assert.deepEqual(result, JSON.parse(readFileSync(fixture, 'utf8')), 'Изменены DOM, команды Canvas2D или побочные эффекты UI')
+  console.log(`PANELS UI OK: ${Object.keys(result).length} точных состояний bec24a9 и реальные действия`)
+} finally {
+  await cleanup()
+}
