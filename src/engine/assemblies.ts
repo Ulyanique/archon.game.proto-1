@@ -33,9 +33,9 @@ export class Parts {
     mesh.castShadow = true; mesh.receiveShadow = true; this.g.add(mesh); return mesh
   }
   box(name: string, m: THREE.Material, size: number[], pos: number[], rot: number[] = []) { return this.add(name, box, m, size, pos, rot) }
-  round(name: string, m: THREE.Material, size: number[], pos: number[], radius = .025) {
-    const key = `round:${size}:${radius}`
-    return this.add(name, geo(key, () => new RoundedBoxGeometry(size[0], size[1], size[2], 2, radius)), m, [1, 1, 1], pos)
+  round(name: string, m: THREE.Material, size: number[], pos: number[], radius = .025, segments = 2) {
+    const key = `round:${size}:${radius}:${segments}`
+    return this.add(name, geo(key, () => new RoundedBoxGeometry(size[0], size[1], size[2], segments, radius)), m, [1, 1, 1], pos)
   }
   cylinder(name: string, m: THREE.Material, r: number, h: number, pos: number[], rot: number[] = []) { return this.add(name, cyl, m, [r, h, r], pos, rot) }
   beam(name: string, m: THREE.Material, a: number[], b: number[], radius: number, taper = 1) {
@@ -137,6 +137,25 @@ export function kitMesh(kind: KitKind, variant = 0): THREE.Group {
     p.box('lettering', label(text), [2.72, .62, .005], [0, 0, .04])
     for (const x of [-1.3, 1.3]) p.cylinder('sign-bolt', enamel, .02, .016, [x, .26, .048], [Math.PI / 2, 0, 0])
   } else switch (kind) {
+    case 'civicBench': {
+      const concrete = finishMaterial('castConcrete'), steel = finishMaterial('paintedSteel', '#4d6157')
+      for (const x of [-.83, .83]) {
+        p.round('precast-foot', concrete, [.3, .43, .64], [x, .215, 0], .025, 1)
+        p.box('seat-bracket', steel, [.4, .035, .58], [x, .438, 0])
+        p.box('back-stay', steel, [.045, .73, .05], [x, .67, -.3], [-.12, 0, 0])
+        for (const z of [-.22, .22]) p.cylinder('anchor-bolt', metal, .018, .016, [x, .465, z])
+        p.beam('arm-post', steel, [x, .47, .17], [x, .71, .17], .02)
+        p.round('arm-rest', wood, [.09, .045, .53], [x, .73, -.03], .018, 1)
+      }
+      for (let i = 0; i < 5; i++) p.round('seat-board', wood, [2.18, .055, .105], [0, .482, -.24 + i * .12], .009, 1)
+      for (let i = 0; i < 3; i++) p.round('back-board', wood, [2.18, .13, .055], [0, .69 + i * .15, -.32 - i * .018], .009, 1)
+      break
+    }
+    case 'drainChannel':
+      p.box('drain-recess', dark, [2.1, .012, .2], [0, .017, 0])
+      for (const z of [-.1, .1]) p.box('drain-frame', metal, [2.16, .025, .025], [0, .024, z])
+      for (let i = 0; i < 36; i++) p.box('grate-bar', metal, [.022, .018, .18], [-1.025 + i * .0585, .029, 0])
+      break
     case 'pallet':
       for(const x of [-.54,0,.54])p.box('pallet-runner',wood,[.11,.09,.88],[x,.055,0])
       for(let i=0;i<6;i++)p.box('pallet-deck-board',wood,[1.3,.035,.13],[0,.122,-.375+i*.15])

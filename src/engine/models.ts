@@ -1,5 +1,6 @@
 // Процедурные модели: люди, роботы, звери, объекты мира, оружие от первого лица
 import * as THREE from 'three'
+import { noticeboardAssembly } from './noticeboard'
 import { generatorAssembly } from './generator-assembly'
 import { detailedDevice } from './device-assemblies'
 import { consoleAssembly, batchStaticAssembly } from './assemblies'
@@ -301,19 +302,13 @@ export function furnitureMesh(kind: string): THREE.Group | null {
 }
 
 export function deviceMesh(dev: string): { g: THREE.Group; size: [number, number, number]; light?: THREE.Mesh } {
+  if (dev === 'jobs') return noticeboardAssembly()
   if (dev === 'generator') return generatorAssembly()
   if (dev === 'vending' || dev === 'medstation') return detailedDevice(dev)
   const g = new THREE.Group(); let size: [number, number, number] = [1, 1.4, 1]; let light: THREE.Mesh | undefined
   switch (dev) {
     case 'intercom': g.add(bx(std('#222', { m: 0.7 }), 0.3, 0.45, 0.2, 0, 1.3, 0)); light = bx(std('#400', { e: '#ff3a2a', ei: 2.4 }), 0.08, 0.08, 0.03, 0, 1.45, 0.11); g.add(light); g.add(bx(std('#222', { m: 0.7 }), 0.1, 1.1, 0.1, 0, 0.55, -0.05)); size = [0.3, 1.5, 0.3]; break
     case 'breaker_ext': case 'breaker_main': g.add(bx(std('#3a3d40', { m: 0.7 }), 0.8, 1.3, 0.3, 0, 0.9, 0)); g.add(bx(std('#c33'), 0.1, 0.5, 0.1, 0, 1.0, 0.2)); light = bx(std('#300', { e: '#ff6a2a', ei: 2 }), 0.1, 0.1, 0.04, 0.25, 1.4, 0.16); g.add(light); size = [0.8, 1.3, 0.3]; break
-    case 'jobs': {
-      g.add(bx(std('#4a3a2a', { m: 0.9 }), 2.2, 1.4, 0.14, 0, 1.2, 0))
-      g.add(bx(std('#2a2620', { m: 0.6 }), 2.06, 1.26, 0.06, 0, 1.2, 0.06))
-      for (let i = 0; i < 4; i++) g.add(bx(std('#d8cba8', { m: 0.95 }), 0.42, 0.4, 0.02, -0.7 + (i % 2) * 1.4, 1.45 - Math.floor(i / 2) * 0.5, 0.1))
-      light = bx(std('#320', { e: '#ffc856', ei: 1.6 }), 0.1, 0.1, 0.04, 0.95, 1.75, 0.12); g.add(light)
-      size = [2.2, 1.9, 0.2]; break
-    }
     case 'router': g.add(bx(std('#1a1c1e', { m: 0.7 }), 2.4, 1.0, 0.8, 0, 0.5, 0)); for (const x of [-0.7, 0, 0.7]) g.add(bx(std('#102018', { e: '#ffb040', ei: 1.4 }), 0.55, 0.35, 0.05, x, 1.1, 0.25)); light = bx(std('#300', { e: '#ffb040', ei: 2 }), 0.1, 0.1, 0.04, 1.0, 0.9, 0.42); g.add(light); size = [2.4, 1.2, 0.8]; break
     default: g.add(bx(std('#555'), 0.5, 0.5, 0.5, 0, 0.25, 0)); break
   }

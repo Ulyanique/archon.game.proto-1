@@ -136,7 +136,7 @@ export class World {
       const lx = s.x - ox, lz = s.z - oz
       switch (s.k) {
         case 'paving': {
-          const fm=pavingMaterial(), gg=pavingGeometry(s.sx,s.sz,s.seed)
+          const fm=pavingMaterial(), gg=pavingGeometry(s.sx,s.sz,s.seed,s.edgeWear??1)
           _q.setFromEuler(_e.set(0,s.ry??0,0));_m.compose(_p.set(lx,s.y,lz),_q,_s);gg.applyMatrix4(_m)
           furnMats.set(fm.uuid,fm);push('furn:'+fm.uuid,gg);break
         }

@@ -7,9 +7,10 @@ export function pavingMaterial(){
   if(!material){material=finishMaterial('castConcrete').clone();material.name='salvaged-paving';material.vertexColors=true;material.userData.groundDetail=true}
   return material
 }
-/** Нижняя кромка .002, верх .055 м. Коллизия — низкий консервативный конверт. */
-export function pavingGeometry(width:number,length:number,seed:number){
-  const r=mulberry(seed),w=width/2,d=length/2,cut=()=>.035+r()*.11
+/** Нижняя кромка .002, верх .055 м. Коллизия — низкий консервативный конверт.
+ * edgeWear .1–1 задаёт глубину сколов; короткие кромки не самопересекаются. */
+export function pavingGeometry(width:number,length:number,seed:number,edgeWear=1){
+  const r=mulberry(seed),w=width/2,d=length/2,cut=()=>Math.min(width*.2,length*.2,.035+r()*.11)*Math.max(.1,Math.min(1,edgeWear))
   const a=cut(),b=cut(),c=cut(),e=cut()
   const outline=[[-w+a,-d],[w-b,-d],[w,-d+b],[w,d-c],[w-c,d],[-w+e,d],[-w,d-e],[-w,-d+a]]
   const pos:number[]=[],uv:number[]=[],colors:number[]=[],tone=.63+r()*.16

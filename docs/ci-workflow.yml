@@ -44,6 +44,8 @@ jobs:
         run: npm run test:weathering
       - name: Грунт и мощение (маски, геометрия, ходьба, звук и выгрузка)
         run: npm run test:ground
+      - name: Центральная площадь (модули, стенд, маршруты и выгрузка)
+        run: npm run test:square
       - name: Бытовые циклы NPC (маршруты Rapier, занятия и диалог)
         run: npm run test:routines
       - name: Звуки шагов (тембры, походки, контакт Rapier)

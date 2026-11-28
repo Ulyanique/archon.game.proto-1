@@ -66,7 +66,7 @@ for(const kind of ['pallet','roadsideRubble'] as const){
   a.traverse(o=>{if(o instanceof THREE.Mesh){meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;if(o.userData.ownedAssemblyGeometry){owned++;o.geometry.addEventListener('dispose',()=>freed++)}}})
   assert.ok(meshes<=2 && triangles<1000);disposeAssembly(a);assert.equal(owned,freed)
 }
-const specs=[...siteSpecsFor(siteForCell(0,0)!).values()].flat(),slabs=specs.filter(s=>s.k==='paving')
+const specs=[...siteSpecsFor(siteForCell(0,0)!).values()].flat(),slabs=specs.filter(s=>s.k==='paving' && !s.id.startsWith('hub:square:'))
 assert.equal(slabs.length,HUB_PATHS.reduce((n,[ax,az,bx,bz])=>n+Math.ceil(Math.hypot(bx-ax,bz-az)/2.5),0))
 assert.ok(specs.some(s=>s.k==='prop' && s.type==='crate' && s.x===-7.4 && s.z===29.6 && s.y===.64))
 assert.ok(!specs.some(s=>s.k==='prop' && s.x===4 && s.z===30))

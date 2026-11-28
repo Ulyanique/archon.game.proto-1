@@ -1,5 +1,6 @@
 // Авторская логика участка использует те же сборки, что могут использовать proc-сайты.
 // Новые ID имеют свой namespace; старые динамические объекты не перенумеровываются.
+import { hubSquare } from './hub-square'
 import { clinicWeathering } from './clinic-weathering'
 import type { Spec } from './sites'
 import type { KitKind } from './kit-contract'
@@ -37,7 +38,10 @@ export function upgradeHub(source: Spec[], sourceShells: HubShell[]): Spec[] {
   }
   // Небольшой остров мощения вместо бетонного ковра 56×56 м.
   const plaza = out.find((s) => s.k === 'box' && s.mat === 'plaza')!
-  Object.assign(plaza, { sx: 15, sz: 16, y: .025, sy: .05 })
+  Object.assign(plaza, { sx: 15, sz: 16, y: .005, sy: .01, mat: 'ground', solid: false })
+  // У старых блоков остаются ID, но нет ни меша, ни невидимой коллизии.
+  for (const s of out) if (s.k === 'box' && ((s.x === 14 && s.z === 4 && s.sx === 3.2) || (s.x === 6 && s.z === 8 && s.sx === 2))) { s.hidden = true; s.solid = false }
+  out.push(...hubSquare())
   const path = (ax: number, az: number, bx: number, bz: number, width: number) => {
     const len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 2.5)
     for (let i = 0; i < n; i++) {
