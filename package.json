@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "test": "npm run typecheck && npm run test:modularity && npm run test:modules && npm run test:catalogs && npm run test:engine && npm run test:generation && npm run test:interaction && npm run test:balance && npm run test:sandbox && npm run test:nav && npm run test:anim && npm run test:titlebg && npm run test:title-ui && npm run test:inventory-ui && npm run test:panels-ui && npm run test:creation && npm run test:visual && npm run test:desert && npm run test:render && npm run test:interiors && npm run test:hub && npm run test:weathering && npm run test:ground && npm run test:square && npm run test:routines && npm run test:audio && npm run test:audio-runtime && npm run test:ui && npm run test:sim",
+    "test": "npm run typecheck && npm run test:modularity && npm run test:modules && npm run test:catalogs && npm run test:engine && npm run test:generation && npm run test:environment && npm run test:interaction && npm run test:balance && npm run test:sandbox && npm run test:nav && npm run test:anim && npm run test:titlebg && npm run test:title-ui && npm run test:inventory-ui && npm run test:panels-ui && npm run test:creation && npm run test:visual && npm run test:desert && npm run test:render && npm run test:interiors && npm run test:hub && npm run test:weathering && npm run test:ground && npm run test:square && npm run test:routines && npm run test:audio && npm run test:audio-runtime && npm run test:ui && npm run test:sim",
     "test:ui": "tsx --tsconfig tsconfig.test.json tests/ui2.tsx",
     "test:sim": "tsx --tsconfig tsconfig.test.json tests/harness.ts",
     "test:balance": "tsx --tsconfig tsconfig.test.json tests/balance.ts",
@@ -50,7 +50,9 @@
     "test:audio-runtime": "tsx --tsconfig tsconfig.test.json tests/audio-runtime.ts",
     "shot:audio": "node tools/audio-qa.mjs",
     "test:desert": "tsx --tsconfig tsconfig.test.json tests/desert-skyline.ts",
-    "shot:desert": "node tools/desert-qa.mjs"
+    "shot:desert": "node tools/desert-qa.mjs",
+    "test:environment": "tsx --tsconfig tsconfig.test.json tests/environment-runtime.ts",
+    "shot:events": "node tools/events-qa.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d": "^0.21.0",

@@ -36,6 +36,9 @@ Zustand, процедурный Web Audio, IndexedDB-сейвы.
 `test:desert` проверяет отсутствие городских башен в пустоши и их размещение
 только внутри города; `npm run shot:desert -- preview/desert` — четыре направления
 стартового горизонта в Chromium.
+`test:environment` — 157 эталонных контрактов атмосферы и динамических событий;
+`npm run shot:events -- preview/events` — четыре события с настоящими актёрами,
+предметами и журналом в Chromium.
 `test:panels-ui` — 29 эталонных состояний карты/настроек/торговли/терминала/взлома
 (DOM, Canvas2D и эффекты); `npm run shot:panels -- preview/panels` — 12 кадров
 и действия через настоящий UI. `SHOT_BASELINE=<папка>` включает пиксельное сравнение.

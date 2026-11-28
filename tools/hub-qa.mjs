@@ -124,7 +124,12 @@ try {
       // Один синхронный кадр; за dt=1 интерполяция света успевает установиться.
       const renderer=X.renderer, reset=renderer.info.autoReset
       renderer.info.autoReset=false; renderer.info.reset()
-      engine.render(1, 1, true)
+      // Даже при фиксированном X.now у ламп есть 6% случайный провал питания.
+      // Устраняем его только в стабильном QA-кадре, не меняя код/случайность игры.
+      const random = Math.random
+      if (globalThis.__qaStable) Math.random = () => 0.5
+      try { engine.render(1, 1, true) }
+      finally { Math.random = random }
       const frame={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures}
       renderer.info.autoReset=reset
       const pipeline=engine.worldPipeline, ao=pipeline?.ao
