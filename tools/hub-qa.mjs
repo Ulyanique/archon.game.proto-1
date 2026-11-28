@@ -136,6 +136,7 @@ try {
         assigned: engine.assigned.map((l) => ({ ...l })),
         lights: engine.lamps.filter((l) => l.intensity > 0).map((l) => ({ position: l.position.toArray(), intensity: l.intensity, distance: l.distance })),
         chunks: X.world.chunks.size,
+        megaStructures: X.mega.built.size,
       }
     }, scene)
     const path = join(out, `${scene.id}.png`)

@@ -94,7 +94,8 @@ const sil = mega.silMat.color
 const fogC = new THREE.Color('#9a9384')
 ok(sil.r < fogC.r * 0.8, 'силуэт мега-структуры темнее дымки', `${sil.getHexString()} vs ${fogC.getHexString()}`)
 ok(sil.getHex() !== 0x000000, 'силуэт не абсолютно чёрный')
-ok(mega.built.size > 0, 'мега-структуры строятся', `${mega.built.size} шт`)
+ok(mega.built.size === 0, 'в стартовой пустыне нет городских мега-структур', `${mega.built.size} шт`)
+// Построение всех трёх моделей в городе и их выгрузку проверяет test:desert.
 
 // ── 4. Мебель: набор предметов существует и не пустой ────────────────────
 const kinds = ['table', 'chair', 'shelf', 'bed', 'lockerbank', 'desk', 'cratebox', 'stove', 'barrelfire']
