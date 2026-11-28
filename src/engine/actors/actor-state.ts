@@ -1,0 +1,20 @@
+import * as THREE from 'three'
+// Только внутреннее состояние; экземпляр не делится между сущностями.
+export class ActorRuntime {
+  coverFrom = new THREE.Vector3()
+
+  routineBlend = 0
+
+  routineArm = 0
+
+  cargo?: THREE.Object3D
+
+  clipboard?: THREE.Group
+
+  reachT = 0
+  reachClear = true
+  reachGoal: [number, number] = [0, 0]
+
+  gh = 0
+  ghT = 0
+}

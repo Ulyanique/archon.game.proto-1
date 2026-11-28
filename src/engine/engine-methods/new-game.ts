@@ -1,0 +1,50 @@
+import { startingKit } from '../../game/creation'
+import { derived, type Character } from '../../game/rules'
+import { useGame } from '../../game/store'
+import type { Engine } from '../engine'
+export function EngineNewGame(this: Engine, ch: Character): void {
+  const kit = startingKit(ch)
+  const d = derived(ch)
+  useGame.setState({
+    character: { ...ch, skillPoints: 0, perkPoints: 0 },
+    hp: d.hpMax,
+    stamina: d.staminaMax,
+    ap: d.apMax,
+    hunger: 0,
+    thirst: 0,
+    rad: 0,
+    bleeding: false,
+    infection: false,
+    inventory: kit.inventory,
+    equipped: kit.equipped,
+    quick: ['w_pistol', 'w_crowbar', 'm_stim', 'm_bandage', null, null, null, null],
+    mags: { w_pistol: 12, w_smg: 30, w_shotgun: 6 },
+    cond: {},
+    money: kit.money,
+    flags: { power: 0.35 },
+    quests: {},
+    rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 },
+    lore: ['archon'],
+    discovered: [],
+    companion: { id: 'kira', active: false, approval: 0, waiting: false, present: false },
+    time: 9.5,
+    economy: { energy: 0.25, food: 0, water: 0, metal: 0, electronics: 0, medical: 0 },
+    stats: { kills: 0, peaceful: 0, secrets: 0 },
+    log: [],
+    notes: [],
+    gameOver: false,
+    tactical: false,
+    dialogue: null,
+    terminal: null,
+    shop: null,
+    menu: null,
+    paused: false,
+    screen: 'game',
+    intro: true,
+    target: null,
+    hacked: {},
+  })
+  this.stopTitleBackdrop()
+  this.reset({ x: 0, y: 0, z: 58, yaw: 0, pitch: 0 }, {})
+  this.introRemaining = 14
+}

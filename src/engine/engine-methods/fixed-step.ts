@@ -1,0 +1,25 @@
+import { stepProjectiles } from '../combat'
+import { X } from '../ctx'
+import type { Engine } from '../engine'
+import { stepPropLogic, syncProps, updateDoors, updateLifts, updateSecrets } from '../interact'
+import { stepPlayer } from '../player'
+export function EngineFixedStep(this: Engine, dt: number): void {
+  X.now += dt
+  updateLifts(dt)
+  updateDoors(dt)
+  updateSecrets(dt)
+  stepPlayer(dt)
+  const P = X.player
+  for (const a of X.actors) {
+    const dx = a.pos.x - P.pos.x,
+      dz = a.pos.z - P.pos.z
+    if (a.kind === 'companion' || dx * dx + dz * dz < 120 * 120) a.update(dt)
+  }
+  stepProjectiles(dt)
+  stepPropLogic(dt)
+  X.phys.step()
+  syncProps()
+  X.noises = X.noises.filter((n) => X.now - n.t < 1.2)
+  this.tutorial()
+  this.events.update()
+}

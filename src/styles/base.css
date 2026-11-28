@@ -1,0 +1,192 @@
+:root {
+  --amber: #d9962b;
+  --green: #6fa86a;
+  --red: #c0463a;
+  --ink: #0a0c0d;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #050607;
+  overflow: hidden;
+}
+body {
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color: #cfd2c8;
+  user-select: none;
+  -webkit-user-select: none;
+}
+canvas#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.vignette {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.55) 100%);
+}
+.scan {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.06) 0 1px, transparent 1px 3px);
+  mix-blend-mode: multiply;
+}
+.panel {
+  background: linear-gradient(180deg, rgba(18, 20, 19, 0.94), rgba(10, 11, 11, 0.94));
+  border: 1px solid rgba(217, 150, 43, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.6) inset,
+    0 8px 40px rgba(0, 0, 0, 0.6);
+}
+.panel-t {
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: var(--amber);
+}
+.btn {
+  border: 1px solid rgba(217, 150, 43, 0.45);
+  padding: 6px 12px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e8d9b0;
+  background: rgba(217, 150, 43, 0.06);
+  transition: all 0.12s;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) {
+  background: rgba(217, 150, 43, 0.22);
+  border-color: var(--amber);
+  color: #fff;
+}
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.btn.good {
+  border-color: rgba(111, 168, 106, 0.6);
+  color: #cfe8c8;
+  background: rgba(111, 168, 106, 0.08);
+}
+.btn.good:hover:not(:disabled) {
+  background: rgba(111, 168, 106, 0.25);
+}
+.btn.bad {
+  border-color: rgba(192, 70, 58, 0.6);
+  color: #f0c8c0;
+  background: rgba(192, 70, 58, 0.08);
+}
+.row:hover {
+  background: rgba(217, 150, 43, 0.09);
+}
+.row.sel {
+  background: rgba(217, 150, 43, 0.18);
+  box-shadow: inset 2px 0 0 var(--amber);
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(217, 150, 43, 0.35);
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.4);
+}
+@keyframes flick {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  47% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+  53% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+}
+.flick {
+  animation: flick 5s infinite;
+}
+@keyframes noteIn {
+  from {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.note {
+  animation: noteIn 0.25s ease-out;
+}
+@keyframes fadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  15% {
+    opacity: 1;
+    transform: none;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes glitch {
+  0%,
+  92%,
+  100% {
+    transform: none;
+    text-shadow: 0 0 20px rgba(217, 150, 43, 0.5);
+  }
+  93% {
+    transform: translateX(-3px);
+    text-shadow:
+      3px 0 #c0463a,
+      -3px 0 #6fa86a;
+  }
+  95% {
+    transform: translateX(3px);
+  }
+  97% {
+    transform: translateX(-1px);
+  }
+}
+.glitch {
+  animation: glitch 6s infinite;
+}
+@keyframes hurt {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.crt {
+  background: radial-gradient(ellipse at center, #0b1a12 0%, #040a07 100%);
+  color: #5dff9a;
+  text-shadow: 0 0 6px rgba(93, 255, 154, 0.6);
+}
+.crt .t-sel {
+  background: rgba(93, 255, 154, 0.18);
+}

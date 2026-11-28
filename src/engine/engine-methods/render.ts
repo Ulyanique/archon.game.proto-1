@@ -1,0 +1,80 @@
+import * as THREE from 'three'
+import { markScouted } from '../../game/jobs'
+import { derived } from '../../game/rules'
+import { G } from '../../game/store'
+import { audio, type AudioState } from '../audio'
+import { X, updateFx } from '../ctx'
+import type { Engine } from '../engine'
+import { renderProps, updateTerminalsGlow } from '../interact'
+import { mat } from '../materials'
+import { noise2, smooth } from '../noise'
+import { currentWeapon, down, eyeOffset, updateViewModel } from '../player'
+import { radAt, siteAt } from '../terrain'
+export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolean): void {
+  const s = G()
+  const P = X.player
+  const cam = X.camera
+  // позиция камеры
+  const tgtEye = eyeOffset()
+  this.eyeY += (tgtEye - this.eyeY) * Math.min(1, dt * 14)
+  const px = P.prev.x + (P.pos.x - P.prev.x) * alpha,
+    py = P.prev.y + (P.pos.y - P.prev.y) * alpha,
+    pz = P.prev.z + (P.pos.z - P.prev.z) * alpha
+  const bob = P.moving ? Math.sin(P.legT * 1.0) * (P.sprint ? 0.045 : 0.025) : 0
+  const w = currentWeapon()
+  cam.position.set(px, py + this.eyeY + bob, pz)
+  if (P.dead) {
+    this.deathT += dt
+    cam.position.y = py + 0.2 + Math.max(0, 0.5 - this.deathT)
+    cam.rotation.set(Math.min(0.2, P.pitch), P.yaw, Math.min(1.4, this.deathT * 1.2), 'YXZ')
+  } else
+    cam.rotation.set(P.pitch + P.recoil * 0.012, P.yaw, (P.moving ? Math.cos(P.legT * 0.5) * 0.004 : 0) + (down('crouch') ? 0 : 0), 'YXZ')
+  // FOV
+  const baseFov = s.settings.fov
+  const targetFov = P.aiming && !P.dead ? baseFov / Math.max(1.1, w.zoom) : baseFov + (P.sprint ? 5 : 0)
+  cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 12)
+  cam.updateProjectionMatrix()
+  // игровые объекты
+  for (const a of X.actors) a.render(alpha, dt)
+  renderProps(alpha)
+  updateViewModel(dt)
+  updateFx(dt)
+  updateTerminalsGlow(X.now)
+  // мир
+  X.world.update(P.pos.x, P.pos.z, ui ? 0 : 1)
+  X.world.updateFires(dt)
+  X.atmo.storm = smooth(0.2, 0.55, noise2(s.time * 0.05, 3.3)) * 0.8
+  const rad = radAt(P.pos.x, P.pos.z)
+  X.atmo.update(cam.position, s.time, rad, dt)
+  X.mega.update(P.pos.x, P.pos.z, X.atmo.fogCol, X.atmo.night)
+  this.updateDust(dt)
+  this.updateLights(dt)
+  mat('bio')
+  ;(mat('bio') as THREE.MeshStandardMaterial).emissiveIntensity = s.flags.archive_dead ? 0.03 : 0.45 + Math.sin(X.now * 1.5) * 0.1
+  this.interact(dt)
+  this.hud(dt)
+  // музыка и аудио
+  const site = siteAt(P.pos.x, P.pos.z)
+  const inSite = site && Math.hypot(P.pos.x - site.x, P.pos.z - site.z) < site.r + 10
+  if (inSite && site.type !== 'hub') markScouted(site.type)
+  const as: AudioState = {
+    threat: this.threatSmooth,
+    combat: this.combat,
+    night: X.atmo.night,
+    rad,
+    indoor: this.isIndoor(),
+    zone: inSite ? (site!.type === 'hub' || site!.type === 'hamlet' ? 'settlement' : site!.type === 'archive' ? 'archon' : 'wild') : 'wild',
+    hp: s.hp / derived(s.character).hpMax,
+    moving: P.moving,
+  }
+  audio.update(dt, as)
+  // автосохранение
+  this.saveT += dt
+  if (this.saveT > 150 && s.settings.autosave && !P.dead && !ui && !this.combat) {
+    this.saveT = 0
+    this.saveGame('auto')
+  }
+  if (this.worldPipeline) this.worldPipeline.render(dt)
+  else X.renderer.render(X.scene, cam)
+  this.renderViewModel()
+}

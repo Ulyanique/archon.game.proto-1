@@ -1,0 +1,514 @@
+{
+  "App.tsx": [
+    "default"
+  ],
+  "engine/actors.ts": [
+    "Actor",
+    "addItem",
+    "dangerTier",
+    "flag",
+    "hasItem",
+    "removeActorsOfChunk",
+    "removeCompanion",
+    "spawnCompanion",
+    "spawnEnemy",
+    "spawnNpc"
+  ],
+  "engine/anim.ts": [
+    "AnimClip",
+    "AnimInput",
+    "AnimStateMachine",
+    "BLEND_TIME",
+    "Pose",
+    "pickClip"
+  ],
+  "engine/assemblies.ts": [
+    "Parts",
+    "batchStaticAssembly",
+    "bulbFixture",
+    "consoleAssembly",
+    "disposeAssembly",
+    "humanDoorLeaf",
+    "kitMesh",
+    "label"
+  ],
+  "engine/audio.ts": [
+    "AudioState",
+    "ambienceLevels",
+    "audio"
+  ],
+  "engine/clinic-weathering.ts": [
+    "clinicWeathering"
+  ],
+  "engine/combat.ts": [
+    "damagePlayer",
+    "dropLoot",
+    "explode",
+    "fireProjectile",
+    "impulseProp",
+    "makeCorpse",
+    "onKill",
+    "stepProjectiles"
+  ],
+  "engine/ctx.ts": [
+    "Ctx",
+    "Interactable",
+    "PlayerState",
+    "Projectile",
+    "Prop",
+    "V3",
+    "X",
+    "flashLight",
+    "makeNoise",
+    "sparks",
+    "updateFx"
+  ],
+  "engine/device-assemblies.ts": [
+    "DetailedDevice",
+    "detailedDevice"
+  ],
+  "engine/engine.ts": [
+    "Engine",
+    "QUALITY",
+    "engine"
+  ],
+  "engine/events.ts": [
+    "WorldEvents"
+  ],
+  "engine/finishes.ts": [
+    "FINISH_SIZE",
+    "Finish",
+    "FinishPixels",
+    "finishMaterial",
+    "finishPixels"
+  ],
+  "engine/generator-assembly.ts": [
+    "generatorAssembly"
+  ],
+  "engine/ground-surfaces.ts": [
+    "GroundLayer",
+    "groundLayerPixels",
+    "groundMaskPixels",
+    "hubGroundMaterial"
+  ],
+  "engine/hub-ground-layout.ts": [
+    "HUB_PATHS",
+    "allowsHubGrass",
+    "hubGroundWeights",
+    "segmentDistance"
+  ],
+  "engine/hub-layout.ts": [
+    "HUB_BUILDINGS",
+    "hubRelief",
+    "rotateXZ"
+  ],
+  "engine/hub-square.ts": [
+    "hubSquare"
+  ],
+  "engine/hub-upgrade.ts": [
+    "HubShell",
+    "upgradeHub"
+  ],
+  "engine/interact.ts": [
+    "despawnChunk",
+    "removeItem",
+    "removeProp",
+    "renderProps",
+    "spawnDrop",
+    "spawnProp",
+    "spawnSpec",
+    "stepPropLogic",
+    "syncProps",
+    "updateDoors",
+    "updateLifts",
+    "updateSecrets",
+    "updateTerminalsGlow"
+  ],
+  "engine/kit-contract.ts": [
+    "KitCollider",
+    "KitKind",
+    "kitColliders"
+  ],
+  "engine/materials.ts": [
+    "MatId",
+    "boxGeo",
+    "mat",
+    "materials"
+  ],
+  "engine/models.ts": [
+    "ActorModel",
+    "barrelMesh",
+    "crateMesh",
+    "deviceMesh",
+    "disposeWeaponModel",
+    "doorMesh",
+    "drone",
+    "furnitureMesh",
+    "hound",
+    "humanoid",
+    "lockerMesh",
+    "pickupMesh",
+    "std",
+    "swarmBeast",
+    "terminalMesh",
+    "turret",
+    "weaponModel"
+  ],
+  "engine/navgrid.ts": [
+    "NAV_CELL",
+    "findNavPath",
+    "isWalkable",
+    "navLineClear",
+    "navReset",
+    "navStats"
+  ],
+  "engine/noise.ts": [
+    "fbm",
+    "hash2",
+    "hashStr",
+    "mulberry",
+    "noise2",
+    "ridged",
+    "smooth"
+  ],
+  "engine/noticeboard.ts": [
+    "noticeboardAssembly"
+  ],
+  "engine/paving.ts": [
+    "pavingGeometry",
+    "pavingMaterial"
+  ],
+  "engine/physics.ts": [
+    "Owner",
+    "Physics",
+    "RAPIER",
+    "STEP"
+  ],
+  "engine/player.ts": [
+    "CROUCH_H",
+    "Carry",
+    "Input",
+    "STAND_H",
+    "VM_TUNE",
+    "camForward",
+    "createPlayer",
+    "currentWeapon",
+    "cycleWeapon",
+    "down",
+    "eyeOffset",
+    "gainXp",
+    "initViewModel",
+    "lookUpdate",
+    "magOf",
+    "pollGamepad",
+    "quickSlot",
+    "releaseHeld",
+    "reload",
+    "setTactical",
+    "stepPlayer",
+    "tacticalTarget",
+    "throwGrenade",
+    "tryFire",
+    "tryGrab",
+    "updateViewModel"
+  ],
+  "engine/render-pipeline.ts": [
+    "CONTACT_AO",
+    "ContactAOPass",
+    "WorldRenderPipeline",
+    "contributesContactAO"
+  ],
+  "engine/routines.ts": [
+    "HUB_ROUTINES",
+    "NpcRoutine",
+    "RoutineAction",
+    "RoutineDef",
+    "RoutineStop",
+    "RoutineWalker",
+    "routineFor"
+  ],
+  "engine/saves.ts": [
+    "SAVE_VERSION",
+    "SaveMeta",
+    "deleteSave",
+    "listSaves",
+    "migrate",
+    "readSave",
+    "writeSave"
+  ],
+  "engine/shadow-anchor.ts": [
+    "shadowAnchor"
+  ],
+  "engine/sites.ts": [
+    "Spec",
+    "chunkSpecs",
+    "hubOK",
+    "siteSpecsFor"
+  ],
+  "engine/surfaces.ts": [
+    "FootstepGait",
+    "FootstepLayer",
+    "FootstepSurface",
+    "footstepLayers",
+    "footstepSurface",
+    "surfaceForMaterial",
+    "surfaceForOwner"
+  ],
+  "engine/terrain.ts": [
+    "CHUNK",
+    "MEGA_CELL",
+    "Mega",
+    "SEED",
+    "SITE_CELL",
+    "Site",
+    "cellOf",
+    "groundColor",
+    "heightAt",
+    "megaForCell",
+    "radAt",
+    "siteAt",
+    "siteForCell"
+  ],
+  "engine/titlebg.ts": [
+    "TitleBackdrop",
+    "TitleBackdropState",
+    "titleViewSeed"
+  ],
+  "engine/weathering.ts": [
+    "WEAR_SIZE",
+    "WearKind",
+    "wearMaterial",
+    "wearPatch",
+    "wearPixels"
+  ],
+  "engine/world.ts": [
+    "Atmosphere",
+    "Chunk",
+    "LampInfo",
+    "LampKind",
+    "MegaManager",
+    "World",
+    "indoorHubMat",
+    "lampColor",
+    "lampEnabled",
+    "lampIntensity",
+    "lampMats",
+    "lampPriority",
+    "radAt"
+  ],
+  "game/creation.ts": [
+    "canCreate",
+    "creationPoints",
+    "startingKit",
+    "withArchetype"
+  ],
+  "game/data.ts": [
+    "CAT_NAMES",
+    "ENEMIES",
+    "EnemyBuild",
+    "EnemyDef",
+    "EnemyKind",
+    "FISTS",
+    "ITEMS",
+    "Item",
+    "ItemCat",
+    "RECIPES",
+    "Recipe",
+    "SCRAP_YIELD",
+    "UseEffect",
+    "WEAPONS",
+    "WeaponDef"
+  ],
+  "game/events.ts": [
+    "ActiveEvent",
+    "EVENTS",
+    "EVENT_BY_ID",
+    "EventDef",
+    "EventKind",
+    "EventRecord",
+    "eventCooldownLeft",
+    "eventNote",
+    "rollEvent"
+  ],
+  "game/jobs.ts": [
+    "JobDef",
+    "JobInstance",
+    "JobKind",
+    "acceptJob",
+    "canClaim",
+    "claimJob",
+    "dailyJobs",
+    "isScouted",
+    "jobProgress",
+    "jobRewardLine",
+    "jobState",
+    "markScouted",
+    "scoutHint"
+  ],
+  "game/logic.ts": [
+    "ChoiceView",
+    "addItem",
+    "adjustApproval",
+    "adjustRep",
+    "advanceQuest",
+    "advanceTime",
+    "applyEffects",
+    "assignQuick",
+    "bus",
+    "buyItem",
+    "carryMax",
+    "choiceViews",
+    "chooseDialogue",
+    "closeDialogue",
+    "completeQuest",
+    "count",
+    "craft",
+    "currentNode",
+    "dropItem",
+    "equipWeapon",
+    "evalCond",
+    "extraSkill",
+    "flag",
+    "gainXp",
+    "hasItem",
+    "hasPerk",
+    "nextLevelXp",
+    "nodeText",
+    "npcName",
+    "openDialogue",
+    "perkAvailable",
+    "questMarkers",
+    "recipeStatus",
+    "removeItem",
+    "repairWeapon",
+    "scrapItem",
+    "sellItem",
+    "setFlag",
+    "shopCash",
+    "shopPrice",
+    "shopStock",
+    "skillNow",
+    "spendSkill",
+    "takePerk",
+    "unlockLore",
+    "useItem",
+    "weightOf"
+  ],
+  "game/rules.ts": [
+    "ARCHETYPES",
+    "BACKGROUNDS",
+    "BodyPart",
+    "Character",
+    "Check",
+    "CheckResult",
+    "Derived",
+    "FACTIONS",
+    "MAX_LEVEL",
+    "PART_MULT",
+    "PART_NAMES",
+    "PERKS",
+    "Perk",
+    "SKILLS",
+    "SKILL_CAP",
+    "SPECIAL_INFO",
+    "SkillId",
+    "Special",
+    "SpecialKey",
+    "XP_CURVE",
+    "ZERO_SPECIAL",
+    "calcDamage",
+    "checkChance",
+    "derived",
+    "fmtTime",
+    "levelFromXp",
+    "priceOf",
+    "rollCheck",
+    "skillBase",
+    "skillValue",
+    "xpForLevel"
+  ],
+  "game/session.ts": [
+    "needsPointerCapture",
+    "worldPaused"
+  ],
+  "game/store.ts": [
+    "BINDING_NAMES",
+    "DEFAULT_BINDINGS",
+    "DialogueState",
+    "G",
+    "GameState",
+    "Note",
+    "Quality",
+    "QuestState",
+    "Settings",
+    "ShopState",
+    "TabId",
+    "newCharacter",
+    "useGame"
+  ],
+  "game/story.ts": [
+    "ARCH",
+    "Choice",
+    "Cond",
+    "DIALOGUES",
+    "DNode",
+    "Dialogue",
+    "Eff",
+    "INTRO",
+    "LORE",
+    "NPCS",
+    "NpcDef",
+    "PROC_LOGS",
+    "QUESTS",
+    "QuestDef",
+    "RAID",
+    "RELAY",
+    "SHOPS",
+    "TERMINALS",
+    "TermAction",
+    "TermDef",
+    "TermEntry"
+  ],
+  "game/tutorial.ts": [
+    "TUTORIAL",
+    "TUTORIAL_TOTAL",
+    "TutorialStep",
+    "tutorialProgress",
+    "tutorialStep"
+  ],
+  "main.tsx": [],
+  "ui/CharacterCreate.tsx": [
+    "CharacterCreate"
+  ],
+  "ui/Hud.tsx": [
+    "Hud"
+  ],
+  "ui/Menu.tsx": [
+    "Menu",
+    "SettingsTab",
+    "SystemTab"
+  ],
+  "ui/Overlays.tsx": [
+    "DeathUI",
+    "DialogueUI",
+    "JobsUI",
+    "PauseUI",
+    "ShopUI",
+    "TerminalUI"
+  ],
+  "ui/PlayGate.tsx": [
+    "PlayGate"
+  ],
+  "ui/Title.tsx": [
+    "Title"
+  ],
+  "ui/kit.tsx": [
+    "Bar",
+    "Tag",
+    "Title",
+    "repLabel"
+  ],
+  "utils/cn.ts": [
+    "cn"
+  ]
+}

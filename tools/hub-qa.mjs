@@ -12,6 +12,8 @@ const out = resolve(process.argv[2] ?? 'preview/hub')
 const selected = process.argv[3]?.split(',')
 const quality = process.env.SHOT_QUALITY ?? 'medium'
 const aoEnabled = process.env.SHOT_AO !== '0'
+// Для точного сравнения переносов: без начального игрового шага/отдачи/пыли.
+const stable = process.env.SHOT_STABLE === '1'
 if (!['low','medium','high','ultra'].includes(quality)) throw new Error('Неизвестный SHOT_QUALITY')
 const allScenes = [
   { id:'arrival', eye:[0,1.7,58], target:[0,2.2,35] },
@@ -70,7 +72,9 @@ try {
     const b = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(l))
     if (!b) throw new Error(`Нет кнопки ${l}`)
     b.click()
+    if (l === 'Войти в мир' && globalThis.__qaStable) window.__archon.engine.ready = false
   }, label)
+  await page.evaluate((value) => { globalThis.__qaStable = value }, stable)
   await click('Новая игра')
   await page.waitForSelector('#create-tab-3')
   await page.click('#create-tab-3')
@@ -86,7 +90,15 @@ try {
   await page.evaluate(({quality, aoEnabled}) => {
     const {G,engine}=window.__archon
     G().settings = {...G().settings,quality}
-    engine.applyQuality()
+    if (globalThis.__qaStable) {
+      // GTAO создаёт SimplexNoise через Math.random. Фиксируем только его
+      // инициализацию, иначе два одинаковых кадра имеют разный dithering AO.
+      const random = Math.random
+      let seed = 173
+      Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+      try { engine.worldPipeline?.configure('low'); engine.applyQuality() }
+      finally { Math.random = random }
+    } else engine.applyQuality()
     if (engine.worldPipeline?.ao) engine.worldPipeline.ao.enabled = aoEnabled
   }, {quality,aoEnabled})
   for (const scene of scenes) {
@@ -103,6 +115,11 @@ try {
       X.phys.step()
       G().time = s.time ?? 9.5; G().flags.power = 0.35; X.now = 0.25
       engine.eyeY = 0.7; engine.combat = false; engine.lightT = 0
+      if (globalThis.__qaStable) {
+        p.recoil = 0; p.crouch = false; p.sprint = false; p.aiming = false; p.dead = false; p.held = null
+        engine.dust.visible = false
+        for (const actor of X.actors) actor.group.visible = false
+      }
       // Один синхронный кадр; за dt=1 интерполяция света успевает установиться.
       const renderer=X.renderer, reset=renderer.info.autoReset
       renderer.info.autoReset=false; renderer.info.reset()
@@ -159,6 +176,26 @@ try {
     }
     if (errors.length) throw new Error(errors.join('\n'))
   }
+  if (stable) {
+    const canvasTextures = await page.evaluate(async () => {
+      const textures = new Set()
+      window.__archon.X.scene.traverse((o) => {
+        for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+          for (const value of Object.values(m)) if (value?.isTexture && value.image instanceof HTMLCanvasElement) textures.add(value)
+        }
+      })
+      const results = []
+      for (const t of textures) {
+        const image = t.image, pixels = image.getContext('2d').getImageData(0, 0, image.width, image.height).data
+        const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', pixels))].map(b => b.toString(16).padStart(2, '0')).join('')
+        results.push({ width: image.width, height: image.height, wrapS: t.wrapS, wrapT: t.wrapT, repeat: t.repeat.toArray(), colorSpace: t.colorSpace, sha256 })
+      }
+      return results.sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+    })
+    writeFileSync(join(out, 'canvas-textures.json'), JSON.stringify(canvasTextures, null, 2) + '\n')
+    console.log('ok canvas:', canvasTextures.length, 'текстур с настоящими пикселями Canvas2D')
+  }
+
   if (process.env.SHOT_LIFECYCLE === '1') {
     const lifecycle=await page.evaluate(() => {
       const {engine,X,G}=window.__archon, pipeline=engine.worldPipeline

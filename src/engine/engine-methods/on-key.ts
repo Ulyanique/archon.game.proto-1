@@ -1,0 +1,60 @@
+import { equipWeapon } from '../../game/logic'
+import { G, useGame, type TabId } from '../../game/store'
+import { audio } from '../audio'
+import { X } from '../ctx'
+import type { Engine } from '../engine'
+import { Input, quickSlot, reload, setTactical, throwGrenade, tryGrab } from '../player'
+export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
+  const s = G()
+  if (s.screen !== 'game') return
+  const B = s.settings.bindings
+  if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'F5'].includes(e.code) && e.code !== 'F5') e.preventDefault()
+  if (e.repeat) return
+  Input.keys.add(e.code)
+  if (s.gameOver) return
+  const uiOpen = !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen)
+  if (e.code === 'Escape') {
+    if (uiOpen) this.closeUI()
+    else if (s.paused) this.resume()
+    else {
+      useGame.setState({ paused: true })
+      this.unlock()
+    }
+    return
+  }
+  if (s.paused) return
+  const tabKeys: [string, TabId][] = [
+    [B.inventory, 'inventory'],
+    [B.character, 'character'],
+    [B.map, 'map'],
+    [B.journal, 'quests'],
+    [B.skills, 'skills'],
+    [B.factions, 'factions'],
+    [B.archive, 'archive'],
+  ]
+  for (const [k, t] of tabKeys)
+    if (e.code === k) {
+      this.openTab(t)
+      return
+    }
+  if (e.code === B.menu) {
+    if (s.menu) this.closeUI()
+    else this.openTab('character')
+    return
+  }
+  if (uiOpen) return
+  if (!s.locked) return
+  if (e.code === B.use) this.useAction()
+  else if (e.code === B.reload) reload()
+  else if (e.code === B.grab) tryGrab()
+  else if (e.code === B.grenade) throwGrenade()
+  else if (e.code === B.tactical) setTactical(!s.tactical)
+  else if (e.code === B.aimpart) {
+    const order = ['head', 'torso', 'arms', 'legs'] as const
+    useGame.setState({ aimPart: order[(order.indexOf(s.aimPart) + 1) % 4] })
+  } else if (e.code === B.holster) equipWeapon('fists')
+  else if (e.code === B.flash) {
+    X.player.flash = !X.player.flash
+    audio.sfx('click')
+  } else if (/^Digit[1-8]$/.test(e.code)) quickSlot(+e.code.slice(5) - 1)
+}

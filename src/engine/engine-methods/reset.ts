@@ -1,0 +1,69 @@
+import * as THREE from 'three'
+import { G, useGame } from '../../game/store'
+import { spawnCompanion } from '../actors'
+import { X } from '../ctx'
+import type { Engine } from '../engine'
+import { WorldEvents } from '../events'
+import { navReset } from '../navgrid'
+import { heightAt } from '../terrain'
+export function EngineReset(
+  this: Engine,
+  p: { x: number; y: number; z: number; yaw: number; pitch: number },
+  propMods: Record<string, [number, number, number]>,
+): void {
+  // очистка мира
+  X.world.clearAll()
+  for (const a of [...X.actors]) a.dispose()
+  X.actors = []
+  X.interactables = []
+  X.props.forEach((q) => {
+    X.scene.remove(q.mesh)
+    try {
+      X.phys.removeBody(q.body)
+    } catch {
+      /* уже удалено */
+    }
+  })
+  X.props = []
+  X.projectiles.forEach((q) => X.scene.remove(q.mesh))
+  X.projectiles = []
+  X.propMods = { ...propMods }
+  navReset()
+  const gy = heightAt(p.x, p.z)
+  const P = X.player
+  P.dead = false
+  P.held = null
+  P.vel.set(0, 0, 0)
+  P.pos.set(p.x, (p.y || gy) + 1.2, p.z)
+  P.prev.copy(P.pos)
+  P.yaw = p.yaw
+  P.pitch = p.pitch
+  P.crouch = false
+  P.col.setHalfHeight(0.55)
+  P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true)
+  P.invuln = 2
+  P.jam = false
+  P.reload = 0
+  X.world.warm(p.x, p.z, 1)
+  // чтобы игрок не провалился сквозь террейн, ставим его над поверхностью
+  const hit = X.phys.raycast(
+    new THREE.Vector3(p.x, gy + 60, p.z),
+    new THREE.Vector3(0, -1, 0),
+    200,
+    undefined,
+    (c) => X.phys.owners.get(c.handle)?.kind !== 'actor',
+  )
+  if (hit) {
+    P.pos.y = hit.point.y + 0.95
+    P.prev.copy(P.pos)
+    P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true)
+  }
+  if (G().companion.active) spawnCompanion()
+  this.startPos.set(p.x, p.y, p.z)
+  this.events = new WorldEvents()
+  this.running = true
+  useGame.setState({ screen: 'game' })
+  this.acc = 0
+  X.now = 0
+  this.last = performance.now()
+}
