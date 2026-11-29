@@ -128,7 +128,7 @@ try {
   await page.waitForFunction(() => document.body.textContent.includes('Объявление №4471'))
   await shot('terminal')
   await page.evaluate(() =>
-    [...document.querySelectorAll('div.cursor-pointer')].find((b) => b.textContent.includes('Журнал энергопотока')).click(),
+    [...document.querySelectorAll('button.cursor-pointer')].find((b) => b.textContent.includes('Журнал энергопотока')).click(),
   )
   await shot('terminal-entry')
   assert.equal(await page.evaluate(() => window.__archon.G().flags['read:admin:a3']), true)

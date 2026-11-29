@@ -66,11 +66,13 @@ export function EngineBindEvents(this: Engine): void {
   bus.on('openShop', (id: string) => useGame.setState({ shop: { id, npcName: id }, dialogue: null }))
   bus.on('dialogue', (npc: string, node: string) => {
     useGame.setState({ terminal: null })
-    setFlag('tut_talk')
     openDialogue(npc, node)
   })
   bus.on('usePressed', () => this.useAction())
   bus.on('dialogueOpen', () => {
+    // NPC открывают разговор напрямую, не через событие dialogue.
+    // Засчитываем любой действительно открытый диалог, в том числе по E.
+    setFlag('tut_talk')
     document.exitPointerLock?.()
   })
   bus.on('dialogueClose', () => {

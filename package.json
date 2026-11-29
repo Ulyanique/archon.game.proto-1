@@ -32,6 +32,7 @@
     "test:weathering": "tsx --tsconfig tsconfig.test.json tests/weathering.ts",
     "test:hub": "tsx --tsconfig tsconfig.test.json tests/hub.ts",
     "shot:hub": "node tools/hub-qa.mjs",
+    "shot:arrival": "node tools/arrival-route-qa.mjs",
     "test:render": "tsx --tsconfig tsconfig.test.json tests/render-pipeline.ts",
     "test:ground": "tsx --tsconfig tsconfig.test.json tests/ground.ts",
     "test:square": "tsx --tsconfig tsconfig.test.json tests/square.ts",

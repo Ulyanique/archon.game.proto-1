@@ -173,7 +173,7 @@ try {
   })
   await page.waitForFunction(() => document.body.textContent.includes('Журнал энергопотока'))
   await page.evaluate(() => {
-    const row = [...document.querySelectorAll('.crt div')].find((e) => e.textContent.includes('Журнал энергопотока') && e.classList.contains('cursor-pointer'))
+    const row = [...document.querySelectorAll('.crt button')].find((e) => e.textContent.includes('Журнал энергопотока') && e.classList.contains('cursor-pointer'))
     if (!row) throw Error('Нет записи энергопотока')
     row.click()
   })

@@ -8,6 +8,9 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
   const s = G()
   if (s.screen !== 'game') return
   const B = s.settings.bindings
+  // В терминале Tab меняет фокус, Space активирует запись: не перехватываем
+  // нативную навигацию кнопок игровыми действиями и открытием меню.
+  if (s.terminal && ['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) return
   if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'F5'].includes(e.code) && e.code !== 'F5') e.preventDefault()
   if (e.repeat) return
   Input.keys.add(e.code)

@@ -57,6 +57,10 @@ ID и процедурной генерации (включая порядок R
 `test:interaction` — 916 точных трасс движения/диалогов/дверей/предметов;
 `npm run shot:runtime -- preview/runtime` — клавиатура, физика, дверь, подбор
 и настоящий React-диалог в Chromium.
+`npm run shot:arrival -- preview/arrival` — непрерывный проход от появления через
+ворота и рынок до генераторной и обратно через её вход: физика, E, магазин,
+терминал с клавиатуры и продвижение задания. Нужен production preview на 4173
+(или `SHOT_URL`). Подробности и ограничения: [проверка стартового маршрута](docs/ARRIVAL-ROUTE-QA.md).
 `test:audio-runtime` — 99 точных трасс WebAudio-графа, сэмплов шумовых буферов,
 таймеров и RNG; `npm run shot:audio -- preview/audio` — 46 настоящих PCM-рендеров
 в Chromium со сравнением эталонных PCM/peak/RMS.

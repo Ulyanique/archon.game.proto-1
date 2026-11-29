@@ -1,4 +1,5 @@
 // Эталон bec24a9 снят до переноса; suites разделены по панелям.
+// Пять terminal:* DOM-снимков обновлены при замене div на доступные с клавиатуры кнопки.
 import './jsdomsetup'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -19,7 +20,7 @@ try {
   const fixture = new URL('./fixtures/panels-ui.json', import.meta.url)
   if (process.env.RECORD_PANELS === '1') writeFileSync(fixture, JSON.stringify(result, null, 2) + '\n')
   else assert.deepEqual(result, JSON.parse(readFileSync(fixture, 'utf8')), 'Изменены DOM, команды Canvas2D или побочные эффекты UI')
-  console.log(`PANELS UI OK: ${Object.keys(result).length} точных состояний bec24a9 и реальные действия`)
+  console.log(`PANELS UI OK: ${Object.keys(result).length} точных состояний (терминал: нативные кнопки) и реальные действия`)
 } finally {
   await cleanup()
 }

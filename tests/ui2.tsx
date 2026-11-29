@@ -1,4 +1,7 @@
 import './jsdomsetup'
+import assert from 'node:assert/strict'
+import { TUTORIAL } from '../src/game/tutorial'
+import { engine } from '../src/engine/engine'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { Hud } from '../src/ui/Hud'
@@ -52,6 +55,26 @@ await show('dialogue kira', <DialogueUI />, () => openDialogue('kira'))
 await show('shop', <ShopUI />, () => useGame.setState({ shop: { id: 'oskar', npcName: 'x' }, dialogue: null, money: 500 }))
 await show('jobs', <JobsUI />, () => useGame.setState({ jobsOpen: true }))
 for (const id of ['admin', 'church', 'archive_door', 'archive_main', 'relay', 'raider', 'gen', 'proc:1:2', 'bunkerX']) await show('term:' + id, <TerminalUI />, () => useGame.setState({ terminal: { id }, hacked: { ...useGame.getState().hacked } }))
+// Маршрут появления: подсказка называет реального стражника, а не Кроува в администрации.
+assert.match(TUTORIAL.find(s => s.id === 'talk')!.text, /Боллард/)
+assert.doesNotMatch(TUTORIAL.find(s => s.id === 'talk')!.hint, /Кроув/)
+await show('term:gen:keyboard', <TerminalUI key="gen-keyboard" />, () => useGame.setState({ terminal: { id: 'gen' }, menu: null, flags: {}, quests: {} }))
+for (const code of ['Tab', 'Space', 'ArrowUp', 'ArrowDown']) {
+  const event = new window.KeyboardEvent('keydown', { code, cancelable: true })
+  engine.onKey(event)
+  assert.equal(event.defaultPrevented, false, `Терминал: ${code} не должен блокироваться игровыми биндами`)
+  assert.equal(useGame.getState().menu, null)
+}
+const warning = [...root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Предупреждение системы'))
+assert.ok(warning, 'Запись терминала должна быть нативной кнопкой для Tab/Enter/Space')
+assert.equal(warning.type, 'button')
+assert.equal(warning.getAttribute('aria-pressed'), 'false')
+warning.focus()
+assert.equal(document.activeElement, warning)
+await act(async () => { warning.click() })
+assert.equal(warning.getAttribute('aria-pressed'), 'true')
+assert.equal(useGame.getState().quests.main_power?.stage, 'found')
+assert.equal(useGame.getState().flags['read:gen:g2'], true)
 console.error = oe
 console.log(bad ? `UI FAILS ${bad}` : 'UI OK')
 process.exit(bad ? 1 : 0)
