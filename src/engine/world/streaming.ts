@@ -116,11 +116,13 @@ export class World {
     this.chunks.clear()
   }
 
-  lampsNear(x: number, z: number, maxD = 90): (LampInfo & { d: number })[] {
+  lampsNear(x: number, z: number, maxD = 90, y?: number): (LampInfo & { d: number })[] {
     const out: (LampInfo & { d: number })[] = []
     for (const c of this.chunks.values())
       for (const l of c.lamps) {
-        const d = Math.hypot(l.x - x, l.z - z)
+        // Indoor lamps on another mine level must not consume the finite local light pool.
+        if (y !== undefined && l.indoor && Math.abs(l.y - y) > 10) continue
+        const d = Math.hypot(l.x - x, l.z - z, y === undefined ? 0 : l.y - y)
         if (d < maxD) out.push({ ...l, d })
       }
     return out.sort((a, b) => a.d - b.d)

@@ -8,6 +8,15 @@ export function WorldActivatePhys(this: World, c: Chunk): void {
   const o: Owner = { kind: 'terrain' }
   c.cols.push(P.staticTrimesh(c.verts!, c.idx!, o))
   for (const d of c.roadGeometry) if (d.solid) c.cols.push(P.staticTrimesh(d.vertices, d.indices, { kind: 'static', surface: 'concrete' }))
+  for (const d of c.mineGeometry)
+    if (d.solid)
+      c.cols.push(
+        P.staticTrimesh(d.vertices, d.indices, {
+          kind: 'static',
+          part: 'mine',
+          surface: d.material === 'limestone' || d.material === 'ore' ? 'dust' : 'metal',
+        }),
+      )
   const so: Owner = { kind: 'static' }
   for (const s of c.specs) {
     if (s.k === 'box' && s.solid)

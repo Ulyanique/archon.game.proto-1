@@ -1,3 +1,4 @@
+import { atMineEntrance, mineSectionAt } from './subsurface/layout'
 // Спавн и жизненный цикл динамических событий мира (караван, аномалия, засада, торговец).
 // Решение «что здесь происходит» — в game/events.ts (чистая функция), здесь — только материализация.
 import * as THREE from 'three'
@@ -22,6 +23,11 @@ export class WorldEvents {
     const s = G()
     if (s.screen !== 'game' || s.paused) return
     const P = X.player
+    // These are surface encounters, not ambushes or anomalies through 300 m of rock.
+    if (atMineEntrance(P.pos.x, P.pos.z, 50) || mineSectionAt(P.pos.x, P.pos.y, P.pos.z)) {
+      this.near = null
+      return
+    }
     const ci = Math.floor(P.pos.x / CELL),
       cj = Math.floor(P.pos.z / CELL)
     const key = ci + ',' + cj

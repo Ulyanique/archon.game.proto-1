@@ -1,3 +1,4 @@
+import { cutMineTerrain } from '../../subsurface/terrain-cut'
 import * as THREE from 'three'
 import { clipTunnelTerrain } from '../../roads/terrain-cut'
 import { hubGroundMaterial } from '../../ground-surfaces'
@@ -10,7 +11,7 @@ export function buildTerrain(c: Chunk, ox: number, oz: number): void {
   const pos = new Float32Array(n1 * n1 * 3),
     col = new Float32Array(n1 * n1 * 3),
     uv = new Float32Array(n1 * n1 * 2)
-  const wv = new Float32Array(n1 * n1 * 3)
+  let wv = new Float32Array(n1 * n1 * 3)
   const hs = new Float32Array((n1 + 2) * (n1 + 2))
   for (let j = -1; j <= n1; j++) for (let i = -1; i <= n1; i++) hs[(j + 1) * (n1 + 2) + i + 1] = heightAt(ox + i * STEP, oz + j * STEP)
   const H = (i: number, j: number) => hs[(j + 1) * (n1 + 2) + i + 1]
@@ -51,11 +52,26 @@ export function buildTerrain(c: Chunk, ox: number, oz: number): void {
       idx[k++] = d
     }
   // A tunnel portal is a real hole in BOTH visual and physical terrain.
-  const terrainIndex = clipTunnelTerrain(wv, idx)
+  let terrainIndex = clipTunnelTerrain(wv, idx)
+  const cut = cutMineTerrain(wv, terrainIndex, col, uv)
+  let localPos = pos,
+    colorData = col,
+    textureData = uv
+  if (cut) {
+    wv = cut.vertices
+    terrainIndex = cut.indices
+    colorData = cut.colors
+    textureData = cut.uv
+    localPos = wv.slice()
+    for (let i = 0; i < localPos.length; i += 3) {
+      localPos[i] -= ox
+      localPos[i + 2] -= oz
+    }
+  }
   const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  g.setAttribute('position', new THREE.BufferAttribute(localPos, 3))
+  g.setAttribute('color', new THREE.BufferAttribute(colorData, 3))
+  g.setAttribute('uv', new THREE.BufferAttribute(textureData, 2))
   g.setIndex(new THREE.BufferAttribute(terrainIndex, 1))
   g.computeVertexNormals()
   const ground = mat('ground') as THREE.MeshStandardMaterial

@@ -1,3 +1,4 @@
+import type { MineMesh } from '../subsurface/geometry'
 import type { RoadGeometry } from '../roads/geometry'
 import type { Collider } from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
@@ -12,6 +13,7 @@ export class Chunk {
   fires?: { g: THREE.Group; inner: THREE.Mesh; outer: THREE.Mesh; sparks: THREE.Points; t: number }[]
   cols: Collider[] = []
   roadGeometry: RoadGeometry[] = []
+  mineGeometry: MineMesh[] = []
   phys = false
   active: any[] = []
   geos: THREE.BufferGeometry[] = []

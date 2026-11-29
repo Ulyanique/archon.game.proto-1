@@ -15,7 +15,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
   this.lightT -= dt
   if (this.lightT <= 0) {
     this.lightT = 0.25
-    const lamps = X.world.lampsNear(P.pos.x, P.pos.z, 80)
+    const lamps = X.world.lampsNear(P.pos.x, P.pos.z, 80, P.pos.y)
     // Приоритет локального рабочего света. Полной окклюзии у пула нет:
     // расстояние и признак помещения лишь снижают влияние внешних фонарей.
     const indoor = this.isIndoor()

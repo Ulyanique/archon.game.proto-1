@@ -1,3 +1,4 @@
+import { mineSectionAt } from '../subsurface/layout'
 import { waterAt } from '../water/column'
 import * as THREE from 'three'
 import { X } from '../ctx'
@@ -5,9 +6,9 @@ import type { Engine } from '../engine'
 export function EngineUpdateDust(this: Engine, dt: number): void {
   const p = this.dust.geometry.attributes.position as THREE.BufferAttribute
   const c = X.camera.position
-  const water=waterAt(c.x,c.z)
-  this.dust.visible=!(water&&(c.y<water.level||water.kind!=='river'))
-  if(!this.dust.visible)return
+  const water = waterAt(c.x, c.z)
+  this.dust.visible = !mineSectionAt(c.x, c.y, c.z) && !(water && (c.y < water.level || water.kind !== 'river'))
+  if (!this.dust.visible) return
   const wind = X.atmo.storm * 6 + 0.6
   this.dust.position.set(0, 0, 0)
   for (let i = 0; i < p.count; i++) {

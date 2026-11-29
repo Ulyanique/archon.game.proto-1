@@ -1,3 +1,4 @@
+import { buildSubsurface } from '../../subsurface/render'
 import { buildWater } from '../../water/render'
 import * as THREE from 'three'
 import { buildRoads } from '../../roads/render'
@@ -26,6 +27,7 @@ export function WorldBuild(this: World, c: Chunk): void {
   buildTerrain(c, ox, oz)
   buildRoads(c)
   buildWater(c)
+  buildSubsurface(c)
 
   // статическая геометрия по материалам
   const byMat = new Map<string, THREE.BufferGeometry[]>()

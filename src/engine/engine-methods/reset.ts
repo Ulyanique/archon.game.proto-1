@@ -1,3 +1,4 @@
+import { mineSectionAt } from '../subsurface/layout'
 import { MAX_AIR } from '../water/config'
 import * as THREE from 'three'
 import { clearBuggy, resetBuggy } from '../vehicles/buggy'
@@ -40,7 +41,10 @@ export function EngineReset(
   P.dead = false
   P.held = null
   P.vel.set(0, 0, 0)
-  P.pos.set(p.x, (p.y || gy) + 1.2, p.z)
+  // Snapshot stores feet (centre minus 0.9). A validated underground point must
+  // retain its level: a ray from the sky would hit six roofs above the saved floor.
+  const underground = Number.isFinite(p.y) && p.y < gy - 2 && !!mineSectionAt(p.x, p.y + 0.9, p.z)
+  P.pos.set(p.x, underground ? p.y + 0.9 : (p.y || gy) + 1.2, p.z)
   P.prev.copy(P.pos)
   P.yaw = p.yaw
   P.pitch = p.pitch
@@ -59,11 +63,14 @@ export function EngineReset(
     undefined,
     (c) => X.phys.owners.get(c.handle)?.kind !== 'actor',
   )
-  if (hit) {
+  if (hit && !underground) {
     P.pos.y = hit.point.y + 0.95
     P.prev.copy(P.pos)
     P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true)
   }
+  P.body.setNextKinematicTranslation(P.pos)
+  P.fallV = 0
+  P.grounded = false
   resetBuggy()
   if (G().companion.active) spawnCompanion()
   this.startPos.set(p.x, p.y, p.z)

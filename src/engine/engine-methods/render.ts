@@ -1,3 +1,4 @@
+import { restoreSubsurfaceView, subsurfaceView } from '../subsurface/view'
 import { animateWater } from '../water/render'
 import { waterView } from '../water/view'
 import * as THREE from 'three'
@@ -50,9 +51,11 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   X.world.updateFires(dt)
   X.atmo.storm = smooth(0.2, 0.55, noise2(s.time * 0.05, 3.3)) * 0.8
   const rad = radAt(P.pos.x, P.pos.z)
+  restoreSubsurfaceView(X.atmo)
   X.atmo.update(cam.position, s.time, rad, dt)
   animateWater(X.now)
-  waterView(X.atmo,cam.position)
+  waterView(X.atmo, cam.position)
+  subsurfaceView(X.atmo, cam.position)
   X.mega.update(P.pos.x, P.pos.z, X.atmo.fogCol, X.atmo.night)
   this.updateDust(dt)
   this.updateLights(dt)

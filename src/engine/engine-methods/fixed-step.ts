@@ -22,8 +22,9 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   const P = X.player
   for (const a of X.actors) {
     const dx = a.pos.x - P.pos.x,
+      dy = a.pos.y - P.pos.y,
       dz = a.pos.z - P.pos.z
-    if (a.kind === 'companion' || dx * dx + dz * dz < 120 * 120) a.update(dt)
+    if (a.kind === 'companion' || dx * dx + dy * dy + dz * dz < 120 * 120) a.update(dt)
   }
   stepProjectiles(dt)
   stepPropLogic(dt)

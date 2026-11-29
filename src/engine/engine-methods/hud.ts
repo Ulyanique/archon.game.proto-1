@@ -34,7 +34,8 @@ export function EngineHud(this: Engine, dt: number): void {
     if (a.dead || a.kind === 'companion') continue
     const dx = a.pos.x - P.pos.x,
       dz = a.pos.z - P.pos.z
-    if (dx * dx + dz * dz < R * R) radar.push({ x: dx, z: dz, k: a.kind === 'enemy' ? (a.hostileNow() ? 2 : 1) : a.hostile ? 2 : 0 })
+    if (Math.abs(a.pos.y - P.pos.y) < 8 && dx * dx + dz * dz < R * R)
+      radar.push({ x: dx, z: dz, k: a.kind === 'enemy' ? (a.hostileNow() ? 2 : 1) : a.hostile ? 2 : 0 })
   }
   // цель под перекрестием
   let target = s.target
