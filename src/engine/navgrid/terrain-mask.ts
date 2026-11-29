@@ -1,9 +1,11 @@
 import { heightAt } from '../terrain'
+import { roadFloor } from '../roads/earthworks'
+const navigationHeight = (x:number,z:number) => roadFloor(x,z) ?? heightAt(x,z)
 import { NAV_CELL } from './config'
 
 export function rasterizeTerrain(blocked: Uint8Array, x0: number, z0: number) {
   const heights = new Float32Array(45 * 45)
-  for (let j = 0; j <= 44; j++) for (let i = 0; i <= 44; i++) heights[j * 45 + i] = heightAt(x0 + i * NAV_CELL, z0 + j * NAV_CELL)
+  for (let j = 0; j <= 44; j++) for (let i = 0; i <= 44; i++) heights[j * 45 + i] = navigationHeight(x0 + i * NAV_CELL, z0 + j * NAV_CELL)
   // рельеф: слишком крутые склоны непроходимы
   for (let j = 0; j < 44; j++)
     for (let i = 0; i < 44; i++) {

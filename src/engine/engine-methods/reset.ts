@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clearBuggy, resetBuggy } from '../vehicles/buggy'
 import { G, useGame } from '../../game/store'
 import { spawnCompanion } from '../actors'
 import { X } from '../ctx'
@@ -11,6 +12,7 @@ export function EngineReset(
   p: { x: number; y: number; z: number; yaw: number; pitch: number },
   propMods: Record<string, [number, number, number]>,
 ): void {
+  clearBuggy()
   // очистка мира
   X.world.clearAll()
   for (const a of [...X.actors]) a.dispose()
@@ -58,6 +60,7 @@ export function EngineReset(
     P.prev.copy(P.pos)
     P.body.setTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, true)
   }
+  resetBuggy()
   if (G().companion.active) spawnCompanion()
   this.startPos.set(p.x, p.y, p.z)
   this.events = new WorldEvents()

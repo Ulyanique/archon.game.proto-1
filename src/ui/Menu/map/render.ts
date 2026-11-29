@@ -2,6 +2,7 @@ import type { GameState } from '../../../game/store'
 import { drawPlayer } from './layers/player'
 import { drawQuests } from './layers/quests'
 import { drawSites } from './layers/sites'
+import { drawRoads } from './layers/roads'
 import { drawTerrain } from './layers/terrain'
 import type { MapKind } from './model'
 export interface MapView {
@@ -31,6 +32,7 @@ export function renderMap(c: HTMLCanvasElement, view: MapView, s: GameState, kin
 
   const ctx = { g, W, H, toX, toY, view, s, kinds, showQuests }
   drawTerrain(ctx)
+  drawRoads(ctx)
   drawSites(ctx)
   drawQuests(ctx)
   drawPlayer(ctx)

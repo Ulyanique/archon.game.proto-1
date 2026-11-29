@@ -1,4 +1,5 @@
 import './stubs'
+import { clearBuggy, currentBuggy } from '../src/engine/vehicles/buggy'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import * as THREE from 'three'
@@ -224,12 +225,18 @@ assert.ok(overlayGeos.size>0)
 for(const geo of overlayGeos)geo.addEventListener('dispose',()=>{overlayReleased++})
 X.world.setQuality(2,true)
 X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.userData.surfaceOverlay)assert.equal(o.castShadow,false)})
+const vehicleGeometry=new Set<THREE.BufferGeometry>()
+currentBuggy()?.model.group.traverse(o=>{if(o instanceof THREE.Mesh)vehicleGeometry.add(o.geometry)})
 let allocated=0,released=0
-X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry){allocated++;o.geometry.addEventListener('dispose',()=>{released++})}})
+X.scene.traverse((o)=>{if(o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry && !vehicleGeometry.has(o.geometry)){allocated++;o.geometry.addEventListener('dispose',()=>{released++})}})
 assert.ok(allocated>0)
 X.world.clearAll(); assert.equal(overlayReleased,overlayGeos.size,'при выгрузке освобождаются также статические накладки чанков'); assert.equal(released,allocated,'выгрузка должна освобождать объединённые буферы дверей/аппаратов')
 X.world.warm(0,0,1)
 assert.ok(X.doors.filter((d)=>String(d.id).startsWith('hub:entry:admin:')).every((d)=>d.open===0),'закрытие сохраняется при пересборке чанка')
 X.world.clearAll()
+const car=currentBuggy();assert.ok(car,'постоянный транспорт не исчезает при выгрузке чанков')
+let carAllocated=0,carReleased=0
+car.model.group.traverse(o=>{if(o instanceof THREE.Mesh&&o.userData.ownedAssemblyGeometry){carAllocated++;o.geometry.addEventListener('dispose',()=>carReleased++)}})
+clearBuggy();assert.ok(carAllocated>0);assert.equal(carReleased,carAllocated,'сброс транспорта освобождает все его собственные буферы')
 console.log(`ok   Rapier: вход через открытую дверь (z=${openZ.toFixed(2)}), закрытая останавливает (z=${closedZ.toFixed(2)}), совпадение позы, стекло, A* и пересборка`)
 console.log('\nHUB OK')

@@ -1,3 +1,4 @@
+import { isDriving } from '../vehicles/buggy'
 import { G, useGame } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
@@ -9,7 +10,7 @@ export function EngineInteract(this: Engine, dt: number): void {
   this.interactT = 0.05
   const s = G()
   const P = X.player
-  if (s.menu || s.dialogue || s.terminal || s.shop || P.dead) {
+  if (s.menu || s.dialogue || s.terminal || s.shop || P.dead || isDriving()) {
     if (s.interactPrompt) useGame.setState({ interactPrompt: null })
     this.cur = null
     return
@@ -40,7 +41,7 @@ export function EngineInteract(this: Engine, dt: number): void {
     // линия видимости до объекта
     const hit = X.phys.raycast(cam, _dir.copy(best.it.pos()).sub(cam).normalize(), best.d, P.body, (c) => {
       const o = X.phys.owners.get(c.handle)
-      return !o || o.kind === 'static' || o.kind === 'terrain'
+      return !o || o.kind === 'static' || o.kind === 'terrain' || o.kind === 'vehicle'
     })
     if (hit && hit.dist < best.d - 1.1) best = null
   }

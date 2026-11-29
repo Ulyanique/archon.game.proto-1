@@ -1,3 +1,4 @@
+import { vehicleHud } from '../vehicles/buggy'
 import { hasPerk } from '../../game/logic'
 import { G, useGame } from '../../game/store'
 import { X } from '../ctx'
@@ -70,5 +71,7 @@ export function EngineHud(this: Engine, dt: number): void {
       }
     patch.discovered = [...dis, ...extra].slice(-3000)
   }
+  const driving = vehicleHud()
+  if (driving) patch.hudMsg = driving
   useGame.setState(patch)
 }

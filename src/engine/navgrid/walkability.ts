@@ -1,4 +1,6 @@
 import { heightAt } from '../terrain'
+import { roadFloor } from '../roads/earthworks'
+const navigationHeight = (x:number,z:number) => roadFloor(x,z) ?? heightAt(x,z)
 import { chunkAt } from './chunks'
 import { NAV_CELL, STEP_UP } from './config'
 
@@ -17,7 +19,7 @@ export function isWalkable(x: number, z: number): boolean {
 }
 
 export function stepOk(ax: number, az: number, bx: number, bz: number): boolean {
-  const dy = heightAt(bx, bz) - heightAt(ax, az)
+  const dy = navigationHeight(bx, bz) - navigationHeight(ax, az)
   return dy <= STEP_UP && dy >= -1.4
 }
 

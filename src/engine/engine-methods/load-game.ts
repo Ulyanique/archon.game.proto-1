@@ -1,3 +1,4 @@
+import { resetBuggy } from '../vehicles/buggy'
 import { G, useGame } from '../../game/store'
 import type { Engine } from '../engine'
 import { readSave } from '../saves'
@@ -51,6 +52,7 @@ export async function EngineLoadGame(this: Engine, slot: string): Promise<boolea
     target: null,
   })
   this.reset({ x: d.pos.x, y: d.pos.y, z: d.pos.z, yaw: d.pos.yaw, pitch: d.pos.pitch }, d.propMods ?? {})
+  resetBuggy(d.vehicle)
   if (r.restoredFromBackup) G().note('Основное сохранение повреждено — загружена резервная копия', 'warn')
   this.lock()
   return true

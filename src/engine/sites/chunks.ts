@@ -1,3 +1,4 @@
+import { roadAt } from '../roads/network'
 import { hash2, mulberry, smooth } from '../noise'
 import { cellOf, CHUNK, SEED, siteAt, siteForCell } from '../terrain'
 import { siteSpecsFor } from './catalog'
@@ -44,5 +45,5 @@ export function chunkSpecs(cx: number, cz: number): Spec[] {
   scatterSalvage(context)
   scatterEncounters(context)
   scatterRuins(context)
-  return out
+  return out.filter(s => !/^(r-?\d+_|w-?\d+_|p-?\d+_|c-?\d+_|pk-?\d+_)/.test(s.id) || !roadAt(s.x,s.z,8))
 }

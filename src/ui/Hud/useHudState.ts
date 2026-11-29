@@ -1,3 +1,4 @@
+import { isDriving } from '../../engine/vehicles/buggy'
 import { useEffect, useState } from 'react'
 import { engine } from '../../engine/engine'
 import { siteAt } from '../../engine/terrain'
@@ -71,6 +72,7 @@ export function useHudState() {
   const wr = weightOf() / carryMax()
   const spreadPx = aiming ? 2 : 8
   return {
+    driving: isDriving(),
     character,
     equippedWeapon,
     inventory,

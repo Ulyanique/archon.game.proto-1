@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buildRoads } from '../../roads/render'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { mat } from '../../materials'
 import { CHUNK } from '../../terrain'
@@ -22,6 +23,7 @@ export function WorldBuild(this: World, c: Chunk): void {
   const ox = c.cx * CHUNK,
     oz = c.cz * CHUNK
   buildTerrain(c, ox, oz)
+  buildRoads(c)
 
   // статическая геометрия по материалам
   const byMat = new Map<string, THREE.BufferGeometry[]>()

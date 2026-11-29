@@ -1,3 +1,4 @@
+import { isDriving } from '../vehicles/buggy'
 import { equipWeapon } from '../../game/logic'
 import { G, useGame, type TabId } from '../../game/store'
 import { audio } from '../audio'
@@ -47,6 +48,10 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
   }
   if (uiOpen) return
   if (!s.locked) return
+  if (isDriving()) {
+    if (e.code === B.use) this.useAction()
+    return
+  }
   if (e.code === B.use) this.useAction()
   else if (e.code === B.reload) reload()
   else if (e.code === B.grab) tryGrab()

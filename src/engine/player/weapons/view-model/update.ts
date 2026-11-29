@@ -1,3 +1,4 @@
+import { isDriving } from '../../../vehicles/buggy'
 import { X } from '../../../ctx'
 import { currentWeapon } from '../current'
 import { ensureVM } from './ensure'
@@ -21,6 +22,6 @@ export function updateViewModel(dt: number) {
   setFlashTime(flashT - dt)
   vm!.flash.visible = flashT > 0
   vm!.flash.rotation.z = Math.random() * 6
-  const hidden = !!P.held || P.dead
+  const hidden = !!P.held || P.dead || isDriving()
   g.visible = !hidden
 }

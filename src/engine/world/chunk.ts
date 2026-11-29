@@ -1,3 +1,4 @@
+import type { RoadGeometry } from '../roads/geometry'
 import type { Collider } from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { chunkSpecs, type Spec } from '../sites'
@@ -10,6 +11,7 @@ export class Chunk {
   lamps: LampInfo[] = []
   fires?: { g: THREE.Group; inner: THREE.Mesh; outer: THREE.Mesh; sparks: THREE.Points; t: number }[]
   cols: Collider[] = []
+  roadGeometry: RoadGeometry[] = []
   phys = false
   active: any[] = []
   geos: THREE.BufferGeometry[] = []

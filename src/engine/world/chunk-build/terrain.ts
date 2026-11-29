@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clipTunnelTerrain } from '../../roads/terrain-cut'
 import { hubGroundMaterial } from '../../ground-surfaces'
 import { mat } from '../../materials'
 import { groundColor, heightAt } from '../../terrain'
@@ -49,11 +50,13 @@ export function buildTerrain(c: Chunk, ox: number, oz: number): void {
       idx[k++] = cc
       idx[k++] = d
     }
+  // A tunnel portal is a real hole in BOTH visual and physical terrain.
+  const terrainIndex = clipTunnelTerrain(wv, idx)
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  g.setIndex(new THREE.BufferAttribute(idx, 1))
+  g.setIndex(new THREE.BufferAttribute(terrainIndex, 1))
   g.computeVertexNormals()
   const ground = mat('ground') as THREE.MeshStandardMaterial
   const tm = new THREE.Mesh(g, c.cx >= -1 && c.cx <= 0 && c.cz >= -1 && c.cz <= 0 ? hubGroundMaterial(ground) : ground)
@@ -61,5 +64,5 @@ export function buildTerrain(c: Chunk, ox: number, oz: number): void {
   c.group.add(tm)
   c.geos.push(g)
   c.verts = wv
-  c.idx = idx
+  c.idx = terrainIndex
 }

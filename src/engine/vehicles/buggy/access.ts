@@ -1,0 +1,98 @@
+import * as THREE from 'three'
+import { G, useGame } from '../../../game/store'
+import { X } from '../../ctx'
+import { RAPIER } from '../../physics'
+import { releaseHeld } from '../../player/grabbing'
+import { BUGGY } from './config'
+import type { Buggy } from './instance'
+
+export function enterBuggy(b: Buggy) {
+  if (b.occupied || X.player.dead) return
+  if (Math.hypot(...(Object.values(b.physics.body.linvel()) as [number, number, number])) > 1.5) {
+    G().note('Дождитесь остановки багги', 'warn')
+    return
+  }
+  if (X.player.held) releaseHeld(false)
+  b.physics.body.collider(0).setMass(BUGGY.mass + BUGGY.driverMass)
+  b.physics.body.recomputeMassPropertiesFromColliders()
+  b.occupied = true
+  b.idle = 0
+  b.wasSleeping = false
+  b.physics.body.wakeUp()
+  const p = X.player
+  p.col.setEnabled(false)
+  p.crouch = false
+  p.col.setHalfHeight(0.55)
+  p.pos.copy(b.local(-0.25, 0.02, -0.08))
+  p.prev.copy(p.pos)
+  p.vel.copy(b.physics.body.linvel())
+  p.body.setTranslation(p.pos, false)
+  p.body.setNextKinematicTranslation(p.pos)
+  p.aiming = p.sprint = p.moving = false
+  p.yaw = b.yaw() + Math.PI
+  p.pitch = 0
+  G().note('Багги: движение — WASD, тормоз — пробел, выход — E после остановки', 'good')
+}
+export function exitBuggy(b: Buggy) {
+  if (!b.occupied) return true
+  const speed = new THREE.Vector3().copy(b.physics.body.linvel()).length()
+  if (speed > 1.5) {
+    G().note('Сначала остановите багги', 'warn')
+    return false
+  }
+  const p = X.player
+  for (const [side, z] of [
+    [-1.35, 0],
+    [1.35, 0],
+    [-1.5, -1.2],
+    [1.5, -1.2],
+  ]) {
+    const target = b.local(side, 0, z)
+    const hit = X.phys.raycast(
+      new THREE.Vector3(target.x, b.current.y + 2, target.z),
+      new THREE.Vector3(0, -1, 0),
+      5,
+      b.physics.body,
+      (c) => c.handle !== p.col.handle,
+    )
+    if (!hit || hit.normal.y < 0.65 || hit.point.y > b.current.y + 0.15 || hit.point.y < b.current.y - 1.2) continue
+    target.y = hit.point.y + 0.94
+    if (
+      X.phys.world.intersectionWithShape(
+        target,
+        { x: 0, y: 0, z: 0, w: 1 },
+        new RAPIER.Capsule(0.55, 0.35),
+        undefined,
+        undefined,
+        p.col,
+        b.physics.body,
+      )
+    )
+      continue
+    b.physics.body.collider(0).setMass(BUGGY.mass)
+    b.physics.body.recomputeMassPropertiesFromColliders()
+    b.occupied = false
+    p.col.setEnabled(true)
+    p.pos.copy(target)
+    p.prev.copy(target)
+    p.vel.set(0, 0, 0)
+    p.body.setTranslation(target, true)
+    p.body.setNextKinematicTranslation(target)
+    p.grounded = true
+    p.invuln = Math.max(p.invuln, 1)
+    useGame.setState({ hudMsg: null })
+    return true
+  }
+  G().note('Нет безопасного места для выхода: отъедьте от препятствия', 'warn')
+  return false
+}
+export function registerBuggy(b: Buggy) {
+  X.interactables.push({
+    id: BUGGY.id,
+    kind: 'vehicle',
+    radius: 1,
+    pos: () => b.local(-0.65, 0.4, 0),
+    prompt: () => (b.occupied ? null : 'Сесть в багги'),
+    act: () => enterBuggy(b),
+  })
+}

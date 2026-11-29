@@ -7,6 +7,7 @@ export function WorldActivatePhys(this: World, c: Chunk): void {
   const P = this.phys
   const o: Owner = { kind: 'terrain' }
   c.cols.push(P.staticTrimesh(c.verts!, c.idx!, o))
+  for (const d of c.roadGeometry) if (d.solid) c.cols.push(P.staticTrimesh(d.vertices, d.indices, { kind: 'static', surface: 'concrete' }))
   const so: Owner = { kind: 'static' }
   for (const s of c.specs) {
     if (s.k === 'box' && s.solid)

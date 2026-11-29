@@ -1,3 +1,4 @@
+import { isDriving, stepBuggy, syncBuggy } from '../vehicles/buggy'
 import { stepProjectiles } from '../combat'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
@@ -8,7 +9,8 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   updateLifts(dt)
   updateDoors(dt)
   updateSecrets(dt)
-  stepPlayer(dt)
+  stepBuggy(dt)
+  if (!isDriving()) stepPlayer(dt)
   const P = X.player
   for (const a of X.actors) {
     const dx = a.pos.x - P.pos.x,
@@ -18,6 +20,7 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   stepProjectiles(dt)
   stepPropLogic(dt)
   X.phys.step()
+  syncBuggy()
   syncProps()
   X.noises = X.noises.filter((n) => X.now - n.t < 1.2)
   this.tutorial()

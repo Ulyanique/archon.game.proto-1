@@ -2,6 +2,7 @@ import { ITEMS } from '../../game/data'
 import type { HudViewState } from './useHudState'
 export function Weapon({ ctx }: { ctx: HudViewState }) {
   const { w, cond, mag, reserve, inventory, quick, equippedWeapon } = ctx
+  if (ctx.driving) return null
   return (
     <>
       <div className="absolute bottom-4 right-4 text-right">

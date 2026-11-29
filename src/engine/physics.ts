@@ -3,7 +3,7 @@ import * as THREE from 'three'
 
 export { RAPIER }
 import type { FootstepSurface } from './surfaces'
-export interface Owner { kind: 'terrain' | 'static' | 'prop' | 'actor' | 'player' | 'door' | 'lift'; ref?: any; part?: string; surface?: FootstepSurface }
+export interface Owner { kind: 'terrain' | 'static' | 'vehicle' | 'prop' | 'actor' | 'player' | 'door' | 'lift'; ref?: any; part?: string; surface?: FootstepSurface }
 
 export const STEP = 1 / 60
 
