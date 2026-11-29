@@ -1,3 +1,4 @@
+import { waterAt } from '../../../engine/water/column'
 import { CHUNK, heightAt, radAt } from '../../../engine/terrain'
 export const colCache = new Map<string, string>()
 
@@ -7,6 +8,8 @@ export function chunkColor(cx: number, cz: number): string {
   if (c) return c
   const x = cx * CHUNK + CHUNK / 2,
     z = cz * CHUNK + CHUNK / 2
+  const water=waterAt(x,z)
+  if(water){c=water.kind==='river'?'#396e73':water.depth>100?'#183745':'#285363';colCache.set(k,c);return c}
   const h = heightAt(x, z),
     r = radAt(x, z)
   const l = Math.max(0.15, Math.min(0.75, 0.3 + h / 120))

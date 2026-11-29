@@ -1,3 +1,4 @@
+import { waterAt } from '../../water/column'
 import * as THREE from 'three'
 import { G, useGame } from '../../../game/store'
 import { X } from '../../ctx'
@@ -20,6 +21,7 @@ export function enterBuggy(b: Buggy) {
   b.wasSleeping = false
   b.physics.body.wakeUp()
   const p = X.player
+  p.swimming=false
   p.col.setEnabled(false)
   p.crouch = false
   p.col.setHalfHeight(0.55)
@@ -35,7 +37,9 @@ export function enterBuggy(b: Buggy) {
 }
 export function exitBuggy(b: Buggy) {
   if (!b.occupied) return true
-  const speed = new THREE.Vector3().copy(b.physics.body.linvel()).length()
+  const water = waterAt(b.current.x, b.current.z),
+    v = b.physics.body.linvel()
+  const speed = water && water.level > b.current.y + 0.6 ? Math.hypot(v.x, v.z) : Math.hypot(v.x, v.y, v.z)
   if (speed > 1.5) {
     G().note('Сначала остановите багги', 'warn')
     return false
@@ -55,8 +59,13 @@ export function exitBuggy(b: Buggy) {
       b.physics.body,
       (c) => c.handle !== p.col.handle,
     )
-    if (!hit || hit.normal.y < 0.65 || hit.point.y > b.current.y + 0.15 || hit.point.y < b.current.y - 1.2) continue
-    target.y = hit.point.y + 0.94
+    const column = waterAt(target.x, target.z)
+    if (column && column.depth > 1.5 && column.level > b.current.y + 0.6)
+      target.y = Math.max(column.bottom + 0.94, b.current.y + 0.1)
+    else {
+      if (!hit || hit.normal.y < 0.65 || hit.point.y > b.current.y + 0.15 || hit.point.y < b.current.y - 1.2) continue
+      target.y = hit.point.y + 0.94
+    }
     if (
       X.phys.world.intersectionWithShape(
         target,

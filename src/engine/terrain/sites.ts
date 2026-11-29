@@ -1,3 +1,4 @@
+import { habitable, REGION_START } from '../geography/region'
 import { ARCH, RAID, RELAY } from '../../game/story'
 import { hash2, mulberry } from '../noise'
 import { baseTerrain } from './base'
@@ -47,7 +48,8 @@ export function siteForCell(ci: number, cj: number): Site | null {
     const p = hash2(ci, cj, SEED + 1)
     if (p > 0.58) {
       const q = hash2(ci, cj, SEED + 2)
-      const type = q < 0.28 ? 'ruin' : q < 0.46 ? 'camp' : q < 0.62 ? 'bunker' : q < 0.78 ? 'outpost' : q < 0.88 ? 'lab' : 'hamlet'
+      const type =
+        q < 0.28 ? 'ruin' : q < 0.46 ? 'camp' : q < 0.62 ? 'bunker' : q < 0.78 ? 'outpost' : q < 0.88 ? 'lab' : 'hamlet'
       const r = type === 'hamlet' ? 36 : 28
       const ox = (hash2(ci, cj, SEED + 3) - 0.5) * 2 * (SITE_CELL / 2 - 125)
       const oz = (hash2(ci, cj, SEED + 4) - 0.5) * 2 * (SITE_CELL / 2 - 125)
@@ -58,6 +60,19 @@ export function siteForCell(ci: number, cj: number): Site | null {
           : `${NAMES_A[Math.floor(rr() * NAMES_A.length)]} ${NAMES_B[Math.floor(rr() * NAMES_B.length)]}`
       s = mk(`s${ci}_${cj}`, ci * SITE_CELL + ox, cj * SITE_CELL + oz, r, type, nm)
     }
+  }
+  if (s && s.type !== 'hub' && !habitable(s.x, s.z, s.r + 60)) s = null
+  if (s && s.x > REGION_START) {
+    const span = s.r + 20
+    if (
+      [
+        [span, 0],
+        [-span, 0],
+        [0, span],
+        [0, -span],
+      ].some(([dx, dz]) => Math.abs(baseTerrain(s!.x + dx, s!.z + dz) - s!.y0) > span * 0.28)
+    )
+      s = null
   }
   siteCache.set(key, s)
   return s

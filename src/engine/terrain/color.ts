@@ -1,3 +1,4 @@
+import { REGION_START, SEA_LEVEL, coastX, riverDistance, riverWidth } from '../geography/region'
 import { hubRelief } from '../hub-layout'
 import { fbm, smooth } from '../noise'
 import { radAt } from './radiation'
@@ -37,6 +38,17 @@ export function groundColor(x: number, z: number, h: number, slope: number, out:
     r += (0.31 - r) * green
     g += (0.41 - g) * green
     b += (0.22 - b) * green
+  }
+  if (x > REGION_START) {
+    const bank = 1 - smooth(riverWidth(x) + 5, riverWidth(x) + 40, riverDistance(x, z))
+    const beach = 1 - smooth(0, 70, Math.abs(x - coastX(z)))
+    const rock = smooth(0.3, 0.9, slope)
+    const strata = Math.sin(h * 0.42 + fbm(x * 0.002, z * 0.002, 2) * 1.4) * rock * 0.06
+    const wet = h < SEA_LEVEL + 0.5 ? 1 : bank * 0.45
+    const t = smooth(REGION_START, 2700, x)
+    r += (0.56 - rock * 0.19 + strata - wet * 0.2 + beach * 0.12 - r) * t
+    g += (0.44 - rock * 0.12 + strata * 0.7 - wet * 0.14 + beach * 0.13 - g) * t
+    b += (0.3 + rock * 0.01 - wet * 0.06 + beach * 0.15 - b) * t
   }
   out[0] = r * 1.15
   out[1] = g * 1.15

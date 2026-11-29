@@ -1,3 +1,4 @@
+import { waterAt } from '../water/column'
 import { heightAt } from '../terrain'
 import { roadFloor } from '../roads/earthworks'
 const navigationHeight = (x:number,z:number) => roadFloor(x,z) ?? heightAt(x,z)
@@ -16,6 +17,6 @@ export function rasterizeTerrain(blocked: Uint8Array, x0: number, z0: number) {
         Math.abs(heights[j * 45 + i + 2] - h),
         Math.abs(heights[(j + 2) * 45 + i] - h),
       )
-      if (dh / NAV_CELL > 1.6) blocked[j * 44 + i] = 1
+      if (dh / NAV_CELL > 1.6 || (waterAt(x0+i*NAV_CELL,z0+j*NAV_CELL)?.depth??0)>.8) blocked[j * 44 + i] = 1
     }
 }

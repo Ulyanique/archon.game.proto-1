@@ -1,3 +1,5 @@
+import { MAX_AIR } from '../../engine/water/config'
+import { X } from '../../engine/ctx'
 import { isDriving } from '../../engine/vehicles/buggy'
 import { useEffect, useState } from 'react'
 import { engine } from '../../engine/engine'
@@ -73,6 +75,8 @@ export function useHudState() {
   const spreadPx = aiming ? 2 : 8
   return {
     driving: isDriving(),
+    swimming: X.player?.swimming ?? false,
+    air: X.player?.air ?? MAX_AIR,
     character,
     equippedWeapon,
     inventory,

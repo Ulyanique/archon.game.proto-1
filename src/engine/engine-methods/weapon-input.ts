@@ -4,7 +4,10 @@ import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { Input, currentWeapon, tryFire } from '../player'
 export function EngineWeaponInput(this: Engine, dt: number, ui: boolean): void {
-  if (isDriving()) { this.fireQueued = 0; return }
+  if (isDriving() || X.player.swimming) {
+    this.fireQueued = 0
+    return
+  }
   const P = X.player
   const w = currentWeapon()
   if (ui || P.dead || !G().locked) return

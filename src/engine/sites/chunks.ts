@@ -1,3 +1,4 @@
+import { habitable } from '../geography/region'
 import { roadAt } from '../roads/network'
 import { hash2, mulberry, smooth } from '../noise'
 import { cellOf, CHUNK, SEED, siteAt, siteForCell } from '../terrain'
@@ -45,5 +46,5 @@ export function chunkSpecs(cx: number, cz: number): Spec[] {
   scatterSalvage(context)
   scatterEncounters(context)
   scatterRuins(context)
-  return out.filter(s => !/^(r-?\d+_|w-?\d+_|p-?\d+_|c-?\d+_|pk-?\d+_)/.test(s.id) || !roadAt(s.x,s.z,8))
+  return out.filter(s => habitable(s.x,s.z,3) && (!/^(r-?\d+_|w-?\d+_|p-?\d+_|c-?\d+_|pk-?\d+_)/.test(s.id) || !roadAt(s.x,s.z,8)))
 }

@@ -1,3 +1,4 @@
+import { MAX_AIR } from '../water/config'
 import * as THREE from 'three'
 import { X } from '../ctx'
 import { RAPIER } from '../physics'
@@ -40,6 +41,9 @@ export function createPlayer(x: number, y: number, z: number, yaw = 0) {
     regenT: 0,
     invuln: 1.5,
     fallV: 0,
+    swimming: false,
+    air: MAX_AIR,
+    drownT: 0,
     lift: null,
     flash: false,
     blind: 0,

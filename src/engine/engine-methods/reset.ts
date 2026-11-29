@@ -1,3 +1,4 @@
+import { MAX_AIR } from '../water/config'
 import * as THREE from 'three'
 import { clearBuggy, resetBuggy } from '../vehicles/buggy'
 import { G, useGame } from '../../game/store'
@@ -33,6 +34,9 @@ export function EngineReset(
   navReset()
   const gy = heightAt(p.x, p.z)
   const P = X.player
+  P.swimming = false
+  P.air = MAX_AIR
+  P.drownT = 0
   P.dead = false
   P.held = null
   P.vel.set(0, 0, 0)

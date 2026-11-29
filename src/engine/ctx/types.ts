@@ -87,6 +87,9 @@ export interface PlayerState {
   armT: number
   regenT: number
   invuln: number
+  swimming: boolean
+  air: number
+  drownT: number
   fallV: number
   lift: any
   flash: boolean

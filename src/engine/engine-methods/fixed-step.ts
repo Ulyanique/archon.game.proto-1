@@ -1,3 +1,6 @@
+import { waterAt } from '../water/column'
+import { breathe } from '../water/swimming'
+import { damagePlayer } from '../combat/damage'
 import { isDriving, stepBuggy, syncBuggy } from '../vehicles/buggy'
 import { stepProjectiles } from '../combat'
 import { X } from '../ctx'
@@ -11,6 +14,11 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   updateSecrets(dt)
   stepBuggy(dt)
   if (!isDriving()) stepPlayer(dt)
+  else {
+    const p = X.player,
+      dmg = breathe(p, waterAt(p.pos.x, p.pos.z), dt)
+    if (dmg) damagePlayer(dmg, undefined, true)
+  }
   const P = X.player
   for (const a of X.actors) {
     const dx = a.pos.x - P.pos.x,

@@ -1,7 +1,7 @@
 import type { HudViewState } from './useHudState'
 export function Crosshair({ ctx }: { ctx: HudViewState }) {
   const { aiming, spreadPx, hit, interactPrompt, holdPrompt } = ctx
-  if (ctx.driving) return null
+  if (ctx.driving || ctx.swimming) return null
   return (
     <>
       <div className="absolute left-1/2 top-1/2">

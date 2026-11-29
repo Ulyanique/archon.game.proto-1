@@ -7,7 +7,13 @@ import { Input, down } from '../input'
 import { canStand } from './gates'
 import { Carry } from './state'
 
-export function movementIntent(P: typeof X.player, s: ReturnType<typeof G>, d: ReturnType<typeof derived>, blocked: boolean) {
+export function movementIntent(
+  P: typeof X.player,
+  s: ReturnType<typeof G>,
+  d: ReturnType<typeof derived>,
+  blocked: boolean,
+  swimming = false,
+) {
   const pad = Input.pad
   let fw = blocked ? 0 : (down('forward') ? 1 : 0) - (down('back') ? 1 : 0) + -pad.mz
   let st = blocked ? 0 : (down('right') ? 1 : 0) - (down('left') ? 1 : 0) + pad.mx
@@ -16,7 +22,7 @@ export function movementIntent(P: typeof X.player, s: ReturnType<typeof G>, d: R
     fw /= len
     st /= len
   }
-  const wantCrouch = !blocked && (down('crouch') || pad.crouch)
+  const wantCrouch = !swimming && !blocked && (down('crouch') || pad.crouch)
   if (wantCrouch && !P.crouch) {
     P.crouch = true
     P.col.setHalfHeight(CROUCH_H)

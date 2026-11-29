@@ -1,3 +1,4 @@
+import { MAX_AIR } from '../water/config'
 import { saveBuggy } from '../vehicles/buggy'
 import { G } from '../../game/store'
 import { X } from '../ctx'
@@ -43,6 +44,7 @@ export function EngineSnapshot(this: Engine): any {
   }
   o.pos = { x: P.pos.x, y: P.pos.y - 0.9, z: P.pos.z, yaw: P.yaw, pitch: P.pitch }
   o.propMods = mods
+  if (P.air < MAX_AIR) o.air = P.air
   const vehicle = saveBuggy()
   if (vehicle) o.vehicle = vehicle
   return o

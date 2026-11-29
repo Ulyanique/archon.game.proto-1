@@ -6,11 +6,11 @@ import { G, useGame } from '../../game/store'
 import { audio } from '../audio'
 import { X } from '../ctx'
 
-export function damagePlayer(dmg: number, from?: THREE.Vector3) {
+export function damagePlayer(dmg: number, from?: THREE.Vector3, environmental = false) {
   const P = X.player
   if (P.dead || P.invuln > 0) return
   const s = G()
-  const armor = s.equipped.armor ? (ITEMS[s.equipped.armor]?.dr ?? 0) : 0
+  const armor = !environmental && s.equipped.armor ? (ITEMS[s.equipped.armor]?.dr ?? 0) : 0
   const final = Math.max(1, Math.round(dmg * (1 - Math.min(0.8, armor * 0.04))))
   let hp = s.hp - final
   P.lastHurt = X.now
@@ -27,7 +27,7 @@ export function damagePlayer(dmg: number, from?: THREE.Vector3) {
     }
   }
   const upd: any = { hp }
-  if (final > 10 && Math.random() < 0.2 && s.settings.survival > 0) {
+  if (!environmental && final > 10 && Math.random() < 0.2 && s.settings.survival > 0) {
     upd.bleeding = true
     if (!s.bleeding) s.note('Кровотечение!', 'bad')
   }

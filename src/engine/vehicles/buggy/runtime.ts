@@ -1,3 +1,4 @@
+import { waterAt } from '../../water/column'
 import * as THREE from 'three'
 import { G } from '../../../game/store'
 import { X } from '../../ctx'
@@ -66,7 +67,9 @@ export function stepBuggy(dt: number) {
     b.occupied = false
     X.player.col.setEnabled(true)
   }
-  const enabled = b.occupied && !uiBlocked() && !X.player.dead
+  const water = waterAt(b.current.x, b.current.z)
+  const flooded = !!water && water.level > b.current.y + 0.3
+  const enabled = b.occupied && !uiBlocked() && !X.player.dead && !flooded
   const throttle = enabled
     ? Math.max(-1, Math.min(1, Number(down('forward')) - Number(down('back')) - Input.pad.mz))
     : 0
@@ -80,6 +83,10 @@ export function stepBuggy(dt: number) {
   }
   b.wasSleeping = body.isSleeping()
   // Finite-speed aerodynamic/rolling drag; never set translation or yaw to fake driving.
+  if (water && water.level > b.current.y - 0.2 && !body.isSleeping()) {
+    const drag = Math.min(1, Math.max(0, water.level - b.current.y + 0.2)) * 900
+    body.addForce({ x: (water.flowX - v.x) * drag, y: -v.y * drag, z: (water.flowZ - v.z) * drag }, false)
+  }
   const speed = Math.hypot(v.x, v.y, v.z)
   if (!body.isSleeping()) body.addForce({ x: -v.x * speed * 0.45, y: 0, z: -v.z * speed * 0.45 }, false)
 }

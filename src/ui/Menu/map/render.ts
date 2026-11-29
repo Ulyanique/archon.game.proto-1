@@ -1,3 +1,4 @@
+import { drawWater } from './layers/water'
 import type { GameState } from '../../../game/store'
 import { drawPlayer } from './layers/player'
 import { drawQuests } from './layers/quests'
@@ -32,6 +33,7 @@ export function renderMap(c: HTMLCanvasElement, view: MapView, s: GameState, kin
 
   const ctx = { g, W, H, toX, toY, view, s, kinds, showQuests }
   drawTerrain(ctx)
+  drawWater(ctx)
   drawRoads(ctx)
   drawSites(ctx)
   drawQuests(ctx)

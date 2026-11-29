@@ -92,6 +92,13 @@ X.scene = scene; X.camera = camera; X.vmCam = new THREE.PerspectiveCamera(54, 1.
 X.vmCam.layers.disableAll(); X.vmCam.layers.enable(2)
 assert.ok(!camera.layers.test(X.vmCam.layers))
 new Engine().renderViewModel(); assert.deepEqual(events, ['clearDepth', 'weapon']); assert.equal(X.renderer.autoClear, true)
+const waterBackground=new THREE.Color('#123e47');scene.background=waterBackground
+X.renderer.render=(_scene:THREE.Scene)=>{assert.equal(_scene.background,null,'оружейный проход не очищает подводную сцену цветом фона')}
+new Engine().renderViewModel();assert.equal(scene.background,waterBackground)
+X.renderer.render=()=>{throw new Error('overlay draw failure')}
+assert.throws(()=>new Engine().renderViewModel(),/overlay draw failure/)
+assert.equal(scene.background,waterBackground);assert.equal(X.renderer.autoClear,true)
+scene.background=null
 console.log('ok   view-model: отдельный слой/камера, чистая глубина и восстановление autoClear')
 
 const offset = new THREE.Vector3(80, 120, 45), dir = offset.clone().normalize()

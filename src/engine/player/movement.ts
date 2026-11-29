@@ -1,3 +1,6 @@
+import { waterAt } from '../water/column'
+import { breathe, isSwimming, swimVelocity } from '../water/swimming'
+import { damagePlayer } from '../combat/damage'
 import { derived } from '../../game/rules'
 import { G } from '../../game/store'
 import { X } from '../ctx'
@@ -23,10 +26,17 @@ export function stepPlayer(dt: number) {
   P.fireCd -= dt
   P.reload = Math.max(0, P.reload - dt)
   const blocked = uiBlocked() || P.dead
-  const intent = movementIntent(P, s, d, blocked)
-  integrateVelocity(P, s, dt, intent)
+  const water = waterAt(P.pos.x, P.pos.z),
+    swimming = isSwimming(P, water)
+  P.swimming = swimming
+  const intent = movementIntent(P, s, d, blocked, swimming)
+  if (swimming && water) swimVelocity(P, water, dt, intent)
+  else integrateVelocity(P, s, dt, intent)
+  const suffocation = breathe(P, water, dt)
+  if (suffocation) damagePlayer(suffocation, undefined, true)
   const hs = movePlayer(P, dt)
-  stepFootsteps(P, hs, dt)
+  if (swimming) P.moving = false
+  else stepFootsteps(P, hs, dt)
   P.body.setNextKinematicTranslation({ x: P.pos.x, y: P.pos.y, z: P.pos.z })
   updateHeld()
 }
