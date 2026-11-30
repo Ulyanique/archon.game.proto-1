@@ -1,3 +1,4 @@
+import { joinRoadSegments } from './joins'
 import { alignment } from './alignment'
 import { MinHeap } from './heap'
 import { ROAD_WIDTH, type RoadPlanOptions, type RoadPoint, type RoadRoute, type RoadKind } from './types'
@@ -128,5 +129,5 @@ export function planRoad(
     chainage += length
     return segment
   })
-  return { id, segments, cost: dist[ei], expanded }
+  return { id, segments: joinRoadSegments(segments), cost: dist[ei], expanded }
 }

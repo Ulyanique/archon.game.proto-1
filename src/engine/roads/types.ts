@@ -11,6 +11,9 @@ export interface RoadSegment {
   kind: RoadKind
   width: number
   length: number
+  /** Shared lateral displacement per metre of width at a mitred seam. */
+  startOffset?: { x: number; z: number }
+  endOffset?: { x: number; z: number }
   /** Metres along route; keeps dash phase continuous across chunk boundaries. */
   chainage: number
 }

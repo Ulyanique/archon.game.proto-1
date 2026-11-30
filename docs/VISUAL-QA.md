@@ -683,3 +683,16 @@ WebGL-кадров; при отказе снова показывается ре
 `npm run build`, `npm run build:single` (WebP встроен в HTML),
 `node --check tools/title-qa.mjs`, `git diff --check`. После single-file проверки
 восстановлена обычная production-сборка для preview на 4173.
+
+## Вступление без грязного ореола
+
+По игровому скриншоту убраны радиальная тёмная подложка `.intro-gate`, большие
+размытые text-shadow и blur в анимации строк. Оставлены прозрачный фон,
+небольшая резкая тень 1 px для читаемости и плавное появление/исчезновение.
+Текст/смысл вступления, время показа и режим reduced-motion не изменены.
+
+`npm run shot:curve-intro` / `tools/curve-intro-qa.mjs`: production Chromium,
+1360×840; кадры на 300/2000/4900 мс анимации, computed styles без фонового
+градиента и фильтра blur, отдельный reduced-motion со всеми видимыми строками.
+Рядом проверяются исправленные повороты дороги (см. ROADS-AND-BUGGY).
+Артефакты локальные: `preview/curve-intro/`, `preview/curve-intro-browser-final.log`.

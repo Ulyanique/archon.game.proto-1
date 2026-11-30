@@ -39,10 +39,15 @@ export function roadGeometry(
       dz = (s.b.z - s.a.z) / s.length,
       nx = -dz,
       nz = dx
+    // Junction cuts retain a perpendicular opening; ordinary route endpoints
+    // share one mitred section with the neighbouring strip (even across chunks).
+    const start = from === 0 ? (s.startOffset ?? { x: nx, z: nz }) : { x: nx, z: nz }
+    const end = to === 1 ? (s.endOffset ?? { x: nx, z: nz }) : { x: nx, z: nz }
+    const offset = (t: number, axis: 'x' | 'z') => start[axis] + ((end[axis] - start[axis]) * (t - from)) / (to - from)
     const at = (t: number, side: number, up = 0) => [
-      s.a.x + dx * s.length * t + nx * side,
+      s.a.x + dx * s.length * t + offset(t, 'x') * side,
       s.a.y + (s.b.y - s.a.y) * t + up,
-      s.a.z + dz * s.length * t + nz * side,
+      s.a.z + dz * s.length * t + offset(t, 'z') * side,
     ]
     const floor = 0.06,
       half = s.width / 2

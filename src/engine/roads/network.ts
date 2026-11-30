@@ -1,3 +1,4 @@
+import { joinRoadEndpoints } from './joins'
 import { buildRoadJunctions, junctionDistance, junctionHeightAt, type RoadJunction } from './junctions'
 import { ARCH, RAID, RELAY } from '../../game/story'
 import { naturalHeightAt } from '../terrain/natural'
@@ -35,6 +36,7 @@ export function roadNetwork(): RoadRoute[] {
       },
     }),
   )
+  joinRoadEndpoints(routes)
   for (const r of routes)
     for (const s of r.segments) {
       for (let z = Math.floor((Math.min(s.a.z, s.b.z) - 12) / CELL); z <= Math.floor((Math.max(s.a.z, s.b.z) + 12) / CELL); z++)
