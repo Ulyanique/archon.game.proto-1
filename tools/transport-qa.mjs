@@ -4,7 +4,7 @@ import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
 import assert from 'node:assert/strict'
 import { PNG } from 'pngjs'
-import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -33,8 +33,10 @@ const browser = await puppeteer.launch({
   protocolTimeout: 600_000,
 })
 const report = { errors: [], states: [] }
+
 try {
   const page = await browser.newPage()
+  page.on('error', (e) => report.errors.push('PAGE CRASH: ' + e.message))
   page.on('pageerror', (e) => report.errors.push(e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') report.errors.push(m.text())
@@ -48,6 +50,13 @@ try {
     G().set({ intro: false, paused: false, locked: true })
     for (let i = 0; i < 90; i++) engine.fixedStep(1 / 60)
   })
+  let soundChunk
+  if (process.env.SOUND_QA) {
+    soundChunk = readdirSync('dist/assets').find((n) => /^audio-.*\.js$/.test(n))
+    assert.ok(soundChunk)
+    const { unlockBuggyAudio } = await import('./buggy-sound-fixture.mjs')
+    await unlockBuggyAudio(page, soundChunk)
+  }
   const { capturePointerForQA } = await import('./browser-session.mjs')
   await capturePointerForQA(page)
   const state = () =>
@@ -66,6 +75,14 @@ try {
         bodyEnabled: b.physics.body.isEnabled(),
         rotation: b.currentQ.toArray(),
         occupied: b.occupied,
+        engineSound: window.__buggyAudioQA
+          ? {
+              active: !!window.__buggyAudioQA.engineVoice,
+              frequency: window.__buggyAudioQA.engineVoice?.primary.frequency.value ?? 0,
+              gain: window.__buggyAudioQA.engineVoice?.gain.gain.value ?? 0,
+              context: window.__buggyAudioQA.ctx.state,
+            }
+          : null,
         lights: {
           selected: b.headlights,
           on: b.model.lighting.beam.visible,
@@ -388,6 +405,16 @@ try {
       report.lightCleanup[2],
       'repeated occupied loads must not grow renderer geometry/texture counts',
     )
+  }
+  if (process.env.SOUND_QA) {
+    const { renderEngineAudioCases, assertEnginePcm, verifyBuggyAudioLifecycle } = await import('./buggy-sound-fixture.mjs')
+    const byName = (name) => report.states.find((s) => s.name === name)
+    assert.ok(byName('cockpit').engineSound.active)
+    assert.ok(byName('driving').engineSound.frequency > byName('cockpit').engineSound.frequency + 10)
+    assert.ok(byName('reverse').engineSound.active)
+    report.engineAudioLifecycle = await verifyBuggyAudioLifecycle(page)
+    report.engineAudioPcm = await page.evaluate(renderEngineAudioCases, soundChunk)
+    assertEnginePcm(report.engineAudioPcm)
   }
   // Reopen the already proven parked state solely for the inspection camera.
   assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot3')))

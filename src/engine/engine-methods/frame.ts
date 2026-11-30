@@ -1,3 +1,4 @@
+import { audio } from '../audio'
 import { advanceTime } from '../../game/logic'
 import { worldPaused } from '../../game/session'
 import { G, useGame } from '../../game/store'
@@ -10,9 +11,13 @@ export function EngineFrame(this: Engine, t: number): void {
   if (!this.ready) return
   const dt = Math.min(0.1, (t - this.last) / 1000 || 0.016)
   this.last = t
-  if (this.contextLost) return
+  if (this.contextLost) {
+    audio.vehicleEngine(null, true)
+    return
+  }
   const s = G()
   if (!this.running || s.screen !== 'game') {
+    audio.vehicleEngine(null, true)
     // Не рисуем невидимую WebGL-сцену под загруженной непрозрачной иллюстрацией.
     if (s.screen === 'title' && this.titleArtVisible) return
     if (s.screen === 'title' && this.titleBg) {

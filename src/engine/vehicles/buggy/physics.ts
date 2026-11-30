@@ -71,7 +71,7 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
   const velocity = new THREE.Vector3(),
     forward = new THREE.Vector3(),
     rotation = new THREE.Quaternion()
-  const signals = { braking: false, reverse: false }
+  const signals = { braking: false, reverse: false, drive: 0 }
   let steering = restored.steering ?? 0
   let restoredWheels = restored.wheels?.map((w) => ({ ...w }))
   const rotations = restored.wheels?.map((w) => w.rotation) ?? [0, 0, 0, 0]
@@ -110,13 +110,12 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     signals.braking = demand.serviceBrake && !input.parking
     signals.reverse = demand.reverse
     const limit = input.throttle > 0 ? speed > BUGGY.maxSpeed : speed < -BUGGY.reverseSpeed
+    const drive = !input.brake && !input.parking && !demand.changingDirection && !limit ? input.throttle * force : 0
+    signals.drive = Math.abs(drive) / BUGGY.driveForce
     for (let i = 0; i < 4; i++) {
       const ground = controller.wheelGroundObject(i)
       controller.setWheelFrictionSlip(i, ground && phys.owners.get(ground.handle)?.kind === 'terrain' ? 0.6 : 0.95)
-      controller.setWheelEngineForce(
-        i,
-        i >= 2 && !input.brake && !input.parking && !demand.changingDirection && !limit ? (input.throttle * force) / 2 : 0,
-      )
+      controller.setWheelEngineForce(i, i >= 2 ? drive / 2 : 0)
       controller.setWheelBrake(
         i,
         input.parking ? BUGGY.parkBrake : demand.serviceBrake ? BUGGY.serviceBrake : Math.abs(input.throttle) < 0.01 ? 1.4 : 0,

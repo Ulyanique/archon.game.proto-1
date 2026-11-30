@@ -1,3 +1,4 @@
+import { audio } from '../audio'
 import { removeProp } from '../interact/props'
 import { clearBoat, resetBoat } from '../vehicles/boat/runtime'
 import { mineSectionAt } from '../subsurface/layout'
@@ -16,6 +17,7 @@ export function EngineReset(
   p: { x: number; y: number; z: number; yaw: number; pitch: number },
   propMods: Record<string, [number, number, number]>,
 ): void {
+  audio.vehicleEngine(null, true)
   clearBoat()
   clearBuggy()
   // очистка мира

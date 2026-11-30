@@ -485,3 +485,6 @@ transport-browser,arrival,bench,tsc-final}.log`, `preview/curve-intro-browser-fi
 
 Безопасный сход теперь проверяет не только место назначения, но и полный
 коридор капсулы: [проверки и ограничения](VEHICLE-EGRESS.md).
+
+Процедурная звуковая обратная связь мотора и её ограничения:
+[BUGGY-SOUND](BUGGY-SOUND.md).

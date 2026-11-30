@@ -48,6 +48,11 @@ try {
   const chunk = readdirSync(join(process.env.AUDIO_DIST ?? 'dist', 'assets')).find((n) => /^audio-.*\.js$/.test(n))
   assert.ok(chunk, 'Не найден production audio chunk')
   report.sourceChunk = chunk
+  if (process.env.ENGINE_PCM_QA) {
+    const { renderEngineAudioCases, assertEnginePcm } = await import('./buggy-sound-fixture.mjs')
+    report.engineSamples = await page.evaluate(renderEngineAudioCases, chunk)
+    assertEnginePcm(report.engineSamples)
+  }
   report.samples = await page.evaluate(renderAudioCases, chunk)
   assert.equal(Object.keys(report.samples).length, 46)
   for (const [name, sample] of Object.entries(report.samples))

@@ -1,3 +1,5 @@
+import { AudioManagerVehicleEngine } from './manager-methods/vehicle-engine'
+import type { EngineSound, EngineVoice } from './vehicle-engine'
 import { AudioManagerExplosion } from './manager-methods/explosion'
 import { AudioManagerFootstep } from './manager-methods/footstep'
 import { AudioManagerImpact } from './manager-methods/impact'
@@ -20,6 +22,8 @@ import { type AudioState } from './levels'
 export class AudioManager {
   ctx!: AudioContext
   ready = false
+  /** @internal Single lazily allocated transport voice. */
+  engineVoice?: EngineVoice
   master!: GainNode
   music!: GainNode
   sfxBus!: GainNode
@@ -75,6 +79,10 @@ export class AudioManager {
   }
   suspend(v: boolean) {
     return AudioManagerSuspend.call(this, v)
+  }
+
+  vehicleEngine(sound: EngineSound | null, immediate = false) {
+    return AudioManagerVehicleEngine.call(this, sound, immediate)
   }
 
   // ───── эффекты ─────

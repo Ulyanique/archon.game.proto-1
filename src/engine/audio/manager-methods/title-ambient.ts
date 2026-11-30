@@ -4,6 +4,7 @@ export function AudioManagerTitleAmbient(this: AudioManager, on: boolean): void 
   const T = this.ctx.currentTime
   const set = (n: string, v: number, tc = 2) => this.g[n]?.gain.setTargetAtTime(v, T, tc)
   if (on) {
+    this.vehicleEngine(null, true)
     set('wind', 0.1)
     set('hum', 0.02)
     set('drone', 0.05)
