@@ -37,8 +37,7 @@ export function stepBuggy(dt: number) {
   const body = b.physics.body
   if (b.occupied && X.player.dead) {
     b.occupied = false
-    body.collider(0).setMass(BUGGY.mass)
-    body.recomputeMassPropertiesFromColliders()
+    b.physics.setDriverPresent(false)
     X.player.col.setEnabled(true)
   }
   const distance = b.current.distanceTo(X.player.pos)

@@ -87,16 +87,8 @@ export class Buggy {
         length = state.length
       wheels[i].steer.position.set(x, y - length, z)
       wheels[i].steer.rotation.y = c.wheelSteering(i) ?? 0
-      wheels[i].spin.rotation.x = -state.rotation
-      const setLink = (mesh: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) => {
-        const d = b.clone().sub(a)
-        mesh.position.copy(a).add(b).multiplyScalar(0.5)
-        mesh.scale.y = d.length()
-        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
-      }
-      setLink(links[i].arm, new THREE.Vector3(Math.sign(x) * 0.4, -0.11, z), new THREE.Vector3(x, -length, z))
-      setLink(links[i].upper, new THREE.Vector3(Math.sign(x) * 0.42, 0.12, z), new THREE.Vector3(x, -length + 0.13, z))
-      setLink(links[i].shock, new THREE.Vector3(Math.sign(x) * 0.46, 0.36, z), new THREE.Vector3(x, -length, z))
+      wheels[i].spin.rotation.x = state.rotation
+      links[i].update(length, c.wheelSteering(i) ?? 0)
     }
   }
   dispose() {

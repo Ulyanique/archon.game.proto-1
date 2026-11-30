@@ -84,6 +84,12 @@ try {
             }
           : null,
         lights: {
+          emitters: b.model.lighting.beams.map((beam) => ({
+            origin: beam.getWorldPosition(X.player.pos.clone()).toArray(),
+            target: beam.target.getWorldPosition(X.player.pos.clone()).toArray(),
+            intensity: beam.intensity,
+            cookie: !!beam.map,
+          })),
           selected: b.headlights,
           on: b.model.lighting.beam.visible,
           intensity: b.model.lighting.beam.intensity,

@@ -21,8 +21,7 @@ export function restoreBuggySeat(b: Buggy) {
 }
 function seatBuggy(b: Buggy, restoring: boolean) {
   if (X.player.held) releaseHeld(false)
-  b.physics.body.collider(0).setMass(BUGGY.mass + BUGGY.driverMass)
-  b.physics.body.recomputeMassPropertiesFromColliders()
+  b.physics.setDriverPresent(true)
   b.occupied = true
   b.idle = 0
   b.wasSleeping = false
@@ -99,8 +98,7 @@ export function exitBuggy(b: Buggy) {
     // Deep-water escape has no nearby floor; retain its landing-level corridor.
     seat.y = !swimmingExit && support ? support.point.y + 0.94 : target.y
     if (!vehicleEgressClear(b.physics.body, seat, target)) continue
-    b.physics.body.collider(0).setMass(BUGGY.mass)
-    b.physics.body.recomputeMassPropertiesFromColliders()
+    b.physics.setDriverPresent(false)
     b.occupied = false
     p.col.setEnabled(true)
     p.pos.copy(target)

@@ -13,6 +13,8 @@ export interface DrivingInput {
 export interface BuggyWheelSave {
   length: number
   rotation: number
+  /** Axle angular speed, rad/s, positive rotates the tyre toward +Z. */
+  angularVelocity?: number
 }
 export interface BuggyDriveSave {
   steering?: number
@@ -26,20 +28,46 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
       .setCanSleep(true)
       .setCcdEnabled(true)
       .setLinearDamping(0.035)
-      .setAngularDamping(0.35),
+      .setAngularDamping(0.08),
   )
-  // Main sprung mass low in chassis; cage colliders still allow real rollover/roof contact.
-  phys.own(phys.world.createCollider(RAPIER.ColliderDesc.cuboid(...BUGGY_LAYOUT.chassis).setMass(BUGGY.mass), body), {
-    kind: 'vehicle',
-  })
-  for (const [hx, hy, hz, px, py, pz] of [
-    [0.64, 0.035, 0.48, 0, 1.06, -0.35],
-    [0.68, 0.055, 0.06, 0, -0.1, 1.64],
-    [0.68, 0.055, 0.06, 0, -0.1, -1.62],
-  ]) {
-    phys.own(phys.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(px, py, pz).setMass(0), body), {
+  // Separate cabin, narrow nose and rear engine: a full-width/full-length box
+  // used to occupy the wheel wells and catch the landing before the tyres could.
+  phys.own(
+    phys.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.64, 0.19, 0.73)
+        .setTranslation(0, 0, -0.12)
+        .setMassProperties(
+          535,
+          { x: 0, y: 0, z: 0.1 },
+          { x: (535 * (0.9 ** 2 + 3.12 ** 2)) / 12, y: (535 * (1.53 ** 2 + 3.12 ** 2)) / 12, z: (535 * (1.53 ** 2 + 0.9 ** 2)) / 12 },
+          { x: 0, y: 0, z: 0, w: 1 },
+        ),
+      body,
+    ),
+    { kind: 'vehicle' },
+  )
+  for (const [hx, hy, hz, x, y, z, mass] of [
+    [0.27, 0.12, 0.48, 0, -0.07, 1.09, 0],
+    [0.34, 0.22, 0.36, 0, 0.02, -1.2, 140],
+    [0.27, 0.1, 0.45, 0, -0.12, -0.9, 40],
+    [0.64, 0.035, 0.48, 0, 1.06, -0.35, 20],
+    [0.57, 0.045, 0.04, 0, -0.1, 1.715, 0],
+    [0.55, 0.045, 0.04, 0, -0.08, -1.67, 0],
+  ])
+    phys.own(phys.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setMass(mass), body), {
       kind: 'vehicle',
     })
+  const driverCollider = phys.own(
+    phys.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.16, 0.28, 0.17).setTranslation(BUGGY_LAYOUT.driverX, 0.27, BUGGY_LAYOUT.seatZ).setMass(0),
+      body,
+    ),
+    { kind: 'vehicle' },
+  )
+  function setDriverPresent(present: boolean) {
+    driverCollider.setMass(present ? BUGGY.driverMass : 0)
+    body.recomputeMassPropertiesFromColliders()
+    for (let i = 0; i < 4; i++) setSpringRates(i)
   }
   for (const { a, b, r } of BUGGY_LAYOUT.pillars) {
     const from = new THREE.Vector3(...a),
@@ -61,11 +89,17 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
   const controller = phys.world.createVehicleController(body)
   controller.indexUpAxis = 1
   controller.setIndexForwardAxis = 2
+  function setSpringRates(i: number) {
+    // Rapier multiplies these coefficients by chassis mass. A passenger must
+    // load the SAME physical springs, not automatically fit stiffer ones.
+    const normalization = BUGGY.mass / body.mass()
+    controller.setWheelSuspensionStiffness(i, BUGGY.stiffness * normalization)
+    controller.setWheelSuspensionCompression(i, BUGGY.compression * normalization)
+    controller.setWheelSuspensionRelaxation(i, BUGGY.relaxation * normalization)
+  }
   WHEELS.forEach(([x, y, z], i) => {
     controller.addWheel({ x, y, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, BUGGY.restLength, BUGGY.wheelRadius)
-    controller.setWheelSuspensionStiffness(i, BUGGY.stiffness)
-    controller.setWheelSuspensionCompression(i, BUGGY.compression)
-    controller.setWheelSuspensionRelaxation(i, BUGGY.relaxation)
+    setSpringRates(i)
     controller.setWheelMaxSuspensionTravel(i, BUGGY.travel)
     controller.setWheelMaxSuspensionForce(i, BUGGY.maxForce)
     controller.setWheelFrictionSlip(i, 1.6)
@@ -94,6 +128,12 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
   let steering = restored.steering ?? 0
   let restoredWheels = restored.wheels?.map((w) => ({ ...w }))
   const rotations = restored.wheels?.map((w) => w.rotation) ?? [0, 0, 0, 0]
+  const wheelOmega = restored.wheels?.map((w) => w.angularVelocity ?? 0) ?? [0, 0, 0, 0]
+  const axle = new THREE.Vector3(),
+    impulse = new THREE.Vector3()
+  // 21 kg wheel/tyre approximated as an annulus. Reaction transfers angular
+  // momentum to the chassis; it is not a pitch controller or an air-thrust force.
+  const wheelInertia = 0.5 * 21 * (BUGGY.wheelRadius ** 2 + 0.19 ** 2)
   const setSteering = () => {
     const r = Math.abs(steering) > 0.001 ? BUGGY.wheelbase / Math.tan(Math.abs(steering)) : 1e6
     for (let i = 0; i < 4; i++) {
@@ -117,6 +157,7 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     return {
       length: controller.wheelSuspensionLength(i) ?? BUGGY.restLength,
       rotation: Math.atan2(Math.sin(angle), Math.cos(angle)),
+      angularVelocity: wheelOmega[i],
     }
   }
   function step(dt: number, input: DrivingInput) {
@@ -146,12 +187,35 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     }
     // Same Ackermann geometry for live steering and the initial restored frame.
     setSteering()
+    const oldWheelAngles = [0, 1, 2, 3].map((i) => controller.wheelRotation(i) ?? 0)
     controller.updateVehicle(
       dt,
       undefined,
       undefined,
       (c) => c.parent()?.handle !== body.handle && phys.owners.get(c.handle)?.kind !== 'player',
     )
+    for (let i = 0; i < 4; i++) {
+      const now = controller.wheelRotation(i) ?? 0
+      if (controller.wheelIsInContact(i)) wheelOmega[i] = (now - oldWheelAngles[i]) / dt
+      else {
+        const previous = wheelOmega[i]
+        let torque = i >= 2 ? (drive / 2) * BUGGY.wheelRadius : 0
+        // Finite drivetrain free speed. No endless spin-up/energy source.
+        if (Math.sign(torque) === Math.sign(previous)) torque *= Math.max(0, 1 - Math.abs(previous) / 100)
+        torque -= previous * 0.02
+        let next = previous + (torque / wheelInertia) * dt
+        if (demand.serviceBrake || input.parking) next -= Math.sign(next) * Math.min(Math.abs(next), (800 / wheelInertia) * dt)
+        wheelOmega[i] = next
+        axle
+          .set(1, 0, 0)
+          .applyAxisAngle(new THREE.Vector3(0, 1, 0), controller.wheelSteering(i) ?? 0)
+          .applyQuaternion(rotation)
+        impulse.copy(axle).multiplyScalar(-wheelInertia * (next - previous))
+        body.applyTorqueImpulse(impulse, false)
+        const phase = oldWheelAngles[i] + rotations[i] + next * dt
+        rotations[i] = phase - now
+      }
+    }
     restoredWheels = undefined
     tyres.forEach((col, i) => {
       col.setTranslationWrtParent({
@@ -164,6 +228,8 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
   return {
     body,
     controller,
+    tyres,
+    setDriverPresent,
     step,
     wheelState,
     signals,

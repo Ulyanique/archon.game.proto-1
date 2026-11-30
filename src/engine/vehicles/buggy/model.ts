@@ -7,15 +7,22 @@ import { buggyWheel } from './wheel'
 import { buggyBodywork } from './bodywork'
 import { buggyCockpit } from './cockpit'
 import { buggyLighting } from './lighting'
+import { suspensionPoints, setWishbone, setRods, wishboneGeometry } from './suspension'
 
 export function buggyModel() {
   const p = new Parts()
   p.g.name = BUGGY.id
   const lighting = buggyLighting(p.g)
-  p.box('full-length-skid-pan', m.frame, [1.31, 0.07, 3.12], [0, -0.19, 0])
+  p.box('cabin-skid-pan', m.frame, [1.28, 0.07, 1.46], [0, -0.19, -0.12])
+  p.box('nose-skid-pan', m.frame, [0.54, 0.07, 0.96], [0, -0.16, 1.09])
+  p.box('engine-skid-pan', m.frame, [0.68, 0.07, 0.72], [0, -0.19, -1.2])
   buggyBodywork(p, lighting)
   for (const side of [-1, 1]) {
-    p.beam('main-chassis-rail', m.frame, [side * 0.64, -0.12, -1.52], [side * 0.64, -0.12, 1.47], 0.045)
+    p.beam('main-cabin-rail', m.frame, [side * 0.6, -0.12, -0.82], [side * 0.6, -0.12, 0.6], 0.035)
+    p.beam('front-rail-inboard-return', m.frame, [side * 0.6, -0.12, 0.6], [side * 0.25, -0.12, 0.84], 0.03)
+    p.beam('front-inboard-rail', m.frame, [side * 0.25, -0.12, 0.84], [side * 0.25, -0.12, 1.57], 0.03)
+    p.beam('rear-rail-inboard-return', m.frame, [side * 0.6, -0.12, -0.82], [side * 0.3, -0.12, -1.0], 0.03)
+    p.beam('rear-inboard-rail', m.frame, [side * 0.3, -0.12, -1.0], [side * 0.3, -0.12, -1.55], 0.03)
     p.beam('roof-longeron', m.frame, [side * 0.6, 1.05, -0.78], [side * 0.6, 1.05, 0.08], 0.035)
     p.beam('rear-hoop-backstay', m.frame, [side * 0.6, 1.05, -0.78], [side * 0.55, -0.08, -1.53], 0.035)
     p.beam('lower-cabin-diagonal', m.frame, [side * 0.67, -0.1, -0.8], [side * 0.67, 0.2, 0.24], 0.029)
@@ -28,12 +35,18 @@ export function buggyModel() {
   for (const z of [-0.78, 0.08]) p.beam('roll-hoop-crossbar', m.frame, [-0.6, 1.05, z], [0.6, 1.05, z], 0.035)
   p.beam('rear-hoop-diagonal', m.frame, [-0.6, 1.0, -0.78], [0.6, 0.08, -0.85], 0.028)
   p.box('aluminium-sun-roof', m.paint, [1.28, 0.025, 0.95], [0, 1.085, -0.35])
-  for (const z of [-0.5, 0.2, 1.16]) p.beam('chassis-crossmember', m.frame, [-0.64, -0.14, z], [0.64, -0.14, z], 0.035)
-  for (const [x, , z] of WHEELS) {
-    const s = Math.sign(x)
-    p.beam('shock-tower-upright', m.frame, [s * 0.44, -0.12, z], [s * 0.46, 0.36, z], 0.028)
-    p.beam('shock-tower-gusset', m.frame, [s * 0.64, -0.12, z + 0.15], [s * 0.46, 0.36, z], 0.023)
-    p.box('shock-top-clevis', m.alloy, [0.12, 0.04, 0.07], [s * 0.46, 0.36, z])
+  for (const z of [-0.5, 0.2, 1.16]) {
+    const w = z > 1 ? 0.25 : 0.6
+    p.beam('chassis-crossmember', m.frame, [-w, -0.14, z], [w, -0.14, z], 0.03)
+  }
+  for (let i = 0; i < 4; i++) {
+    const { shockTop } = suspensionPoints(i, BUGGY.restLength, 0),
+      s = Math.sign(WHEELS[i][0]),
+      z = WHEELS[i][2]
+    for (const offset of [-0.14, 0.14]) {
+      p.beam('shock-tower-fork-leg', m.frame, [s * 0.25, -0.12, z + offset], [shockTop.x, shockTop.y, z + offset], 0.021)
+    }
+    p.box('shock-top-clevis', m.alloy, [0.08, 0.028, 0.32], shockTop.toArray())
   }
   const cockpit = buggyCockpit(p)
   cockpit.steeringTilt.removeFromParent()
@@ -49,40 +62,58 @@ export function buggyModel() {
     p.g.add(steer)
     return { steer, spin }
   })
-  const coil = geo('buggy:long-travel-coil:v1', () => {
+  const coil = geo('buggy:inboard-coil:v2', () => {
     class Helix extends THREE.Curve<THREE.Vector3> {
       constructor() {
         super()
       }
       getPoint(t: number, target = new THREE.Vector3()) {
         const a = t * Math.PI * 2 * 7
-        return target.set(Math.cos(a) * 0.065, t * 0.68 - 0.34, Math.sin(a) * 0.065)
+        return target.set(Math.cos(a) * 0.043, t - 0.5, Math.sin(a) * 0.043)
       }
     }
     return new THREE.TubeGeometry(new Helix(), 70, 0.008, 5, false)
   })
-  const wishbone = (radius: number) => {
-    const a = new Parts()
-    for (const z of [-0.18, 0.18]) a.beam('wishbone-leg', m.frame, [0, -0.5, z], [0, 0.5, 0], radius)
-    a.beam('wishbone-inner-pivot', m.frame, [0, -0.5, -0.18], [0, -0.5, 0.18], radius)
-    batchStaticAssembly(a.g)
-    return a.g.children[0] as THREE.Mesh
-  }
-  const links = WHEELS.map(() => {
-    const q = new Parts()
-    const arm = wishbone(0.025)
-    arm.name = 'lower-wishbone'
-    q.g.add(arm)
-    const upper = wishbone(0.021)
-    upper.name = 'upper-wishbone'
-    q.g.add(upper)
-    const shock = new Parts()
-    shock.cylinder('damper-shaft', m.alloy, 0.023, 1, [0, 0, 0])
-    shock.add('seven-turn-coil-spring', coil, m.restraint, [1, 1, 1], [0, 0, 0])
-    batchStaticAssembly(shock.g)
-    q.g.add(shock.g)
-    p.g.add(q.g)
-    return { arm, upper, shock: shock.g }
+  const links = WHEELS.map((_, i) => {
+    const arm = new THREE.Mesh(wishboneGeometry(), m.frame),
+      upper = new THREE.Mesh(wishboneGeometry(), m.frame)
+    for (const mesh of [arm, upper]) {
+      mesh.userData.ownedAssemblyGeometry = true
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      p.g.add(mesh)
+    }
+    const shock = new THREE.Group(),
+      damper = new THREE.Mesh(wishboneGeometry(), m.alloy)
+    damper.userData.ownedAssemblyGeometry = true
+    damper.castShadow = true
+    const spring = new THREE.Mesh(coil, m.restraint)
+    spring.castShadow = true
+    shock.add(damper, spring)
+    p.g.add(shock)
+    let lastLength = NaN,
+      lastAngle = NaN
+    const update = (length: number, angle: number) => {
+      if (length === lastLength && angle === lastAngle) return
+      lastLength = length
+      lastAngle = angle
+      const points = suspensionPoints(i, length, angle)
+      setWishbone(arm, points.lowerRoot, points.lower, 0.19, 0.019)
+      setWishbone(upper, points.upperRoot, points.upper, 0.17, 0.016)
+      const d = points.shockTop.clone().sub(points.shockBottom),
+        l = d.length()
+      shock.position.copy(points.shockBottom)
+      shock.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
+      setRods(damper, [
+        [new THREE.Vector3(0, l - 0.28, 0), new THREE.Vector3(0, l, 0), 0.025],
+        [new THREE.Vector3(), new THREE.Vector3(0, l - 0.28, 0), 0.013],
+        [new THREE.Vector3(0, l - 0.29, 0), new THREE.Vector3(0, l - 0.265, 0), 0.031],
+      ])
+      spring.position.y = l / 2
+      spring.scale.y = l - 0.09
+    }
+    update(BUGGY.restLength, 0)
+    return { arm, upper, shock, update }
   })
   return {
     group: p.g,

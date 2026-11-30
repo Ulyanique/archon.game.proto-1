@@ -48,9 +48,19 @@ const m = buggyModel(),
 let disposed = 0
 for (const mat of [l.front, l.rear, l.reverse]) mat.addEventListener('dispose', () => disposed++)
 l.update({ powered: true, headlights: true, braking: false, reverse: false })
-assert.ok(l.beam.visible && l.beam.intensity === 2400 && l.front.emissiveIntensity > 0)
+assert.ok(l.beam.visible && l.beam.intensity === 1600 && l.front.emissiveIntensity > 0)
 assert.equal(l.rear.emissiveIntensity, 0.3)
 assert.equal(l.reverse.emissiveIntensity, 0)
+assert.equal(l.beams.length, 2, 'one physical emitter per visible headlamp')
+assert.ok(l.beams.every((b) => b.castShadow && b.map === l.pattern))
+assert.deepEqual(
+  l.beams.map((b) => b.position.toArray()),
+  [
+    [-0.59, 0.365, 1.655],
+    [0.59, 0.365, 1.655],
+  ],
+)
+assert.ok(l.front.emissiveIntensity <= 1, 'diffuser does not erase the optics with daytime white clipping')
 assert.ok(l.beam.castShadow)
 assert.deepEqual(l.beam.shadow.mapSize.toArray(), [512, 512])
 assert.equal(other.lighting.front.emissiveIntensity, 0, 'one vehicle never changes shared world / other vehicle materials')
@@ -63,12 +73,25 @@ for (const powered of [true, false])
         assert.equal(l.rear.emissiveIntensity, powered && braking ? 3 : powered && headlights ? 0.3 : 0)
         assert.equal(l.reverse.emissiveIntensity, powered && reverse ? 2 : 0)
       }
-let shadowDisposed = 0
-l.beam.shadow.map = new THREE.WebGLRenderTarget(512, 512)
-l.beam.shadow.map.addEventListener('dispose', () => shadowDisposed++)
+// Both actual shadow maps and the shared cookie must be released, once.
+let shadowDisposed = 0,
+  cookieDisposed = 0
+l.pattern.addEventListener('dispose', () => cookieDisposed++)
+for (const beam of l.beams) {
+  beam.shadow.map = new THREE.WebGLRenderTarget(512, 512)
+  beam.shadow.map.addEventListener('dispose', () => shadowDisposed++)
+}
+const pixels = l.pattern.image.data as Uint8Array,
+  width = l.pattern.image.width
+const sample = (x: number, y: number) => pixels[(y * width + x) * 4]
+assert.equal(sample(64, 110), 0, 'cutoff suppresses above-axis light')
+assert.ok(sample(64, 55) > sample(64, 20), 'hotspot extends ahead, not directly under the bumper')
+assert.ok(sample(64, 55) > sample(0, 55), 'bounded horizontal falloff')
 m.dispose()
 l.dispose()
-assert.equal(shadowDisposed, 1, 'the allocated shadow target is freed exactly once')
+assert.equal(shadowDisposed, 2)
+assert.equal(cookieDisposed, 1)
+assert.ok(l.beams.every((b) => !b.parent && !b.target.parent))
 assert.equal(disposed, 3)
 assert.equal(l.beam.parent, null)
 assert.equal(l.beam.target.parent, null)

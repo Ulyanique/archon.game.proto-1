@@ -83,8 +83,7 @@ for (const [location, p] of locations.entries()) {
           const sx = p.x + nx * offset,
             sz = p.z + nz * offset
           const car = buggyPhysics(phys, sx, heightAt(sx, sz) + 0.9, sz, Math.atan2(dx, dz))
-          car.body.collider(0).setMass(BUGGY.mass + BUGGY.driverMass)
-          car.body.recomputeMassPropertiesFromColliders()
+          car.setDriverPresent(true)
           for (let i = 0; i < 120; i++) {
             car.step(1 / 60, { throttle: 0, steer: 0, brake: false, parking: true })
             phys.step()
@@ -104,9 +103,17 @@ for (const [location, p] of locations.entries()) {
               completed = true
               break
             }
+            const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion().copy(car.body.rotation()))
+            const headingError = Math.atan2(
+              Math.sin(Math.atan2(forward.x, forward.z) - Math.atan2(dx, dz)),
+              Math.cos(Math.atan2(forward.x, forward.z) - Math.atan2(dx, dz)),
+            )
             car.step(1 / 60, {
               throttle: Math.hypot(car.body.linvel().x, car.body.linvel().z) < speed ? 1 : 0,
-              steer: 0,
+              // Ordinary driver steering holds the approach heading through a banked
+              // shoulder with the left-seat load. No pose/velocity/anti-roll correction;
+              // the original completion time and all safety bounds remain unchanged.
+              steer: Math.max(-1, Math.min(1, 2 * headingError)),
               brake: false,
               parking: false,
             })

@@ -25,6 +25,7 @@ export function validBuggySave(value: unknown): value is BuggySave {
             Number.isFinite(w.length) &&
             w.length >= 0 &&
             w.length <= BUGGY.restLength + BUGGY.travel + 0.001 &&
+            (w.angularVelocity === undefined || (Number.isFinite(w.angularVelocity) && Math.abs(w.angularVelocity) < 2000)) &&
             Number.isFinite(w.rotation) &&
             Math.abs(w.rotation) <= Math.PI + 0.00001,
         )))

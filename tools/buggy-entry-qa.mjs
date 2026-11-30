@@ -47,6 +47,9 @@ try {
     engine.newGame(G().character)
     G().set({ intro: false, locked: true, paused: false, time: 9.633 })
     for (let i = 0; i < 180; i++) engine.fixedStep(1 / 60)
+    // This is an inspection camera, not a walking route. Moving the kinematic
+    // player capsule through a tyre must not shove the parked subject out of shot.
+    window.__archon.X.player.col.setEnabled(false)
   })
   const cases = [
     { name: 'human-front', eye: [4.1, 1.7, 74], target: [1.3, 0.85, 67.8] },
@@ -93,6 +96,7 @@ try {
       })
       const gate = X.doors.find((d) => d.spec.gate)
       return {
+        position: b.current.toArray(),
         meshes,
         triangles,
         headlights: b.headlights,
@@ -102,9 +106,10 @@ try {
       }
     }, view)
     assert.ok(state.meshes < 45 && state.triangles < 40000, 'existing vehicle geometry budget')
-    assert.equal(state.emissive, view.lights ? 4 : 0)
+    assert.equal(state.emissive, view.lights ? 0.9 : 0)
     assert.equal(state.gateOpen, view.open ? 1 : 0)
     assert.ok(Math.abs(state.gateY - (view.open ? 3.1 : 0)) < 1e-6)
+    assert.ok(Math.hypot(state.position[0] - 1.5, state.position[2] - 68) < 0.1, 'inspection fixture must not displace its parked subject')
     report.views.push({ name: view.name, ...state })
     await page.screenshot({ path: join(out, view.name + '.png') })
   }

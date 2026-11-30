@@ -12,6 +12,8 @@ export const BUGGY = {
   wheelWidth: 0.28,
   restLength: 0.32,
   travel: 0.22,
+  // Reference-mass-normalized Rapier coefficients: 32,340 N/m; 3,234/4,263 N·s/m.
+  // physics.ts keeps these physical rates fixed when the driver mass is added.
   stiffness: 44,
   compression: 4.4,
   relaxation: 5.8,
@@ -33,7 +35,11 @@ export const BUGGY_LAYOUT = {
   eyeY: DRIVER_EYE[1],
   entryX: 0.94,
   exitX: 1.65,
-  lamp: [0, 0.22, 1.59] as const,
+  lamp: [0, 0.365, 1.655] as const,
+  headlamps: [
+    [-0.59, 0.365, 1.655],
+    [0.59, 0.365, 1.655],
+  ] as const,
   camera: { seat: DRIVER_EYE, chase: 6.5, anchor: 1.15 },
   chassis: [0.67, 0.19, 1.57] as const,
   // Essential cage tubes shared by render and capsule colliders.

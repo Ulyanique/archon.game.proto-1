@@ -3,6 +3,7 @@ import { geo } from '../../assemblies/resources'
 import { Parts } from '../../assemblies'
 import { formedLoft, sweptTube, type Point } from './formed'
 import { buggySurfaces as m } from './surfaces'
+import { BUGGY_LAYOUT as L } from './config'
 import type { buggyLighting } from './lighting'
 
 // Same nose/tyre envelope. The ridge stiffens the access panel; folded shoulders
@@ -93,17 +94,30 @@ export function buggyFront(p: Parts, lighting: ReturnType<typeof buggyLighting>)
       ),
     )
     p.add('folded-front-quarter-and-wheel-brow', wing, m.paint, [1, 1, 1], [0, 0, 0])
-    p.beam('wing-inner-support', m.frame, [side * 0.61, -0.05, 1.05], [side * 0.63, 0.28, 1.05], 0.018)
+    p.beam('wing-inner-support', m.frame, [side * 0.27, -0.05, 1.05], [side * 0.53, 0.39, 1.05], 0.018)
     p.beam('bumper-chassis-bracket', m.frame, [side * 0.28, -0.17, 1.05], [side * 0.29, -0.095, 1.7], 0.03)
     p.round('bumper-bracket-plate', m.frame, [0.12, 0.09, 0.045], [side * 0.28, -0.12, 1.1], 0.01)
     for (const dx of [-0.03, 0.03])
       p.cylinder('bumper-bracket-bolt', m.alloy, 0.011, 0.012, [side * 0.28 + dx, -0.12, 1.128], [Math.PI / 2, 0, 0])
     // Dark sockets share the surrounding wing shoulder, lenses sit behind a rolled lip.
-    p.round('headlamp-integrated-pocket', m.frame, [0.266, 0.124, 0.06], [side * 0.59, 0.365, 1.6], 0.021)
-    p.add('headlamp-fairing-with-recessed-aperture', lampFairing, m.paint, [1, 1, 1], [side * 0.59, 0.365, 1.595])
-    p.box('recessed-smoked-lens', lighting.front, [0.215, 0.072, 0.009], [side * 0.59, 0.365, 1.635])
+    p.round('headlamp-integrated-pocket', m.frame, [0.266, 0.124, 0.06], [side * L.headlamps[1][0], L.lamp[1], L.lamp[2] - 0.055], 0.021)
+    p.add(
+      'headlamp-fairing-with-recessed-aperture',
+      lampFairing,
+      m.paint,
+      [1, 1, 1],
+      [side * L.headlamps[1][0], L.lamp[1], L.lamp[2] - 0.06],
+    )
+    p.box('recessed-smoked-lens', lighting.front, [0.215, 0.072, 0.009], [side * L.headlamps[1][0], L.lamp[1], L.lamp[2] - 0.02])
     for (const dx of [-0.052, 0.052])
-      p.cylinder('recessed-projector-optic', lighting.front, 0.028, 0.012, [side * 0.59 + dx, 0.365, 1.641], [Math.PI / 2, 0, 0])
+      p.cylinder(
+        'recessed-projector-optic',
+        lighting.front,
+        0.028,
+        0.012,
+        [side * L.headlamps[1][0] + dx, L.lamp[1], L.lamp[2] - 0.014],
+        [Math.PI / 2, 0, 0],
+      )
     // The panel split follows the changing shoulder rather than floating above a flat slab.
     for (let i = 0; i < rows.length - 1; i++) {
       const [z, w, h] = rows[i],

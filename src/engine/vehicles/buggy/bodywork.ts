@@ -25,10 +25,10 @@ export function buggyBodywork(p: Parts, lighting: ReturnType<typeof buggyLightin
     p.beam('door-top-rail', m.frame, [side * 0.7, 0.28, -0.62], [side * 0.7, 0.22, 0.18], 0.028)
     for (const z of [-0.64, 0.05, 0.5])
       p.cylinder('body-panel-fastener', m.alloy, 0.013, 0.01, [side * 0.725, 0.02, z], [0, 0, Math.PI / 2])
-    p.box('rear-quarter-cover', m.paint, [0.28, 0.15, 0.9], [side * 0.58, 0.23, -1.09], [0, 0, side * 0.12])
+    p.box('rear-quarter-cover', m.paint, [0.2, 0.12, 0.9], [side * 0.46, 0.24, -1.09], [0, 0, side * 0.12])
     p.cylinder('rear-stop-lamp', lighting.rear, 0.055, 0.035, [side * 0.59, 0.24, -1.57], [Math.PI / 2, 0, 0])
     p.box('rear-reverse-lamp', lighting.reverse, [0.085, 0.045, 0.025], [side * 0.42, 0.22, -1.58])
-    p.beam('rear-bumper', m.frame, [0, -0.08, -1.67], [side * 0.7, -0.08, -1.54], 0.04)
+    p.beam('rear-bumper', m.frame, [0, -0.08, -1.67], [side * 0.53, -0.08, -1.65], 0.04)
   }
   // Engine behind the seat bulkhead, radiator in its own rear cooling frame.
   p.box('rear-seat-firewall', m.frame, [1.3, 0.65, 0.045], [0, 0.2, -0.88])
