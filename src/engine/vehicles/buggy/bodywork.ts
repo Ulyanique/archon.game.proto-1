@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buggyFront } from './front'
 import { Parts } from '../../assemblies'
 import { geo } from '../../assemblies/resources'
 import { buggySurfaces as m } from './surfaces'
@@ -6,29 +7,8 @@ import type { buggyLighting } from './lighting'
 
 /** Tapered bonnet, side intrusion panels and exposed rear powertrain: NOT a scaled cart. */
 export function buggyBodywork(p: Parts, lighting: ReturnType<typeof buggyLighting>) {
-  const bonnet = geo('buggy:desert-bonnet:v1', () => {
-    const g = new THREE.BoxGeometry(1, 1, 1),
-      a = g.attributes.position
-    for (let i = 0; i < a.count; i++) {
-      const front = a.getZ(i) > 0
-      a.setXYZ(i, a.getX(i) * (front ? 1.05 : 1.31), a.getY(i) > 0 ? (front ? 0.09 : 0.34) : -0.15, front ? 1.57 : 0.62)
-    }
-    g.computeVertexNormals()
-    return g
-  })
-  p.add('tapered-armoured-bonnet', bonnet, m.paint, [1, 1, 1], [0, 0, 0])
-  p.box('nose-intake', m.frame, [0.78, 0.14, 0.055], [0, -0.045, 1.6])
-  for (let i = -5; i <= 5; i++) p.box('nose-intake-fin', m.alloy, [0.014, 0.1, 0.02], [i * 0.06, -0.045, 1.634])
+  buggyFront(p, lighting)
   for (const side of [-1, 1]) {
-    p.beam('front-bumper-swept-wing', m.frame, [0, -0.13, 1.72], [side * 0.69, -0.07, 1.52], 0.045)
-    p.beam('bumper-triangulation', m.frame, [side * 0.49, -0.17, 1.05], [side * 0.6, -0.07, 1.55], 0.033)
-    p.beam('bonnet-panel-gap', m.frame, [side * 0.44, 0.342, 0.63], [side * 0.36, 0.1, 1.55], 0.004)
-    p.box('bonnet-quick-release', m.alloy, [0.04, 0.014, 0.075], [side * 0.56, 0.31, 0.72])
-    // Lamps recessed into the sloping nose, not perched above the wheels.
-    p.round('headlamp-recess', m.frame, [0.26, 0.16, 0.15], [side * 0.49, 0.17, 1.46], 0.025).rotation.y = side * -0.18
-    p.box('smoked-headlamp', lighting.front, [0.21, 0.09, 0.018], [side * 0.49, 0.185, 1.544], [0, side * -0.18, 0])
-    for (const dx of [-0.055, 0.055])
-      p.cylinder('projector-optic', lighting.front, 0.034, 0.018, [side * 0.49 + dx, 0.185, 1.56], [Math.PI / 2, 0, 0])
     const panel = geo('buggy:side-intrusion-panel:v1', () => {
       const shape = new THREE.Shape()
       shape.moveTo(-0.87, -0.17)
@@ -49,9 +29,6 @@ export function buggyBodywork(p: Parts, lighting: ReturnType<typeof buggyLightin
     p.cylinder('rear-stop-lamp', lighting.rear, 0.055, 0.035, [side * 0.59, 0.24, -1.57], [Math.PI / 2, 0, 0])
     p.box('rear-reverse-lamp', lighting.reverse, [0.085, 0.045, 0.025], [side * 0.42, 0.22, -1.58])
     p.beam('rear-bumper', m.frame, [0, -0.08, -1.67], [side * 0.7, -0.08, -1.54], 0.04)
-    p.beam('mudguard-bracket', m.frame, [side * 0.61, -0.05, 1.05], [side * 0.67, 0.3, 1.05], 0.018)
-    // Fixed mudguards stay inboard of the full-lock front tyre sweep.
-    p.box('front-splash-wing', m.paint, [0.25, 0.045, 0.7], [side * 0.67, 0.3, 1.18], [0.12, 0, side * -0.2])
   }
   // Engine behind the seat bulkhead, radiator in its own rear cooling frame.
   p.box('rear-seat-firewall', m.frame, [1.3, 0.65, 0.045], [0, 0.2, -0.88])
