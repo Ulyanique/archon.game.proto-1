@@ -1,6 +1,7 @@
 // Isolated production physics/render fixture, NOT a streamed traversal proof.
 // Setup puts a ramp above the world to exclude incidental rocks/buildings. After
 // release there are no pose/velocity corrections: the real buggy physics drives it.
+import { runtimeFallQA } from './buggy-fall-fixture.mjs'
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
 import assert from 'node:assert/strict'
@@ -135,6 +136,7 @@ try {
     }
     report.runs.push({ slope, speed, states })
   }
+  report.runtimeFalls = await runtimeFallQA(page, out)
   assert.deepEqual(report.errors, [])
   console.log('BUGGY JUMP CHROMIUM OK', JSON.stringify(report))
 } finally {

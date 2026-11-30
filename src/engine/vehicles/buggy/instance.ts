@@ -1,3 +1,4 @@
+import { VehiclePhysicsContinuity } from '../physics-continuity'
 import { waterAt } from '../../water/column'
 import type { VehicleCameraMode } from './camera'
 import * as THREE from 'three'
@@ -11,6 +12,7 @@ import { type BuggySave } from './save'
 export type { BuggySave } from './save'
 import { saveVehicleMotion, restoreVehicleMotion } from '../motion'
 export class Buggy {
+  readonly coverage: VehiclePhysicsContinuity
   readonly model = buggyModel()
   readonly physics
   cameraMode: VehicleCameraMode = 'cockpit'
@@ -26,6 +28,9 @@ export class Buggy {
   readonly currentQ = new THREE.Quaternion()
   heading = 0
   constructor(save?: BuggySave) {
+    // resetBuggy explicitly warms occupied saves before constructing the instance.
+    // Carry that known readiness through the first live step, without World I/O here.
+    this.coverage = new VehiclePhysicsContinuity(!!save?.occupied)
     this.headlights = save?.headlights ?? false
     this.cameraMode = save?.cameraMode === 'chase' ? 'chase' : 'cockpit'
     const p = save?.pos ?? [BUGGY.spawn.x, heightAt(BUGGY.spawn.x, BUGGY.spawn.z) + 0.8, BUGGY.spawn.z]

@@ -1,3 +1,4 @@
+import { physicsChunkBounds } from './physics-footprint'
 import { WorldActivatePhys } from './streaming-methods/activate-phys'
 import { WorldBuild } from './streaming-methods/build'
 import { WorldDeactivatePhys } from './streaming-methods/deactivate-phys'
@@ -62,14 +63,7 @@ export class World {
       pz2 = Math.floor(pz / CHUNK)
     for (let j = -r; j <= r; j++)
       for (let i = -r; i <= r; i++) {
-        const key = pc + i + ',' + (pz2 + j)
-        let c = this.chunks.get(key)
-        if (!c) {
-          c = new Chunk(pc + i, pz2 + j)
-          this.build(c)
-          this.chunks.set(key, c)
-        }
-        if (!c.phys) this.activatePhys(c)
+        this.requirePhysicsChunk(pc + i, pz2 + j)
       }
   }
   physReady(px: number, pz: number) {
@@ -79,12 +73,37 @@ export class World {
 
   /** Conservative X/Z coverage of a footprint and its next displacement. */
   physicsCoverageReady(px: number, pz: number, radius: number, dx = 0, dz = 0) {
-    const minX = Math.floor((px + Math.min(0, dx) - radius) / CHUNK),
-      maxX = Math.floor((px + Math.max(0, dx) + radius) / CHUNK)
-    const minZ = Math.floor((pz + Math.min(0, dz) - radius) / CHUNK),
-      maxZ = Math.floor((pz + Math.max(0, dz) + radius) / CHUNK)
+    const { minX, maxX, minZ, maxZ } = physicsChunkBounds(px, pz, radius, dx, dz)
     for (let z = minZ; z <= maxZ; z++) for (let x = minX; x <= maxX; x++) if (!this.chunks.get(`${x},${z}`)?.phys) return false
     return true
+  }
+
+  private requirePhysicsChunk(cx: number, cz: number) {
+    const key = `${cx},${cz}`
+    let c = this.chunks.get(key)
+    if (!c) {
+      c = new Chunk(cx, cz)
+      this.build(c)
+      this.chunks.set(key, c)
+    }
+    if (!c.phys) this.activatePhys(c)
+  }
+
+  /** Emergency continuity boundary, NOT the incremental preparation budget.
+   * Complete only the current swept footprint, never a whole 3x3 neighbourhood.
+   * An already simulated vehicle must not be disabled mid-flight for missing data.
+   * Ordinary prefetch should make this a no-op. May cost a synchronous build hitch.
+   */
+  ensurePhysicsCoverage(px: number, pz: number, radius: number, dx = 0, dz = 0) {
+    const { minX, maxX, minZ, maxZ } = physicsChunkBounds(px, pz, radius, dx, dz)
+    let completed = 0
+    for (let z = minZ; z <= maxZ; z++)
+      for (let x = minX; x <= maxX; x++) {
+        if (this.chunks.get(`${x},${z}`)?.phys) continue
+        this.requirePhysicsChunk(x, z)
+        completed++
+      }
+    return completed
   }
 
   /** Pin a small neighbourhood for an active/pending transport. No construction here:

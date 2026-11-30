@@ -43,6 +43,7 @@ export function stepBuggy(dt: number) {
   const distance = b.current.distanceTo(X.player.pos)
   if (!b.occupied && distance > 110) {
     X.world.cancelPhysicsPreparation(BUGGY.id)
+    b.coverage.reset()
     if (!b.dormant) body.setEnabled(false)
     b.dormant = true
     b.suspended = false
@@ -51,7 +52,7 @@ export function stepBuggy(dt: number) {
   b.dormant = false
   const v = body.linvel()
   X.world.preparePhysics(BUGGY.id, b.current.x + v.x * 0.6, b.current.z + v.z * 0.6, 1)
-  const ready = X.world.physicsCoverageReady(b.current.x, b.current.z, 2, v.x * dt, v.z * dt)
+  const ready = b.coverage.ready(X.world, b.current.x, b.current.z, 2, v.x * dt, v.z * dt)
   if (b.suspended !== !ready || body.isEnabled() !== ready) {
     b.suspended = !ready
     body.setEnabled(ready)

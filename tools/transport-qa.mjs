@@ -1,3 +1,4 @@
+import { evictCollisionDuringMotionQA } from './buggy-fall-fixture.mjs'
 // Chromium: первый транспорт — настоящее управление, физика, посадка и сохранение.
 // node tools/transport-qa.mjs [outDir]; SHOT_URL — адрес preview.
 import puppeteer from 'puppeteer-core'
@@ -353,19 +354,15 @@ try {
   assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot2')))
   await capturePointerForQA(page)
   const held = await state()
-  await page.evaluate(() => {
-    const { engine, X } = window.__archon
-    window.__restoreWorldUpdate = X.world.update.bind(X.world)
-    X.world.update = () => {}
-    X.world.clearAll()
-    for (let i = 0; i < 60; i++) engine.fixedStep(1 / 60)
-  })
-  s = await shot('fault-missing-collision')
-  assert.ok(s.occupied && s.suspended && !s.bodyEnabled)
-  assert.ok(Math.hypot(...s.pos.map((v, i) => v - held.pos[i])) < 1e-5)
-  assert.ok(Math.hypot(...Object.keys(s.velocity).map((k) => s.velocity[k] - held.velocity[k])) < 1e-5)
+  report.collisionContinuity = await evictCollisionDuringMotionQA(page)
+  s = await shot('fault-collision-continuity')
+  assert.deepEqual(report.collisionContinuity.violations, [])
+  assert.ok(report.collisionContinuity.chunks > 0 && report.collisionContinuity.chunks <= 4)
+  assert.ok(s.occupied && !s.suspended && s.bodyEnabled)
+  assert.ok(Math.hypot(...s.pos.map((v, i) => v - held.pos[i])) > 1, 'active motion continues after collision data eviction')
+  assert.ok(Math.abs(s.pos[1] - held.pos[1]) < 1.5 && s.velocity.y > -3, 'no fall through missing terrain')
   await page.keyboard.press('KeyE')
-  assert.ok((await state()).occupied, 'No exit into unloaded collision')
+  assert.ok((await state()).occupied, 'Collision recovery must not bypass the ordinary moving-exit gate')
   await page.evaluate(() => {
     const { engine, X } = window.__archon
     X.world.update = window.__restoreWorldUpdate
@@ -376,7 +373,7 @@ try {
       engine.fixedStep(1 / 60)
     }
   })
-  s = await shot('fault-collision-resumed')
+  s = await shot('fault-prefetch-restored')
   assert.ok(s.occupied && !s.suspended && s.bodyEnabled)
   assert.ok(Math.hypot(...s.pos.map((v, i) => v - held.pos[i])) > 1)
   if (process.env.LIGHTS_QA) {

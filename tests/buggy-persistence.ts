@@ -193,19 +193,26 @@ assert.ok(new THREE.Vector3().copy(b.physics.body.angvel()).distanceTo(new THREE
 assert.ok(Math.abs(X.player.yaw - look) < 1e-6 && X.player.pitch === 0.18)
 assert.equal(synchronous, 1, 'occupied load is the only explicit synchronous boundary')
 assert.equal(exitBuggy(b), false, 'restoration does not bypass the ordinary moving exit gate')
-const held = b.current.clone(),
-  heldVelocity = new THREE.Vector3().copy(b.physics.body.linvel())
+const held = b.current.clone()
+let emergencyChunks = 0
+const ensure = X.world.ensurePhysicsCoverage.bind(X.world)
+X.world.ensurePhysicsCoverage = (...args) => {
+  const count = ensure(...args)
+  emergencyChunks += count
+  return count
+}
 X.world.clearAll()
 tick(120, false)
-assert.ok(b.suspended && !b.physics.body.isEnabled())
-assert.ok(b.current.distanceTo(held) < 1e-6)
-assert.ok(new THREE.Vector3().copy(b.physics.body.linvel()).distanceTo(heldVelocity) < 1e-6)
-assert.ok(vehicleHud()!.includes('ГОТОВИТСЯ МЕСТНОСТЬ'))
+assert.ok(!b.suspended && b.physics.body.isEnabled(), 'active motion cannot be frozen for missing chunks')
+assert.ok(b.current.distanceTo(held) > 1, 'clearing streaming data cannot anchor the moving chassis')
+assert.ok(emergencyChunks > 0 && emergencyChunks <= 4, 'only immediately needed collision chunks are completed')
+assert.ok(!vehicleHud()!.includes('ГОТОВИТСЯ МЕСТНОСТЬ'))
+assert.ok(X.world.physicsCoverageReady(b.current.x, b.current.z, 2))
 assert.equal(exitBuggy(b), false)
 tick(100)
 assert.ok(!b.suspended && b.physics.body.isEnabled())
 assert.ok(b.current.distanceTo(held) > 1)
-assert.equal(synchronous, 1, 'motion/recovery never invokes the old synchronous fallback')
+assert.equal(synchronous, 1, 'emergency footprint completion never loads the old whole 3x3 neighbourhood')
 Input.keys.add(G().settings.bindings.jump)
 tick(180)
 Input.keys.clear()
@@ -279,5 +286,5 @@ assert.ok([...X.phys.owners.values()].every((o) => o.kind !== 'vehicle'))
 assert.equal(X.scene.children.length, 0)
 X.phys.world.free()
 console.log(
-  'BUGGY LOAD RUNTIME OK: moving seat/mass/look/camera, blocked exit, shared streaming pause/resume, dormant return without warm, death/load compatibility and cleanup',
+  'BUGGY LOAD RUNTIME OK: moving seat/mass/look/camera, blocked exit, active streaming continuity, cold/dormant wait without warm, death/load compatibility and cleanup',
 )
