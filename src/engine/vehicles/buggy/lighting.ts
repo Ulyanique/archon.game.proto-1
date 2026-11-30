@@ -13,6 +13,10 @@ export function buggyLighting(group: THREE.Group) {
   const front = lens('#fff0d0'),
     rear = lens('#b71912'),
     reverse = lens('#e7e6d6')
+  // A powered-down lens is tinted optical glass, not a white painted disc.
+  front.color.set('#43524f')
+  front.metalness = 0.35
+  front.roughness = 0.24
   const beam = new THREE.SpotLight(0xffedcf, 0, 48, 0.5, 0.45, 2)
   beam.name = 'buggy:low-beam'
   beam.position.set(0, 0.24, 1.205)

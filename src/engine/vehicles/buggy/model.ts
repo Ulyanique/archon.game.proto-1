@@ -1,8 +1,9 @@
+import { buggyWheel } from './wheel'
+import { buggyBodywork } from './bodywork'
 import { buggyLighting } from './lighting'
 import * as THREE from 'three'
 import { Parts, batchStaticAssembly, disposeAssembly } from '../../assemblies'
 import { mat } from '../../materials'
-import { geo } from '../../assemblies/resources'
 import { BUGGY, WHEELS } from './config'
 
 export function buggyModel() {
@@ -14,7 +15,7 @@ export function buggyModel() {
   p.g.name = BUGGY.id
   const lighting = buggyLighting(p.g)
   p.box('skid-plate', steel, [0.96, 0.08, 2.36], [0, -0.18, 0])
-  p.box('front-hood', paint, [1, 0.2, 0.65], [0, 0.13, 0.83])
+  buggyBodywork(p, lighting)
   p.box('rear-engine-cover', paint, [1.05, 0.24, 0.55], [0, 0.12, -0.99])
   for (const side of [-1, 1]) {
     p.beam('chassis-rail', steel, [side * 0.46, -0.1, -1.2], [side * 0.46, -0.1, 1.2], 0.045)
@@ -38,38 +39,12 @@ export function buggyModel() {
   p.box('radiator', steel, [0.76, 0.3, 0.1], [0, 0.05, -1.27])
   for (let i = 0; i < 10; i++) p.box('cooling-fin', aluminium, [0.025, 0.26, 0.015], [-0.32 + i * 0.07, 0.05, -1.33])
   p.cylinder('muffler', aluminium, 0.09, 0.45, [0.35, 0.02, -0.96], [Math.PI / 2, 0, 0])
-  for (const x of [-0.38, 0.38]) p.cylinder('headlamp-lens', lighting.front, 0.095, 0.055, [x, 0.24, 1.17], [Math.PI / 2, 0, 0])
   batchStaticAssembly(p.g)
   const wheels = WHEELS.map((pos, i) => {
-    const wp = new Parts()
-    const tyre = geo(
-      'buggy:25in-tyre',
-      () =>
-        new THREE.LatheGeometry(
-          [
-            new THREE.Vector2(0.18, -0.105),
-            new THREE.Vector2(0.27, -0.105),
-            new THREE.Vector2(0.31, -0.08),
-            new THREE.Vector2(BUGGY.wheelRadius, -0.04),
-            new THREE.Vector2(BUGGY.wheelRadius, 0.04),
-            new THREE.Vector2(0.31, 0.08),
-            new THREE.Vector2(0.27, 0.105),
-            new THREE.Vector2(0.18, 0.105),
-          ],
-          32,
-        ),
-    )
-    wp.add('all-terrain-tyre', tyre, rubber, [1, 1, 1], [0, 0, 0], [0, 0, Math.PI / 2])
-    wp.cylinder('wheel-rim', aluminium, 0.18, BUGGY.wheelWidth + 0.012, [0, 0, 0], [0, 0, Math.PI / 2])
-    wp.cylinder('hub', steel, 0.055, BUGGY.wheelWidth + 0.025, [0, 0, 0], [0, 0, Math.PI / 2])
-    for (let j = 0; j < 20; j++) {
-      const a = (j / 20) * Math.PI * 2
-      wp.box('tread-block', rubber, [0.19, 0.045, 0.1], [0, Math.cos(a) * BUGGY.wheelRadius, Math.sin(a) * BUGGY.wheelRadius], [a, 0, 0])
-    }
-    batchStaticAssembly(wp.g)
+    const wheel = buggyWheel(Math.sign(pos[0]))
     const steer = new THREE.Group(),
       spin = new THREE.Group()
-    spin.add(wp.g)
+    spin.add(wheel)
     steer.add(spin)
     steer.position.set(...pos)
     steer.name = 'wheel:' + i
