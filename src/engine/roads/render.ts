@@ -11,8 +11,9 @@ export function buildRoads(c: Chunk) {
   const segments = roadsNear(ox + 32, oz + 32).filter(
     (s) => Math.floor((s.a.x + s.b.x) / 2 / 64) === c.cx && Math.floor((s.a.z + s.b.z) / 2 / 64) === c.cz,
   )
-  const junctions = roadJunctions().filter((j) => Math.floor(j.x / 64) === c.cx && Math.floor(j.z / 64) === c.cz)
-  c.roadGeometry = roadGeometry(segments, undefined, junctions)
+  // All neighbours' junctions trim ribbons, even across a chunk boundary. Only the
+  // owning chunk emits the shared patch: no overlapping disks or double colliders.
+  c.roadGeometry = roadGeometry(segments, undefined, roadJunctions(), (j) => Math.floor(j.x / 64) === c.cx && Math.floor(j.z / 64) === c.cz)
   for (const d of c.roadGeometry) {
     const g = new THREE.BufferGeometry()
       .setAttribute('position', new THREE.BufferAttribute(d.vertices.slice(), 3))

@@ -1,14 +1,19 @@
+import { junctionHeightAt, junctionDistance } from './junctions'
 import { smooth } from '../noise'
 import { roadAt, roadJunctions } from './network'
 import { TUNNEL_CLEARANCE } from './types'
 
 /** Roadbed modifies the SAME height samples used by terrain rendering and Rapier. */
 export function roadbedHeight(x: number, z: number, natural: number) {
-  for (const j of roadJunctions()) {
-    const d = Math.hypot(x - j.x, z - j.z)
-    if (d < 8) return natural + (j.y - natural) * (1 - smooth(6, 8, d))
-  }
   const hit = roadAt(x, z, 5)
+  if (hit?.segment.kind === 'surface' && hit.distance <= hit.segment.width / 2) return hit.y
+  for (const j of roadJunctions()) {
+    if (x < j.bounds.minX - 5 || x > j.bounds.maxX + 5 || z < j.bounds.minZ - 5 || z > j.bounds.maxZ + 5) continue
+    const inside = junctionHeightAt(j, x, z) ?? junctionHeightAt(j, x, z, true)
+    if (inside !== null) return inside
+    const edge = junctionDistance(j, x, z)
+    if (edge.distance < 5) return natural + (edge.y - natural) * (1 - smooth(1, 5, edge.distance))
+  }
   return surfaceRoadbedHeight(natural, hit)
 }
 /** Pure earthwork blend, also used by the engineering lab. */

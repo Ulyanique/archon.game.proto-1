@@ -1,3 +1,4 @@
+import type { RoadJunction } from './junctions'
 import * as THREE from 'three'
 import { naturalHeightAt } from '../terrain/natural'
 import { TUNNEL_CLEARANCE, type RoadSegment } from './types'
@@ -13,7 +14,8 @@ export interface RoadGeometry {
 export function roadGeometry(
   segments: readonly RoadSegment[],
   height = naturalHeightAt,
-  junctions: readonly { x: number; y: number; z: number }[] = [],
+  junctions: readonly RoadJunction[] = [],
+  ownsJunction: (j: RoadJunction) => boolean = () => true,
 ): RoadGeometry[] {
   const data = new Map<RoadMaterial, number[]>()
   const push = (m: RoadMaterial, v: number[]) => {
@@ -21,9 +23,18 @@ export function roadGeometry(
     a.push(...v)
     data.set(m, a)
   }
-  const quad = (m: RoadMaterial, a: number[], b: number[], c: number[], d: number[]) =>
-    push(m, [...a, ...c, ...b, ...a, ...d, ...c])
+  const quad = (m: RoadMaterial, a: number[], b: number[], c: number[], d: number[]) => push(m, [...a, ...c, ...b, ...a, ...d, ...c])
   for (const s of segments) {
+    let from = 0,
+      to = 1
+    for (const j of junctions) {
+      const cut = j.cuts.get(s.id)
+      if (cut) {
+        from = Math.max(from, cut.from)
+        to = Math.min(to, cut.to)
+      }
+    }
+    if (to - from < 1e-8) continue
     const dx = (s.b.x - s.a.x) / s.length,
       dz = (s.b.z - s.a.z) / s.length,
       nx = -dz,
@@ -35,44 +46,55 @@ export function roadGeometry(
     ]
     const floor = 0.06,
       half = s.width / 2
-    const nearJunction = junctions.some((j) => Math.hypot((s.a.x + s.b.x) / 2 - j.x, (s.a.z + s.b.z) / 2 - j.z) < 9)
-    const ribbon = (m: RoadMaterial, l: number, r: number, up: number, t0 = 0, t1 = 1) =>
+    const crown = (t: number) => {
+      const p = at(t, 0)
+      return (
+        0.045 * junctions.reduce((v, j) => Math.min(v, Math.max(0, Math.min(1, (Math.hypot(p[0] - j.x, p[2] - j.z) - j.reach) / 8))), 1)
+      )
+    }
+    let paintFrom = from,
+      paintTo = to
+    for (const j of junctions) {
+      const start = at(from, 0),
+        end = at(to, 0),
+        limit = j.reach + 3
+      const da = Math.hypot(start[0] - j.x, start[2] - j.z),
+        db = Math.hypot(end[0] - j.x, end[2] - j.z)
+      if (da < limit) paintFrom = Math.max(paintFrom, from + (limit - da) / s.length)
+      if (db < limit) paintTo = Math.min(paintTo, to - (limit - db) / s.length)
+    }
+    const ribbon = (m: RoadMaterial, l: number, r: number, up: number, t0 = from, t1 = to) =>
       quad(m, at(t0, l, up), at(t1, l, up), at(t1, r, up), at(t0, r, up))
     // Small crown (1.5%); asphalt, shoulder and deck have the same physical vertices.
-    quad('asphalt', at(0, -half, floor), at(1, -half, floor), at(1, 0, floor + 0.045), at(0, 0, floor + 0.045))
-    quad('asphalt', at(0, 0, floor + 0.045), at(1, 0, floor + 0.045), at(1, half, floor), at(0, half, floor))
+    quad('asphalt', at(from, -half, floor), at(to, -half, floor), at(to, 0, floor + crown(to)), at(from, 0, floor + crown(from)))
+    quad('asphalt', at(from, 0, floor + crown(from)), at(to, 0, floor + crown(to)), at(to, half, floor), at(from, half, floor))
     if (s.kind === 'surface') {
       ribbon('shoulder', -half - 1, -half, 0.055)
       ribbon('shoulder', half, half + 1, 0.055)
     }
     // Painted edge lines. Centre dashes use world distance, rather than one dash for every tiny fillet.
-    if (!nearJunction) {
-      ribbon('marking', -half + 0.18, -half + 0.28, 0.072)
-      ribbon('marking', half - 0.28, half - 0.18, 0.072)
+    ribbon('marking', -half + 0.18, -half + 0.28, 0.072)
+    ribbon('marking', half - 0.28, half - 0.18, 0.072)
+    if (paintTo > paintFrom) {
       // 4 m dash / 4 m gap, measured along the route (including diagonal/curved sections).
       for (let d = Math.floor(s.chainage / 8) * 8; d < s.chainage + s.length; d += 8) {
-        const from = Math.max(0, d - s.chainage),
-          to = Math.min(s.length, d + 4 - s.chainage)
-        if (to > from) ribbon('marking', -0.055, 0.055, 0.115, from / s.length, to / s.length)
+        const start = Math.max(paintFrom * s.length, d - s.chainage),
+          end = Math.min(paintTo * s.length, d + 4 - s.chainage)
+        if (end > start)
+          quad(
+            'marking',
+            at(start / s.length, -0.055, floor + crown(start / s.length) + 0.01),
+            at(end / s.length, -0.055, floor + crown(end / s.length) + 0.01),
+            at(end / s.length, 0.055, floor + crown(end / s.length) + 0.01),
+            at(start / s.length, 0.055, floor + crown(start / s.length) + 0.01),
+          )
       }
     }
-    const box = (
-      m: RoadMaterial,
-      t: number,
-      side: number,
-      up: number,
-      w: number,
-      h: number,
-      l: number,
-      followGrade = true,
-    ) => {
+    const box = (m: RoadMaterial, t: number, side: number, up: number, w: number, h: number, l: number, followGrade = true) => {
       const g = new THREE.BoxGeometry(w, h, l),
         q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz))
       // Align structural beams/deck with both road heading and longitudinal grade.
-      const pitch = new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(1, 0, 0),
-        -Math.atan2(s.b.y - s.a.y, s.length),
-      )
+      const pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.atan2(s.b.y - s.a.y, s.length))
       if (followGrade) q.multiply(pitch)
       g.applyQuaternion(q)
       g.translate(...(at(t, side, up) as [number, number, number]))
@@ -113,22 +135,20 @@ export function roadGeometry(
       }
     }
   }
-  for (const j of junctions)
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2,
-        b = ((i + 1) / 32) * Math.PI * 2
-      push('asphalt', [
-        j.x,
-        j.y + 0.06,
-        j.z,
-        j.x + Math.sin(a) * 6,
-        j.y + 0.06,
-        j.z + Math.cos(a) * 6,
-        j.x + Math.sin(b) * 6,
-        j.y + 0.06,
-        j.z + Math.cos(b) * 6,
-      ])
+  for (const j of junctions) {
+    if (!ownsJunction(j)) continue
+    const at = (p: { x: number; y: number; z: number }, up: number) => [p.x, p.y + up, p.z]
+    for (let i = 0; i < j.asphalt.length; i++) {
+      const k = (i + 1) % j.asphalt.length,
+        a = j.asphalt[i],
+        b = j.asphalt[k]
+      push('asphalt', [...at(j, 0.06), ...at(b, 0.06), ...at(a, 0.06)])
+      if (!a.opening) quad('shoulder', at(a, 0.055), at(j.shoulder[i], 0.055), at(j.shoulder[k], 0.055), at(b, 0.055))
+      // Do not paint a stripe across an incoming carriageway. Only the connected kerb return.
+      if (!a.opening)
+        quad('marking', at(j.paintInner[i], 0.072), at(j.paintOuter[i], 0.072), at(j.paintOuter[k], 0.072), at(j.paintInner[k], 0.072))
     }
+  }
   return [...data].map(([material, vertices]) => ({
     material,
     vertices: new Float32Array(vertices),

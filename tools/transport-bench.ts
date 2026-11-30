@@ -2,7 +2,7 @@
 // Canvas stub is only for counting model triangles; no rendering is measured.
 import '../tests/stubs'
 import assert from 'node:assert/strict'
-import { roadAt, roadNetwork, projectRoad } from '../src/engine/roads/network'
+import { roadAt, roadNetwork, projectRoad, roadJunctions } from '../src/engine/roads/network'
 import { buggyModel } from '../src/engine/vehicles/buggy/model'
 import { Physics } from '../src/engine/physics'
 import { buggyPhysics } from '../src/engine/vehicles/buggy/physics'
@@ -11,7 +11,11 @@ const start = performance.now(),
   routes = roadNetwork(),
   coldMs = performance.now() - start
 const segments = routes.flatMap((r) => r.segments)
-const points = Array.from({ length: 12000 }, (_, i) => ({ x: ((i * 37) % 1800) - 700, z: ((i * 71) % 1800) - 700 }))
+// The linear brute-force baseline has no junction footprint. Compare only ordinary
+// segments; tests/road-junctions.ts checks the richer junction query against triangles.
+const points = Array.from({ length: 12000 }, (_, i) => ({ x: ((i * 37) % 1800) - 700, z: ((i * 71) % 1800) - 700 })).filter((p) =>
+  roadJunctions().every((j) => Math.hypot(p.x - j.x, p.z - j.z) > j.reach + 12),
+)
 function naive(x: number, z: number) {
   let best: ReturnType<typeof projectRoad> | null = null
   for (const s of segments) {
