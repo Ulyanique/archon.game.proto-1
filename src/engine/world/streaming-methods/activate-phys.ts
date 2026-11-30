@@ -1,13 +1,29 @@
 import * as THREE from 'three'
-import { type Owner } from '../../physics'
+import { RAPIER, type Owner } from '../../physics'
+import { roadsNear } from '../../roads/network'
 import { surfaceForMaterial } from '../../surfaces'
 import { Chunk } from '../chunk'
 import type { World } from '../streaming'
 export function WorldActivatePhys(this: World, c: Chunk): void {
   const P = this.phys
   const o: Owner = { kind: 'terrain' }
-  c.cols.push(P.staticTrimesh(c.verts!, c.idx!, o))
-  for (const d of c.roadGeometry) if (d.solid) c.cols.push(P.staticTrimesh(d.vertices, d.indices, { kind: 'static', surface: 'concrete' }))
+  // Smooth contact normals across welded triangle edges, not a chassis stabilizer.
+  // Without this, tyre side volumes can snag on a coplanar triangle's internal edge.
+  // Mines/structures below retain their existing collider settings.
+  // The spatial bucket includes the road's neighbouring chunk/shoulder margin.
+  // Do not pay for welded-edge preprocessing on unrelated distant terrain.
+  const roadTerrain = roadsNear(c.cx * 64 + 32, c.cz * 64 + 32).length > 0
+  c.cols.push(P.staticTrimesh(c.verts!, c.idx!, o, roadTerrain ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined))
+  for (const d of c.roadGeometry)
+    if (d.solid)
+      c.cols.push(
+        P.staticTrimesh(
+          d.vertices,
+          d.indices,
+          { kind: 'static', surface: d.material === 'shoulder' ? 'dust' : 'concrete' },
+          RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
+        ),
+      )
   for (const d of c.mineGeometry)
     if (d.solid)
       c.cols.push(

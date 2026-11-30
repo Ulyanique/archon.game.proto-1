@@ -1,3 +1,4 @@
+import { ROAD_SHOULDER } from './types'
 import type { RoadPoint, RoadRoute, RoadSegment } from './types'
 
 export interface JunctionVertex extends RoadPoint {
@@ -21,7 +22,7 @@ const TAU = Math.PI * 2
 // a 4 m kerb return plus the 3 m half-carriageway leaves room for its low-speed path.
 // Dimensional reference and simulation assumptions: vehicles/buggy/config.ts.
 const RETURN_RADIUS = 4,
-  SHOULDER = 1
+  SHOULDER = ROAD_SHOULDER
 
 /** One boundary follows the actual outgoing approaches, not a disk stamped at a node.
  * Increasing half-width and decreasing the return radius keeps the same kerb centre:

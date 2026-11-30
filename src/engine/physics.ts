@@ -33,8 +33,8 @@ export class Physics {
     this.world.removeRigidBody(b)
   }
 
-  staticTrimesh(verts: Float32Array, idx: Uint32Array, o: Owner) {
-    const d = RAPIER.ColliderDesc.trimesh(verts, idx).setFriction(0.9)
+  staticTrimesh(verts: Float32Array, idx: Uint32Array, o: Owner, flags?: RAPIER.TriMeshFlags) {
+    const d = RAPIER.ColliderDesc.trimesh(verts, idx, flags).setFriction(0.9)
     return this.own(this.world.createCollider(d), o)
   }
   staticBox(x: number, y: number, z: number, hx: number, hy: number, hz: number, ry: number, o: Owner, tilt?: THREE.Quaternion) {

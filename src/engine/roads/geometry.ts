@@ -1,7 +1,7 @@
 import type { RoadJunction } from './junctions'
 import * as THREE from 'three'
 import { naturalHeightAt } from '../terrain/natural'
-import { TUNNEL_CLEARANCE, type RoadSegment } from './types'
+import { TUNNEL_CLEARANCE, ROAD_SHOULDER, type RoadSegment } from './types'
 
 export type RoadMaterial = 'asphalt' | 'shoulder' | 'marking' | 'concrete' | 'steel'
 export interface RoadGeometry {
@@ -69,8 +69,10 @@ export function roadGeometry(
     quad('asphalt', at(from, -half, floor), at(to, -half, floor), at(to, 0, floor + crown(to)), at(from, 0, floor + crown(from)))
     quad('asphalt', at(from, 0, floor + crown(from)), at(to, 0, floor + crown(to)), at(to, half, floor), at(from, half, floor))
     if (s.kind === 'surface') {
-      ribbon('shoulder', -half - 1, -half, 0.055)
-      ribbon('shoulder', half, half + 1, 0.055)
+      // Same 6 cm inner edge as asphalt, tapering to the earthwork level over
+      // ROAD_SHOULDER. This is load-bearing geometry, not a floating decal.
+      quad('shoulder', at(from, -half - ROAD_SHOULDER), at(to, -half - ROAD_SHOULDER), at(to, -half, floor), at(from, -half, floor))
+      quad('shoulder', at(from, half, floor), at(to, half, floor), at(to, half + ROAD_SHOULDER), at(from, half + ROAD_SHOULDER))
     }
     // Painted edge lines. Centre dashes use world distance, rather than one dash for every tiny fillet.
     ribbon('marking', -half + 0.18, -half + 0.28, 0.072)
@@ -143,7 +145,7 @@ export function roadGeometry(
         a = j.asphalt[i],
         b = j.asphalt[k]
       push('asphalt', [...at(j, 0.06), ...at(b, 0.06), ...at(a, 0.06)])
-      if (!a.opening) quad('shoulder', at(a, 0.055), at(j.shoulder[i], 0.055), at(j.shoulder[k], 0.055), at(b, 0.055))
+      if (!a.opening) quad('shoulder', at(a, 0.06), at(j.shoulder[i], 0), at(j.shoulder[k], 0), at(b, 0.06))
       // Do not paint a stripe across an incoming carriageway. Only the connected kerb return.
       if (!a.opening)
         quad('marking', at(j.paintInner[i], 0.072), at(j.paintOuter[i], 0.072), at(j.paintOuter[k], 0.072), at(j.paintInner[k], 0.072))
@@ -153,6 +155,6 @@ export function roadGeometry(
     material,
     vertices: new Float32Array(vertices),
     indices: Uint32Array.from({ length: vertices.length / 3 }, (_, i) => i),
-    solid: material !== 'marking' && material !== 'shoulder',
+    solid: material !== 'marking',
   }))
 }
