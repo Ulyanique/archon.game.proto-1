@@ -106,6 +106,36 @@ console.log(
   `BUGGY LOAD PHYSICS OK: 4 headings × forward/reverse × steering, 120-step trajectory deviation ${maxDeviation.toFixed(6)} m / vertical ${maxVerticalDeviation.toFixed(6)} m; airborne fall preserved`,
 )
 
+// Actual previous 25-inch chassis suspension/ride pose, not just missing optional keys.
+// The bigger model must reacquire support without deleting the old state or launching it.
+{
+  const legacySmall: BuggySave = {
+    pos: [0, 0.51, 0],
+    rotation: [0, 0, 0, 1],
+    occupied: true,
+    steering: 0.53,
+    wheels: [0, 1, 2, 3].map((i) => ({ length: 0.1935, rotation: (i - 2) * 0.7 })),
+  }
+  assert.ok(validBuggySave(legacySmall))
+  const p = await Physics.create()
+  p.staticBox(0, -0.1, 0, 30, 0.1, 30, 0, { kind: 'terrain' })
+  const b = buggyPhysics(p, ...legacySmall.pos, 0, legacySmall)
+  b.body.collider(0).setMass(BUGGY.mass + BUGGY.driverMass)
+  b.body.recomputeMassPropertiesFromColliders()
+  assert.ok(Math.abs(b.body.translation().y - 0.51) < 1e-6, 'no silent teleport of old rigid-body pose')
+  for (let i = 0; i < 4; i++) assert.deepEqual(b.wheelState(i), legacySmall.wheels![i])
+  let peakUp = 0
+  for (let i = 0; i < 180; i++) {
+    b.step(1 / 60, { throttle: 0, steer: 0, brake: false, parking: true })
+    p.step()
+    peakUp = Math.max(peakUp, b.body.linvel().y)
+  }
+  assert.ok(peakUp < 2, 'old small tyres do not cause a load-time launch')
+  assert.ok(b.body.translation().y > 0.55 && b.body.translation().y < 0.75)
+  b.dispose()
+  p.world.free()
+}
+
 X.scene = new THREE.Scene()
 X.phys = await Physics.create()
 X.world = new World(X.scene, X.phys)

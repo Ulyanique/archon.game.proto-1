@@ -1,17 +1,16 @@
 import * as THREE from 'three'
 import { Parts, batchStaticAssembly } from '../../assemblies'
 import { geo } from '../../assemblies/resources'
-import { mat } from '../../materials'
-import { std } from '../../models/primitives'
+import { buggySurfaces as m } from './surfaces'
 import { BUGGY } from './config'
 
-/** Same 25-inch contact radius/track: lugs fit INSIDE that envelope, not on top. */
+/** Tyre dimensions come from configuration; tread corners fit INSIDE the contact envelope. */
 export function buggyWheel(side: number) {
   const p = new Parts(),
-    rubber = mat('rubber'),
-    rim = std('#77817e', { m: 0.7, r: 0.45 }),
-    steel = mat('dark'),
-    metal = mat('metal')
+    rubber = m.rubber,
+    rim = m.alloy,
+    steel = m.frame,
+    metal = m.alloy
   const tyre = geo(
     'buggy:25in-tyre:v2',
     () =>
@@ -78,11 +77,17 @@ export function buggyWheel(side: number) {
       0.012,
     )
   }
-  p.cylinder('hub', steel, 0.049, BUGGY.wheelWidth + 0.025, [0, 0, 0], [0, 0, Math.PI / 2])
+  p.cylinder('hub', steel, 0.049, 0.235, [0, 0, 0], [0, 0, Math.PI / 2])
   for (let j = 0; j < 4; j++) {
     const a = ((j + 0.5) / 4) * Math.PI * 2
     p.cylinder('lug-fastener', metal, 0.008, 0.01, [side * 0.112, Math.cos(a) * 0.036, Math.sin(a) * 0.036], [0, 0, Math.PI / 2])
   }
   batchStaticAssembly(p.g)
+  // Profile is authored in a 25-inch / 210 mm normalisation frame.
+  // Bake physical dimensions into owned merged buffers, never mutate cached sources.
+  const scale = new THREE.Matrix4().makeScale(BUGGY.wheelWidth / 0.21, BUGGY.wheelRadius / 0.3175, BUGGY.wheelRadius / 0.3175)
+  p.g.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.geometry.applyMatrix4(scale)
+  })
   return p.g
 }

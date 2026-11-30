@@ -3,7 +3,7 @@ import type { VehicleCameraMode } from './camera'
 import * as THREE from 'three'
 import { X } from '../../ctx'
 import { heightAt } from '../../terrain'
-import { BUGGY, WHEELS } from './config'
+import { BUGGY, BUGGY_LAYOUT as L, WHEELS } from './config'
 import { buggyModel } from './model'
 import { buggyPhysics } from './physics'
 
@@ -51,7 +51,7 @@ export class Buggy {
     return new THREE.Vector3(x, y, z).applyQuaternion(this.currentQ).add(this.current)
   }
   lightsPowered() {
-    const lamp = this.local(0, 0.24, 1.205),
+    const lamp = this.local(...L.lamp),
       water = waterAt(lamp.x, lamp.z)
     return !this.dormant && !(water && water.level > lamp.y)
   }
@@ -78,6 +78,9 @@ export class Buggy {
       braking: this.occupied && !this.suspended && this.physics.signals.braking,
       reverse: this.occupied && !this.suspended && this.physics.signals.reverse,
     })
+    this.model.steeringWheel.rotation.z = -this.physics.steering * 1.8
+    const speed = Math.min(120, new THREE.Vector3().copy(this.physics.body.linvel()).length() * 3.6)
+    this.model.speedNeedle.rotation.z = ((135 - (speed / 120) * 270) * Math.PI) / 180
     for (let i = 0; i < 4; i++) {
       const [x, y, z] = WHEELS[i],
         state = this.physics.wheelState(i),
@@ -85,14 +88,15 @@ export class Buggy {
       wheels[i].steer.position.set(x, y - length, z)
       wheels[i].steer.rotation.y = c.wheelSteering(i) ?? 0
       wheels[i].spin.rotation.x = -state.rotation
-      const setLink = (mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
+      const setLink = (mesh: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) => {
         const d = b.clone().sub(a)
         mesh.position.copy(a).add(b).multiplyScalar(0.5)
         mesh.scale.y = d.length()
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
       }
-      setLink(links[i].arm, new THREE.Vector3(Math.sign(x) * 0.27, -0.1, z), new THREE.Vector3(x, -length, z))
-      setLink(links[i].shock, new THREE.Vector3(Math.sign(x) * 0.3, 0.17, z), new THREE.Vector3(x, -length, z))
+      setLink(links[i].arm, new THREE.Vector3(Math.sign(x) * 0.4, -0.11, z), new THREE.Vector3(x, -length, z))
+      setLink(links[i].upper, new THREE.Vector3(Math.sign(x) * 0.42, 0.12, z), new THREE.Vector3(x, -length + 0.13, z))
+      setLink(links[i].shock, new THREE.Vector3(Math.sign(x) * 0.46, 0.36, z), new THREE.Vector3(x, -length, z))
     }
   }
   dispose() {

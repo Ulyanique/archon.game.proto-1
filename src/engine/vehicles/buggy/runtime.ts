@@ -6,7 +6,7 @@ import { G } from '../../../game/store'
 import { X } from '../../ctx'
 import { Input, down } from '../../player/input'
 import { uiBlocked } from '../../player/movement/gates'
-import { BUGGY } from './config'
+import { BUGGY, BUGGY_LAYOUT as L } from './config'
 import { Buggy } from './instance'
 import { restoreBuggySeat, exitBuggy, registerBuggy } from './access'
 
@@ -97,7 +97,7 @@ export function syncBuggy() {
       newHeading = b.yaw(),
       delta = Math.atan2(Math.sin(newHeading - b.heading), Math.cos(newHeading - b.heading))
     p.prev.copy(p.pos)
-    p.pos.copy(b.local(-0.25, 0.72, -0.08)).add(new THREE.Vector3(0, -0.7, 0))
+    p.pos.copy(b.local(L.driverX, L.eyeY, L.seatZ)).add(new THREE.Vector3(0, -0.7, 0))
     p.vel.copy(b.physics.body.linvel())
     p.yaw += delta
     p.body.setTranslation(p.pos, false)

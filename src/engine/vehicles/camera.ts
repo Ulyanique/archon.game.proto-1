@@ -28,7 +28,7 @@ export function placeVehicleCamera(
   b: VehicleCameraRig,
   cam: THREE.PerspectiveCamera,
   alpha: number,
-  layout = { seat: [-0.25, 0.72, -0.08], chase: 5.6, anchor: 1.45 },
+  layout: { seat: readonly number[]; chase: number; anchor: number } = { seat: [-0.25, 0.72, -0.08], chase: 5.6, anchor: 1.45 },
 ) {
   rotation.slerpQuaternions(b.prevQ, b.currentQ, alpha)
   origin.lerpVectors(b.prev, b.current, alpha)

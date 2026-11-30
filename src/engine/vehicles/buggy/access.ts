@@ -4,7 +4,7 @@ import { G, useGame } from '../../../game/store'
 import { X } from '../../ctx'
 import { vehicleEgressClear } from '../egress'
 import { releaseHeld } from '../../player/grabbing'
-import { BUGGY } from './config'
+import { BUGGY, BUGGY_LAYOUT as L } from './config'
 import type { Buggy } from './instance'
 
 export function enterBuggy(b: Buggy) {
@@ -32,7 +32,7 @@ function seatBuggy(b: Buggy, restoring: boolean) {
   p.col.setEnabled(false)
   p.crouch = false
   p.col.setHalfHeight(0.55)
-  p.pos.copy(b.local(-0.25, 0.02, -0.08))
+  p.pos.copy(b.local(L.driverX, L.eyeY - 0.7, L.seatZ))
   p.prev.copy(p.pos)
   p.vel.copy(b.physics.body.linvel())
   p.body.setTranslation(p.pos, false)
@@ -63,7 +63,7 @@ export function exitBuggy(b: Buggy) {
     return false
   }
   const p = X.player,
-    seat = b.local(-0.25, 0.02, -0.08),
+    seat = b.local(L.driverX, L.eyeY - 0.7, L.seatZ),
     support = X.phys.raycast(
       new THREE.Vector3(seat.x, b.current.y + 2, seat.z),
       new THREE.Vector3(0, -1, 0),
@@ -72,10 +72,10 @@ export function exitBuggy(b: Buggy) {
       (c) => c.handle !== p.col.handle && !c.isSensor(),
     )
   for (const [side, z] of [
-    [-1.35, 0],
-    [1.35, 0],
-    [-1.5, -1.2],
-    [1.5, -1.2],
+    [L.exitX, L.seatZ],
+    [-L.exitX, L.seatZ],
+    [L.exitX + 0.15, -1.1],
+    [-L.exitX - 0.15, -1.1],
   ]) {
     const target = b.local(side, 0, z)
     if (!X.world.physicsCoverageReady(target.x, target.z, 0.4)) continue
@@ -121,7 +121,7 @@ export function registerBuggy(b: Buggy) {
     id: BUGGY.id,
     kind: 'vehicle',
     radius: 1,
-    pos: () => b.local(-0.65, 0.4, 0),
+    pos: () => b.local(L.entryX, 0.35, L.seatZ),
     prompt: () => (b.occupied ? null : 'Сесть в багги'),
     act: () => enterBuggy(b),
   })

@@ -89,6 +89,8 @@ for (const [location, p] of locations.entries()) {
             car.step(1 / 60, { throttle: 0, steer: 0, brake: false, parking: true })
             phys.step()
           }
+          // Compare excess height to this vehicle's settled ride height, not the old 25-inch chassis.
+          const rideHeight = car.body.translation().y - heightAt(sx, sz)
           // One initial approach velocity is a test fixture; no pose/velocity correction,
           // teleportation, anti-roll torque or locked rotation is applied during the crossing.
           car.body.setLinvel({ x: dx * speed, y: 0, z: dz * speed }, true)
@@ -116,7 +118,7 @@ for (const [location, p] of locations.entries()) {
             if (![0, 1, 2, 3].some((w) => car.controller.wheelIsInContact(w))) air++
             else air = 0
             maxAir = Math.max(maxAir, air)
-            const peak = pos.y - heightAt(pos.x, pos.z) - 0.55
+            const peak = pos.y - heightAt(pos.x, pos.z) - rideHeight
             if (speed <= 12) {
               peakAt12 = Math.max(peakAt12, peak)
               assert.ok(peak < 0.35, `no artificial launch at normal approach speed: ${label}, peak=${peak}`)
@@ -146,7 +148,8 @@ for (let i = 0; i < 120; i++) {
   impact.step(1 / 60, { throttle: 0, steer: 0, brake: false, parking: true })
   impactWorld.step()
 }
-impact.body.applyTorqueImpulse({ x: 0, y: 0, z: 600 }, true)
+// Same angular kick across chassis sizes: torque impulse = I * delta-omega.
+impact.body.applyTorqueImpulse({ x: 0, y: 0, z: impact.body.principalInertia().z * 12 }, true)
 let overturned = false
 for (let i = 0; i < 180; i++) {
   impact.step(1 / 60, { throttle: 0, steer: 0, brake: false, parking: false })

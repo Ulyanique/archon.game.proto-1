@@ -145,8 +145,8 @@ try {
     const { engine, X } = window.__archon,
       p = X.player
     for (let i = 0; i < 300; i++) {
-      const dx = -0.8 - p.pos.x,
-        dz = 66.5 - p.pos.z
+      const dx = 3.3 - p.pos.x,
+        dz = 67.6 - p.pos.z
       if (Math.hypot(dx, dz) < 0.2) break
       p.yaw = Math.atan2(-dx, -dz)
       engine.fixedStep(1 / 60)

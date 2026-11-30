@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BUGGY_LAYOUT } from './config'
 
 export interface BuggyLightState {
   powered: boolean
@@ -19,7 +20,7 @@ export function buggyLighting(group: THREE.Group) {
   front.roughness = 0.24
   const beam = new THREE.SpotLight(0xffedcf, 0, 48, 0.5, 0.45, 2)
   beam.name = 'buggy:low-beam'
-  beam.position.set(0, 0.24, 1.205)
+  beam.position.set(...BUGGY_LAYOUT.lamp)
   beam.target.name = 'buggy:beam-target'
   beam.target.position.set(0, -0.7, 23)
   beam.castShadow = true

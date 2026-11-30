@@ -2,6 +2,7 @@ import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Physics, RAPIER } from '../src/engine/physics'
+import { BUGGY_LAYOUT as L } from '../src/engine/vehicles/buggy/config'
 import { buggyPhysics } from '../src/engine/vehicles/buggy/physics'
 import { X } from '../src/engine/ctx'
 import { createPlayer } from '../src/engine/player/body'
@@ -123,7 +124,23 @@ const engine = {
 const key = (code: string, repeat = false) => EngineOnKey.call(engine, { code, repeat, preventDefault() {} } as KeyboardEvent)
 const cam = new THREE.PerspectiveCamera(75, 1.6, 0.08, 1000)
 vehicleCamera(cam, 1)
-assert.ok(cam.position.distanceTo(b.local(-0.25, 0.72, -0.08)) < 1e-6, 'из кабины — прежняя точка глаз')
+assert.ok(cam.position.distanceTo(b.local(L.driverX, L.eyeY, L.seatZ)) < 1e-6, 'из кабины — левая точка глаз нового водительского места')
+assert.ok(L.driverX > 0, 'forward +Z means LEFT is +X; do not mirror the cockpit back to RHD')
+assert.equal(b.model.steeringTilt.position.x, L.driverX)
+const poseQ = b.currentQ.clone()
+for (const heading of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+  b.currentQ.setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading)
+  b.prevQ.copy(b.currentQ)
+  vehicleCamera(cam, 1)
+  const left = new THREE.Vector3(0, 1, 0).cross(new THREE.Vector3(0, 0, 1).applyQuaternion(b.currentQ))
+  assert.ok(cam.position.clone().sub(b.current).dot(left) > 0.39, 'actual camera is left of centre at every heading')
+  const entry = X.interactables.find((i) => i.kind === 'vehicle')!.pos()
+  assert.ok(entry.clone().sub(b.current).dot(left) > 0.9, 'boarding interaction follows LEFT side')
+}
+b.currentQ.copy(poseQ)
+b.prevQ.copy(poseQ)
+vehicleCamera(cam, 1)
+
 const pos = b.current.clone(),
   q = b.currentQ.clone()
 key(G().settings.bindings.vehicleCamera)
@@ -211,6 +228,13 @@ assert.equal(opened, '', 'переназначение камеры на C не 
 key('KeyC')
 assert.equal(b.cameraMode, 'chase')
 assert.ok(exitBuggy(b))
+assert.ok(
+  X.player.pos
+    .clone()
+    .sub(b.current)
+    .dot(new THREE.Vector3(1, 0, 0).applyQuaternion(b.currentQ)) > 1,
+  'default dismount is on driver LEFT',
+)
 assert.equal(toggleVehicleCamera(), false)
 cam.position.set(5, 6, 7)
 vehicleCamera(cam, 1)

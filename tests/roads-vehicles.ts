@@ -89,7 +89,11 @@ const tick = (n: number, input = neutral) => {
 tick(180)
 assert.ok(Math.abs(car.body.mass() - BUGGY.mass) < 0.01)
 assert.ok([0, 1, 2, 3].every((i) => car.controller.wheelIsInContact(i)))
-assert.ok(car.body.translation().y > 0.45 && car.body.translation().y < 0.65, 'подвеска держит шасси над грунтом')
+assert.ok(
+  car.body.translation().y > BUGGY.wheelRadius + BUGGY.restLength - BUGGY.travel &&
+    car.body.translation().y < BUGGY.wheelRadius + BUGGY.restLength,
+  'подвеска держит шасси над грунтом',
+)
 const lengths = [0, 1, 2, 3].map((i) => car.controller.wheelSuspensionLength(i)!)
 assert.ok(lengths.every((l) => l > BUGGY.restLength - BUGGY.travel && l < BUGGY.restLength))
 tick(180, drive)
@@ -231,7 +235,10 @@ const runtimeTick = (n: number) => {
 }
 runtimeTick(420)
 let live = currentBuggy()!
-assert.ok(live.current.y > 0.46 && live.current.y < 0.65, `припаркованное шасси не проседает на отбойники: ${live.current.y}`)
+assert.ok(
+  live.current.y > BUGGY.wheelRadius + BUGGY.restLength - BUGGY.travel && live.current.y < BUGGY.wheelRadius + BUGGY.restLength,
+  `припаркованное шасси не проседает на отбойники: ${live.current.y}`,
+)
 X.player.pos.set(1000, 1, 1000)
 runtimeTick(1)
 assert.equal(live.physics.body.isEnabled(), false)

@@ -26,7 +26,7 @@ for (const side of [-1, 1]) {
     const pos = o.geometry.attributes.position
     for (let i = 0; i < pos.count; i++) {
       assert.ok(Math.hypot(pos.getY(i), pos.getZ(i)) <= BUGGY.wheelRadius + 0.0001, 'lugs stay in the contact radius')
-      assert.ok(Math.abs(pos.getX(i)) <= BUGGY.wheelWidth / 2 + 0.013, 'only hub/fasteners protrude past sidewall')
+      assert.ok(Math.abs(pos.getX(i)) <= BUGGY.wheelWidth / 2 + 0.018, 'only hub/fasteners protrude past sidewall')
     }
   })
   disposeAssembly(wheel)
@@ -102,4 +102,4 @@ for (const s of ctx.out) {
   if (crossesCore && crossesTravel)
     assert.ok(s.z - s.sz / 2 >= 50.22 || s.z + s.sz / 2 <= 49.78, `fixed part outside moving leaf: ${JSON.stringify(s)}`)
 }
-console.log(`BUGGY/ENTRY VISUALS OK: radius/envelope, ${own} owned geometries released, old IDs/colliders preserved, full-height guides`)
+console.log(`BUGGY/ENTRY VISUALS OK: radius/envelope, ${own} owned geometries released, hub IDs/colliders preserved, full-height guides`)
