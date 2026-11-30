@@ -1,4 +1,7 @@
+export type EngineProfile = 'buggy' | 'outboard'
+
 export interface EngineSound {
+  profile?: EngineProfile
   /** Authored firing-frequency/gain targets, not measured crankshaft telemetry. */
   frequency: number
   gain: number
@@ -6,7 +9,8 @@ export interface EngineSound {
 }
 
 /** One bounded voice, reused while active. No buffers, timers or per-frame nodes. */
-export function engineVoice(c: AudioContext, bus: AudioNode) {
+export function engineVoice(c: AudioContext, bus: AudioNode, profile: EngineProfile = 'buggy') {
+  const outboard = profile === 'outboard'
   const primary = c.createOscillator(),
     harmonic = c.createOscillator(),
     harmonicGain = c.createGain(),
@@ -18,7 +22,16 @@ export function engineVoice(c: AudioContext, bus: AudioNode) {
   filter.frequency.value = 674
   primary.type = 'sawtooth'
   harmonic.type = 'triangle'
-  harmonicGain.gain.value = 0.25
+  if (outboard) {
+    // Authored pulsed exhaust spectrum, not a recording or measured motor RPM.
+    const wave = c.createPeriodicWave(new Float32Array(6), new Float32Array([0, 0.7, 0.3, 0.15, 0.06, 0.03]))
+    primary.setPeriodicWave(wave)
+    harmonic.type = 'sine'
+    primary.frequency.value = 30
+    harmonic.frequency.value = 90
+    filter.frequency.value = 470
+  }
+  harmonicGain.gain.value = outboard ? 0.12 : 0.25
   filter.type = 'lowpass'
   filter.Q.value = 0.5
   gain.gain.value = 0
@@ -38,6 +51,7 @@ export function engineVoice(c: AudioContext, bus: AudioNode) {
   let released: number | null = null,
     disposed = false
   return {
+    profile,
     gain,
     panner,
     primary,
@@ -47,8 +61,8 @@ export function engineVoice(c: AudioContext, bus: AudioNode) {
       released = null
       const t = c.currentTime
       primary.frequency.setTargetAtTime(s.frequency, t, 0.08)
-      harmonic.frequency.setTargetAtTime(s.frequency * 2, t, 0.08)
-      filter.frequency.setTargetAtTime(450 + s.frequency * 8, t, 0.08)
+      harmonic.frequency.setTargetAtTime(s.frequency * (outboard ? 3 : 2), t, 0.08)
+      filter.frequency.setTargetAtTime((outboard ? 320 : 450) + s.frequency * (outboard ? 5 : 8), t, 0.08)
       gain.gain.setTargetAtTime(s.gain, t, 0.04)
       panner.positionX.setValueAtTime(s.position.x, t)
       panner.positionY.setValueAtTime(s.position.y, t)

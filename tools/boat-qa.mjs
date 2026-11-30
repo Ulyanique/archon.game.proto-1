@@ -3,7 +3,7 @@
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -47,6 +47,12 @@ try {
     G().set({ intro: false, paused: false, locked: true })
     for (let i = 0; i < 90; i++) engine.fixedStep(1 / 60)
   })
+  if (process.env.SOUND_QA) {
+    const chunk = readdirSync('dist/assets').find((n) => /^audio-.*\.js$/.test(n))
+    assert.ok(chunk)
+    const { unlockVehicleAudio } = await import('./audio/unlock.mjs')
+    await unlockVehicleAudio(page, chunk)
+  }
   const { capturePointerForQA } = await import('./browser-session.mjs')
   await capturePointerForQA(page)
   const { HARBORS, berth } = await import('../src/engine/harbor/layout.ts')
@@ -125,6 +131,14 @@ try {
         forward: b?.local(0, 0, 1).sub(b.current).toArray(),
         up: b ? 1 - 2 * (b.currentQ.x ** 2 + b.currentQ.z ** 2) : null,
         wet: b?.physics.wet,
+        motor: b?.physics.signals,
+        engineSound: window.__vehicleAudioQA
+          ? {
+              active: !!window.__vehicleAudioQA.engineVoice,
+              profile: window.__vehicleAudioQA.engineVoice?.profile,
+              frequency: window.__vehicleAudioQA.engineVoice?.primary.frequency.value ?? 0,
+            }
+          : null,
         prompt: G().interactPrompt,
         hud: G().hudMsg,
         air: X.player.air,
@@ -140,6 +154,11 @@ try {
       engine.interactT = 0
       engine.render(1 / 60, 1, false)
     })
+    if (process.env.SOUND_QA && name === 'outbound') {
+      // Manual physics can advance seconds within one JS task; WebAudio's
+      // smoothed AudioParam still needs real audio time to reach the new pitch.
+      await page.waitForFunction(() => window.__vehicleAudioQA.engineVoice?.primary.frequency.value > 80, { timeout: 5000 })
+    }
     const s = await state()
     report.states.push({ name, ...s })
     await page.screenshot({ path: join(out, name + '.png') })
@@ -228,6 +247,12 @@ try {
     'under-way load preserves linear momentum',
   )
   assert.ok(Math.abs(s.yawRate - moving.yawRate) < 1e-5, 'under-way load preserves angular momentum')
+  if (process.env.SOUND_QA) {
+    // Load has no contact history until its first real physics tick. Keep the
+    // exact momentum assertion above before advancing the simulation.
+    await page.evaluate(() => window.__archon.engine.fixedStep(1 / 60))
+    await shot('audio-loaded-under-way')
+  }
   // Inject a missing-collider event while under way. No body pose or velocity writes.
   await page.evaluate(() => {
     const { X, engine } = window.__archon
@@ -406,7 +431,47 @@ try {
     engine.render(1, 1, false)
   })
   await shot('shore-night')
+  if (process.env.SOUND_QA) {
+    const stateNamed = (name) => report.states.find((s) => s.name === name)
+    assert.ok(stateNamed('boarded-moored').engineSound.active)
+    assert.equal(stateNamed('boarded-moored').engineSound.profile, 'outboard')
+    assert.ok(stateNamed('outbound').engineSound.frequency > stateNamed('boarded-moored').engineSound.frequency + 10)
+    assert.ok(stateNamed('audio-loaded-under-way').engineSound.active)
+    report.audioLifecycle = await page.evaluate(async () => {
+      const { engine, G } = window.__archon,
+        a = window.__vehicleAudioQA
+      const render = () => engine.render(1 / 60, 1, false)
+      const ensure = (v, m) => {
+        if (!v) throw new Error(m)
+      }
+      render()
+      await new Promise((r) => setTimeout(r, 250))
+      render()
+      ensure(!a.engineVoice, 'on-foot exit releases outboard voice')
+      for (let i = 0; i < 4; i++) {
+        ensure(await engine.loadGame('slot3'), 'occupied boat load')
+        ensure(!a.engineVoice, 'load releases old voice before render')
+        for (let j = 0; j < 2; j++) engine.fixedStep(1 / 60)
+        render()
+        ensure(a.engineVoice?.profile === 'outboard', 'loaded boat restarts outboard, never buggy timbre')
+        G().set({ paused: true })
+        render()
+        await new Promise((r) => setTimeout(r, 250))
+        render()
+        ensure(!a.engineVoice, 'pause releases outboard')
+        G().set({ paused: false })
+        render()
+        ensure(a.engineVoice?.profile === 'outboard', 'resume')
+      }
+      engine.newGame(G().character)
+      ensure(!a.engineVoice, 'new game resets outboard voice')
+      return { onFootSilent: true, occupiedLoads: 4, pauseResume: true, newGame: true }
+    })
+  }
   assert.deepEqual(report.errors, [])
+} catch (e) {
+  report.failure = String(e)
+  throw e
 } finally {
   writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2))
   await browser.close()

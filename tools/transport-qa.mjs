@@ -54,8 +54,8 @@ try {
   if (process.env.SOUND_QA) {
     soundChunk = readdirSync('dist/assets').find((n) => /^audio-.*\.js$/.test(n))
     assert.ok(soundChunk)
-    const { unlockBuggyAudio } = await import('./buggy-sound-fixture.mjs')
-    await unlockBuggyAudio(page, soundChunk)
+    const { unlockVehicleAudio } = await import('./audio/unlock.mjs')
+    await unlockVehicleAudio(page, soundChunk)
   }
   const { capturePointerForQA } = await import('./browser-session.mjs')
   await capturePointerForQA(page)
@@ -75,12 +75,12 @@ try {
         bodyEnabled: b.physics.body.isEnabled(),
         rotation: b.currentQ.toArray(),
         occupied: b.occupied,
-        engineSound: window.__buggyAudioQA
+        engineSound: window.__vehicleAudioQA
           ? {
-              active: !!window.__buggyAudioQA.engineVoice,
-              frequency: window.__buggyAudioQA.engineVoice?.primary.frequency.value ?? 0,
-              gain: window.__buggyAudioQA.engineVoice?.gain.gain.value ?? 0,
-              context: window.__buggyAudioQA.ctx.state,
+              active: !!window.__vehicleAudioQA.engineVoice,
+              frequency: window.__vehicleAudioQA.engineVoice?.primary.frequency.value ?? 0,
+              gain: window.__vehicleAudioQA.engineVoice?.gain.gain.value ?? 0,
+              context: window.__vehicleAudioQA.ctx.state,
             }
           : null,
         lights: {
@@ -111,6 +111,10 @@ try {
       engine.interactT = 0
       engine.render(1 / 60, 1, false)
     })
+    if (process.env.SOUND_QA && name === 'driving') {
+      const { waitForEngineEnvelope } = await import('./audio/unlock.mjs')
+      await waitForEngineEnvelope(page)
+    }
     const s = await state()
     if (s.occupied) {
       const hud = await page.evaluate(() => {
@@ -407,13 +411,14 @@ try {
     )
   }
   if (process.env.SOUND_QA) {
-    const { renderEngineAudioCases, assertEnginePcm, verifyBuggyAudioLifecycle } = await import('./buggy-sound-fixture.mjs')
+    const { renderEngineAudioCases, assertEnginePcm } = await import('./audio/engine-cases.mjs')
+    const { verifyBuggyAudioLifecycle } = await import('./buggy-sound-fixture.mjs')
     const byName = (name) => report.states.find((s) => s.name === name)
     assert.ok(byName('cockpit').engineSound.active)
     assert.ok(byName('driving').engineSound.frequency > byName('cockpit').engineSound.frequency + 10)
     assert.ok(byName('reverse').engineSound.active)
     report.engineAudioLifecycle = await verifyBuggyAudioLifecycle(page)
-    report.engineAudioPcm = await page.evaluate(renderEngineAudioCases, soundChunk)
+    report.engineAudioPcm = await page.evaluate(renderEngineAudioCases, { chunk: soundChunk })
     assertEnginePcm(report.engineAudioPcm)
   }
   // Reopen the already proven parked state solely for the inspection camera.

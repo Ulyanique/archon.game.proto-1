@@ -20,7 +20,12 @@ export function AudioManagerVehicleEngine(this: AudioManager, sound: EngineSound
     }
     return
   }
-  this.engineVoice ??= engineVoice(this.ctx, this.sfxBus)
+  const profile = sound.profile ?? 'buggy'
+  if (this.engineVoice && this.engineVoice.profile !== profile) {
+    this.engineVoice.dispose()
+    this.engineVoice = undefined
+  }
+  this.engineVoice ??= engineVoice(this.ctx, this.sfxBus, profile)
   this.engineVoice.update({
     ...sound,
     frequency: Math.max(25, Math.min(140, sound.frequency)),

@@ -19,6 +19,7 @@ export function recordingContext() {
           'disconnect',
           'start',
           'stop',
+          'setPeriodicWave',
           'setValueAtTime',
           'exponentialRampToValueAtTime',
           'setTargetAtTime',
@@ -47,6 +48,10 @@ export function recordingContext() {
     // Раздельная метка не добавляет служебную CSS-утилиту через Tailwind auto-scan.
     createBiquadFilter: () => node(['fil', 'ter'].join('')),
     createOscillator: () => node('oscillator'),
+    createPeriodicWave: (real: Float32Array, imag: Float32Array) => {
+      calls.push(['periodic-wave', [...real], [...imag]])
+      return { traceId: 'engine-wave' }
+    },
     createBufferSource: () => node('source'),
     createDynamicsCompressor: () => node('compressor'),
     createConvolver: () => node('convolver'),

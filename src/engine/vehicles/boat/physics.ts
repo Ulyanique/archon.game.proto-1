@@ -30,10 +30,14 @@ export function boatPhysics(phys: Physics, x: number, y: number, z: number, yaw 
     v = new THREE.Vector3(),
     local = new THREE.Vector3(),
     force = new THREE.Vector3()
+  const signals = { throttle: 0, thrust: 0, propellerWet: false }
   let steering = 0
   let wet = 0,
     shallow = false
   function step(dt: number, input: { throttle: number; steer: number }) {
+    signals.throttle = input.throttle
+    signals.thrust = 0
+    signals.propellerWet = false
     steering += (input.steer * 0.55 - steering) * Math.min(1, dt * 6)
     body.resetForces(false)
     body.resetTorques(false)
@@ -71,8 +75,10 @@ export function boatPhysics(phys: Physics, x: number, y: number, z: number, yaw 
       const stern = p.clone().add(r.set(0, -0.25, -2.05).applyQuaternion(q)),
         water = query(stern.x, stern.z)
       if (water && water.level > stern.y && water.depth > 0.35) {
+        signals.propellerWet = true
         const speed = new THREE.Vector3(0, 0, 1).applyQuaternion(q).dot(new THREE.Vector3().copy(velocity))
         const thrust = input.throttle * Math.min(BOAT.thrust, BOAT.power / Math.max(2, Math.abs(speed))) * (input.throttle < 0 ? 0.45 : 1)
+        signals.thrust = thrust
         force.set(Math.sin(steering) * thrust, 0, Math.cos(steering) * thrust).applyQuaternion(q)
         body.addForceAtPoint(force, stern, true)
       }
@@ -80,6 +86,7 @@ export function boatPhysics(phys: Physics, x: number, y: number, z: number, yaw 
     }
   }
   return {
+    signals,
     body,
     step,
     get steering() {

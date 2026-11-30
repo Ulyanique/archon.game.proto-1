@@ -37,6 +37,7 @@ const browser = await puppeteer.launch({
 const report = { errors: [], samples: {} }
 try {
   const page = await browser.newPage()
+  await page.exposeFunction('__qaEnginePcmProgress', (progress) => console.log('ENGINE PCM', progress))
   await page.exposeFunction('__qaAudioPcm', (name, base64) => writeFileSync(pcmPath(out, name), gzipSync(Buffer.from(base64, 'base64'))))
   page.on('pageerror', (e) => report.errors.push(e.message))
   await page.goto(process.env.SHOT_URL ?? 'http://127.0.0.1:4173/', { waitUntil: 'networkidle2', timeout: 120000 })
@@ -49,9 +50,18 @@ try {
   assert.ok(chunk, 'Не найден production audio chunk')
   report.sourceChunk = chunk
   if (process.env.ENGINE_PCM_QA) {
-    const { renderEngineAudioCases, assertEnginePcm } = await import('./buggy-sound-fixture.mjs')
-    report.engineSamples = await page.evaluate(renderEngineAudioCases, chunk)
+    // Engine PCM uses the actual user-unlocked realtime HRTF graph. The brief
+    // initial voice verifies advancing audio time; legacy PCM stays offline.
+    const { unlockVehicleAudio, waitForEngineEnvelope } = await import('./audio/unlock.mjs')
+    await unlockVehicleAudio(page, chunk)
+    await page.evaluate(() => window.__vehicleAudioQA.vehicleEngine({ frequency: 28, gain: 0.025, position: { x: 0, y: 0, z: -1 } }))
+    await waitForEngineEnvelope(page)
+    await page.evaluate(() => window.__vehicleAudioQA.vehicleEngine(null, true))
+    const { renderEngineAudioCases, assertEnginePcm } = await import('./audio/engine-cases.mjs')
+    report.engineSamples = await page.evaluate(renderEngineAudioCases, { chunk })
     assertEnginePcm(report.engineSamples)
+    report.outboardSamples = await page.evaluate(renderEngineAudioCases, { chunk, profile: 'outboard' })
+    assertEnginePcm(report.outboardSamples, 'outboard')
   }
   report.samples = await page.evaluate(renderAudioCases, chunk)
   assert.equal(Object.keys(report.samples).length, 46)
@@ -69,7 +79,11 @@ try {
     comparePcm(report, before, process.env.SHOT_BASELINE, out)
   }
   assert.deepEqual(report.errors, [])
+  if (process.env.ENGINE_PCM_QA) await page.evaluate(() => window.__vehicleAudioQA.ctx.close())
   console.log('AUDIO BROWSER OK:', Object.keys(report.samples).length, 'настоящих OfflineAudioContext PCM-рендеров')
+} catch (e) {
+  report.failure = String(e)
+  throw e
 } finally {
   writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   await browser.close()

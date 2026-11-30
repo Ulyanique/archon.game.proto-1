@@ -1,3 +1,5 @@
+import { currentBoat } from '../vehicles/boat/runtime'
+import { boatEngineSound } from '../vehicles/boat/sound'
 import { currentBuggy } from '../vehicles/buggy'
 import { buggyEngineSound } from '../vehicles/buggy/sound'
 import { restoreSubsurfaceView, subsurfaceView } from '../subsurface/view'
@@ -80,7 +82,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     moving: P.moving,
   }
   audio.update(dt, as)
-  audio.vehicleEngine(buggyEngineSound(currentBuggy()))
+  audio.vehicleEngine(boatEngineSound(currentBoat()) ?? buggyEngineSound(currentBuggy()))
   // автосохранение
   this.saveT += dt
   if (this.saveT > 150 && s.settings.autosave && !P.dead && !ui && !this.combat) {
