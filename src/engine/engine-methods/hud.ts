@@ -74,5 +74,7 @@ export function EngineHud(this: Engine, dt: number): void {
   }
   const driving = vehicleHud()
   if (driving) patch.hudMsg = driving
+  else if (!P.dead && !X.world.physicsCoverageReady(P.pos.x, P.pos.z, 0.4)) patch.hudMsg = 'ГОТОВИТСЯ МЕСТНОСТЬ'
+  else if (s.hudMsg === 'ГОТОВИТСЯ МЕСТНОСТЬ') patch.hudMsg = null
   useGame.setState(patch)
 }

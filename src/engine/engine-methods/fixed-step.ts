@@ -13,10 +13,19 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   updateDoors(dt)
   updateSecrets(dt)
   stepVehicles(dt)
-  if (!isDriving()) stepPlayer(dt)
+  const p = X.player,
+    driving = isDriving()
+  const walkingReady = X.world.physicsCoverageReady(p.pos.x, p.pos.z, 0.4, p.vel.x * dt, p.vel.z * dt)
+  if (!driving && walkingReady) stepPlayer(dt)
   else {
-    const p = X.player,
-      dmg = breathe(p, waterAt(p.pos.x, p.pos.z), dt)
+    if (!driving) {
+      // Incremental construction must not turn a missing collider into a lethal fall.
+      // Keep actual motion/fall history; resume only when the footprint is supported.
+      p.prev.copy(p.pos)
+      p.moving = false
+      p.body.setNextKinematicTranslation(p.pos)
+    }
+    const dmg = breathe(p, waterAt(p.pos.x, p.pos.z), dt)
     if (dmg) damagePlayer(dmg, undefined, true)
   }
   const P = X.player

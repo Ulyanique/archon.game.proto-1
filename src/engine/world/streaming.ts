@@ -14,6 +14,7 @@ export class World {
   physR = 2
   onActivate: (c: Chunk) => void = () => {}
   onDeactivate: (c: Chunk) => void = () => {}
+  private preparations = new Map<string, { cx: number; cz: number; r: number }>()
   private shadows = true
   /** @internal Только чтение для построителя чанка. */
   get castsShadows() {
@@ -76,34 +77,68 @@ export class World {
     return !!c && c.phys
   }
 
+  /** Conservative X/Z coverage of a footprint and its next displacement. */
+  physicsCoverageReady(px: number, pz: number, radius: number, dx = 0, dz = 0) {
+    const minX = Math.floor((px + Math.min(0, dx) - radius) / CHUNK),
+      maxX = Math.floor((px + Math.max(0, dx) + radius) / CHUNK)
+    const minZ = Math.floor((pz + Math.min(0, dz) - radius) / CHUNK),
+      maxZ = Math.floor((pz + Math.max(0, dz) + radius) / CHUNK)
+    for (let z = minZ; z <= maxZ; z++) for (let x = minX; x <= maxX; x++) if (!this.chunks.get(`${x},${z}`)?.phys) return false
+    return true
+  }
+
+  /** Pin a small neighbourhood for an active/pending transport. No construction here:
+   * rendering and physical activation spend the SAME update budget, in separate phases. */
+  preparePhysics(owner: string, px: number, pz: number, r = 1) {
+    const cx = Math.floor(px / CHUNK),
+      cz = Math.floor(pz / CHUNK)
+    this.preparations.set(owner, { cx, cz, r })
+    for (let z = cz - r; z <= cz + r; z++) for (let x = cx - r; x <= cx + r; x++) if (!this.chunks.get(`${x},${z}`)?.phys) return false
+    return true
+  }
+  cancelPhysicsPreparation(owner: string) {
+    this.preparations.delete(owner)
+  }
+
   update(px: number, pz: number, budget = 1) {
     const pc = Math.floor(px / CHUNK),
       pr = Math.floor(pz / CHUNK)
-    const want: [number, number, number][] = []
+    const want = new Map<string, { cx: number; cz: number; priority: number; physical: boolean }>()
+    const pinned = new Set<string>()
     for (let j = -this.viewR; j <= this.viewR; j++)
       for (let i = -this.viewR; i <= this.viewR; i++) {
         const d = Math.hypot(i, j)
-        if (d <= this.viewR + 0.4) want.push([pc + i, pr + j, d])
+        if (d <= this.viewR + 0.4) want.set(`${pc + i},${pr + j}`, { cx: pc + i, cz: pr + j, priority: d, physical: d <= this.physR + 0.3 })
       }
-    want.sort((a, b) => a[2] - b[2])
-    let built = 0
-    for (const [cx, cz, d] of want) {
-      const key = cx + ',' + cz
+    for (const p of this.preparations.values())
+      for (let j = -p.r; j <= p.r; j++)
+        for (let i = -p.r; i <= p.r; i++) {
+          const cx = p.cx + i,
+            cz = p.cz + j,
+            key = `${cx},${cz}`,
+            old = want.get(key)
+          pinned.add(key)
+          // Player's immediate physical neighbourhood wins; transport wins over distant scenery.
+          want.set(key, { cx, cz, priority: Math.min(old?.priority ?? Infinity, 2.5 + Math.hypot(i, j) * 0.1), physical: true })
+        }
+    let spent = 0
+    for (const { cx, cz, physical } of [...want.values()].sort((a, b) => a.priority - b.priority)) {
+      const key = `${cx},${cz}`
       let c = this.chunks.get(key)
-      if (!c) {
-        if (built >= budget) continue
+      if (!c && spent < budget) {
         c = new Chunk(cx, cz)
         this.build(c)
         this.chunks.set(key, c)
-        built++
+        spent++
       }
-      if (d <= this.physR + 0.3 && !c.phys && built <= budget) {
+      if (c && physical && !c.phys && spent < budget) {
         this.activatePhys(c)
-        built++
+        spent++
       }
     }
     for (const [key, c] of this.chunks) {
       const d = Math.hypot(c.cx - pc, c.cz - pr)
+      if (pinned.has(key)) continue
       if (d > this.viewR + 1.6) {
         this.dispose(c)
         this.chunks.delete(key)
@@ -112,6 +147,7 @@ export class World {
   }
 
   clearAll() {
+    this.preparations.clear()
     for (const c of [...this.chunks.values()]) this.dispose(c)
     this.chunks.clear()
   }

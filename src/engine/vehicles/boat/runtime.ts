@@ -10,14 +10,8 @@ import { BOAT } from './config'
 import { placeVehicleCamera } from '../camera'
 import { releaseHeld } from '../../player/grabbing'
 import { RAPIER } from '../../physics'
-export interface BoatSave {
-  pos: [number, number, number]
-  rotation: [number, number, number, number]
-  occupied: boolean
-  moored: boolean
-  port: number
-  cameraMode: 'cockpit' | 'chase'
-}
+import { validBoatSave, type BoatSave } from './save'
+export { validBoatSave, type BoatSave } from './save'
 const initial = (): BoatSave => ({
   pos: [BOAT.spawn.x, BOAT.spawn.y, BOAT.spawn.z],
   rotation: [0, Math.sin(Math.PI / 4), 0, Math.cos(Math.PI / 4)],
@@ -39,9 +33,12 @@ class Boat {
   port = 0
   cameraMode: 'cockpit' | 'chase' = 'chase'
   heading = 0
+  suspended = false
   constructor(s: BoatSave) {
     this.physics = boatPhysics(X.phys, ...s.pos)
     this.physics.body.setRotation({ x: s.rotation[0], y: s.rotation[1], z: s.rotation[2], w: s.rotation[3] }, true)
+    if (s.velocity) this.physics.body.setLinvel(new THREE.Vector3(...s.velocity), true)
+    if (s.angularVelocity) this.physics.body.setAngvel(new THREE.Vector3(...s.angularVelocity), true)
     this.current.fromArray(s.pos)
     this.prev.copy(this.current)
     this.currentQ.fromArray(s.rotation)
@@ -69,6 +66,8 @@ class Boat {
       moored: this.moored,
       port: this.port,
       cameraMode: this.cameraMode,
+      velocity: new THREE.Vector3().copy(this.physics.body.linvel()).toArray() as BoatSave['velocity'],
+      angularVelocity: new THREE.Vector3().copy(this.physics.body.angvel()).toArray() as BoatSave['angularVelocity'],
     }
   }
   dispose() {
@@ -81,45 +80,30 @@ let boat: Boat | null = null
 export const currentBoat = () => boat
 export const isBoating = () => !!boat?.occupied
 export function clearBoat() {
+  X.world?.cancelPhysicsPreparation(BOAT.id)
   if (boat?.occupied) X.player.col.setEnabled(true)
   boat?.dispose()
   boat = null
   X.interactables = X.interactables.filter((i) => i.id !== BOAT.id)
 }
-export function validBoatSave(s: unknown): s is BoatSave {
-  const b = s as BoatSave
-  return (
-    !!b &&
-    Array.isArray(b.pos) &&
-    b.pos.length === 3 &&
-    b.pos.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6) &&
-    Array.isArray(b.rotation) &&
-    b.rotation.length === 4 &&
-    b.rotation.every(Number.isFinite) &&
-    Math.abs(Math.hypot(...b.rotation) - 1) < 0.01 &&
-    typeof b.occupied === 'boolean' &&
-    typeof b.moored === 'boolean' &&
-    Number.isInteger(b.port) &&
-    b.port >= 0 &&
-    b.port < HARBORS.length &&
-    (b.cameraMode === 'cockpit' || b.cameraMode === 'chase')
-  )
-}
 export function resetBoat(s?: unknown) {
   clearBoat()
   saved = validBoatSave(s) ? structuredClone(s) : initial()
-  ensureBoat()
-  if (boat?.occupied) {
-    boat.occupied = false
-    enterBoat()
-  }
+  ensureBoat(true)
 }
 export const saveBoat = () => boat?.save() ?? structuredClone(saved)
-function ensureBoat() {
+function ensureBoat(restoring = false) {
   if (boat || !X.player) return
-  if (!saved.occupied && Math.hypot(X.player.pos.x - saved.pos[0], X.player.pos.z - saved.pos[2]) > 160) return
-  X.world.warm(saved.pos[0], saved.pos[2], 1)
+  if (!saved.occupied && Math.hypot(X.player.pos.x - saved.pos[0], X.player.pos.z - saved.pos[2]) > 160) {
+    X.world.cancelPhysicsPreparation(BOAT.id)
+    return
+  }
+  // Loading an occupied boat is an explicit loading-screen boundary. Ordinary
+  // approach never calls warm: no body exists until the budgeted neighbourhood is safe.
+  if (restoring && saved.occupied) X.world.warm(saved.pos[0], saved.pos[2], 1)
+  if (!X.world.preparePhysics(BOAT.id, saved.pos[0], saved.pos[2], 1)) return
   boat = new Boat(saved)
+  if (saved.occupied) seatBoat(boat, true)
   X.interactables.push({
     id: BOAT.id,
     kind: 'vehicle',
@@ -136,17 +120,22 @@ export function enterBoat() {
     G().note('Дождитесь остановки катера', 'warn')
     return false
   }
+  seatBoat(b, false)
+  return true
+}
+function seatBoat(b: Boat, restoring: boolean) {
   if (X.player.held) releaseHeld(false)
   b.occupied = true
   b.physics.body.collider(0).setMass(BOAT.mass + BOAT.driverMass)
   b.physics.body.recomputeMassPropertiesFromColliders()
   X.player.col.setEnabled(false)
   X.player.swimming = false
-  X.player.yaw = b.yaw() + Math.PI
-  X.player.pitch = 0
+  if (!restoring) {
+    X.player.yaw = b.yaw() + Math.PI
+    X.player.pitch = 0
+  }
   syncBoat()
-  G().note('Катер: W/S — ход/реверс, A/D — поворот, Space — швартовы у причала, V — камера, E — выход.', 'good')
-  return true
+  if (!restoring) G().note('Катер: W/S — ход/реверс, A/D — поворот, Space — швартовы у причала, V — камера, E — выход.', 'good')
 }
 export function toggleMooring() {
   const b = boat
@@ -180,7 +169,10 @@ export function useBoat() {
   }
   const p = X.player,
     h = HARBORS[b.port]
-  X.world.warm(h.x + 14, h.z, 1)
+  if (!X.world.physReady(h.x + 14, h.z)) {
+    G().note('Подготавливается настил причала. Дождитесь загрузки берега.', 'warn')
+    return true
+  }
   for (const x of [h.x + 14, h.x + 12.5, h.x + 15.5]) {
     const target = new THREE.Vector3(x, h.y + 0.95, h.z),
       capsule = new RAPIER.Capsule(0.55, 0.35)
@@ -213,15 +205,27 @@ export function stepBoat(dt: number) {
     clearBoat()
     return
   }
-  if (!X.world.physReady(b.current.x, b.current.z)) X.world.warm(b.current.x, b.current.z, 1)
-  b.prev.copy(b.current)
-  b.prevQ.copy(b.currentQ)
   if (b.occupied && X.player.dead) {
     b.occupied = false
     b.physics.body.collider(0).setMass(BOAT.mass)
     b.physics.body.recomputeMassPropertiesFromColliders()
     X.player.col.setEnabled(true)
   }
+  const v = b.physics.body.linvel()
+  X.world.preparePhysics(BOAT.id, b.current.x + v.x * 0.6, b.current.z + v.z * 0.6, 1)
+  // Cover the rotated hull AND the next fixed-step displacement, including a restored velocity.
+  const ready = X.world.physicsCoverageReady(b.current.x, b.current.z, 3.2, v.x * dt, v.z * dt)
+  if (b.suspended !== !ready) {
+    b.suspended = !ready
+    b.physics.body.setEnabled(ready)
+  }
+  if (!ready) {
+    b.prev.copy(b.current)
+    b.prevQ.copy(b.currentQ)
+    return
+  }
+  b.prev.copy(b.current)
+  b.prevQ.copy(b.currentQ)
   const enabled = b.occupied && !uiBlocked() && !X.player.dead && !b.moored
   b.physics.step(dt, {
     throttle: enabled ? Math.max(-1, Math.min(1, Number(down('forward')) - Number(down('back')) - Input.pad.mz)) : 0,
@@ -307,5 +311,5 @@ export function boatHud() {
     return { a, d: Math.hypot(a.x - b.current.x, a.z - b.current.z) }
   }).sort((a, b) => a.d - b.d)[0]
   const bearing = (Math.round((Math.atan2(nearest.a.x - b.current.x, -(nearest.a.z - b.current.z)) * 180) / Math.PI) + 360) % 360
-  return `КАТЕР · ${Math.round(new THREE.Vector3().copy(b.physics.body.linvel()).length() * 3.6)} км/ч · ${b.moored ? 'ШВАРТОВЫ' : 'ХОД'}${b.physics.shallow ? ' · МЕЛКО' : ''} · ${key('forward')}/${key('back')} ход/реверс · ${key('left')}/${key('right')} руль · ${key('jump')} швартовы · ${key('vehicleCamera')} вид · ${key('use')} выход · ПРИЧАЛ ${Math.round(nearest.d)} м / ${bearing}°`
+  return `КАТЕР · ${Math.round(new THREE.Vector3().copy(b.physics.body.linvel()).length() * 3.6)} км/ч · ${b.suspended ? 'ГОТОВИТСЯ БЕРЕГ' : b.moored ? 'ШВАРТОВЫ' : 'ХОД'}${b.physics.shallow ? ' · МЕЛКО' : ''} · ${key('forward')}/${key('back')} ход/реверс · ${key('left')}/${key('right')} руль · ${key('jump')} швартовы · ${key('vehicleCamera')} вид · ${key('use')} выход · ПРИЧАЛ ${Math.round(nearest.d)} м / ${bearing}°`
 }

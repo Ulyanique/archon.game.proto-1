@@ -53,6 +53,53 @@ try {
   const { heightAt } = await import('../src/engine/terrain/height.ts')
   const h = HARBORS[0],
     a = berth(h)
+  // Separate cold-approach stress fixture, NOT part of the continuous sea route.
+  report.preparation = await page.evaluate(
+    ({ x, y, z }) => {
+      const { engine, X, G } = window.__archon
+      engine.reset({ x, y, z, yaw: -Math.PI / 2, pitch: 0 }, {})
+      G().set({ intro: false, locked: true, paused: false, time: 12 })
+      let warmCalls = 0,
+        active = 0,
+        frames = 0,
+        maxUnits = 0,
+        peakMs = 0,
+        spawned = false
+      const originalWarm = X.world.warm,
+        originalActivate = X.world.onActivate
+      X.world.warm = function (...args) {
+        warmCalls++
+        return originalWarm.apply(this, args)
+      }
+      X.world.onActivate = function (c) {
+        active++
+        originalActivate(c)
+      }
+      try {
+        for (; frames < 150; frames++) {
+          engine.fixedStep(1 / 60)
+          const before = new Set(X.world.chunks.keys()),
+            acts = active,
+            t = performance.now()
+          X.world.update(X.player.pos.x, X.player.pos.z, 1)
+          peakMs = Math.max(peakMs, performance.now() - t)
+          const built = [...X.world.chunks.keys()].filter((k) => !before.has(k)).length
+          maxUnits = Math.max(maxUnits, built + active - acts)
+          if ([...X.phys.owners.values()].some((o) => o.part === 'boat')) {
+            spawned = true
+            break
+          }
+        }
+        return { warmCalls, frames, maxUnits, peakMs, spawned }
+      } finally {
+        X.world.warm = originalWarm
+        X.world.onActivate = originalActivate
+      }
+    },
+    { x: h.x - 145, y: heightAt(h.x - 145, h.z), z: h.z },
+  )
+  assert.equal(report.preparation.warmCalls, 0)
+  assert.ok(report.preparation.spawned && report.preparation.maxUnits <= 1)
   // One regional starting fixture; not a claim of continuous arrival from the desert.
   await page.evaluate(
     ({ x, y, z }) => {
@@ -73,6 +120,8 @@ try {
         boat: b?.save(),
         velocity: b?.physics.body.linvel(),
         yawRate: b?.physics.body.angvel().y,
+        suspended: b?.suspended,
+        bodyEnabled: b?.physics.body.isEnabled(),
         forward: b?.local(0, 0, 1).sub(b.current).toArray(),
         up: b ? 1 - 2 * (b.currentQ.x ** 2 + b.currentQ.z ** 2) : null,
         wet: b?.physics.wet,
@@ -163,6 +212,41 @@ try {
   await page.keyboard.up('KeyW')
   s = await shot('outbound')
   assert.ok(s.boat.pos[0] > a.x + 24, 'Actual propeller-driven trip out from the landing')
+  const moving = await state()
+  assert.ok(Math.hypot(moving.velocity.x, moving.velocity.z) > 3)
+  assert.ok(await page.evaluate(() => window.__archon.engine.saveGame('slot2')))
+  assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot2')))
+  await capturePointerForQA(page)
+  s = await shot('loaded-under-way')
+  assert.ok(s.boat.occupied && !s.boat.moored)
+  assert.ok(
+    Math.hypot(s.velocity.x - moving.velocity.x, s.velocity.y - moving.velocity.y, s.velocity.z - moving.velocity.z) < 1e-5,
+    'under-way load preserves linear momentum',
+  )
+  assert.ok(Math.abs(s.yawRate - moving.yawRate) < 1e-5, 'under-way load preserves angular momentum')
+  // Inject a missing-collider event while under way. No body pose or velocity writes.
+  await page.evaluate(() => {
+    const { X, engine } = window.__archon
+    X.world.clearAll()
+    engine.fixedStep(1 / 60)
+  })
+  s = await shot('waiting-for-collision')
+  assert.ok(s.suspended && !s.bodyEnabled && s.hud.includes('ГОТОВИТСЯ БЕРЕГ'))
+  const heldPose = s.boat.pos
+  await page.evaluate(() => {
+    for (let i = 0; i < 60; i++) window.__archon.engine.fixedStep(1 / 60)
+  })
+  s = await state()
+  assert.ok(Math.hypot(...s.boat.pos.map((v, i) => v - heldPose[i])) < 1e-6, 'missing colliders do not make the hull fall')
+  await page.evaluate(() => {
+    const { X, engine } = window.__archon
+    for (let i = 0; i < 60; i++) {
+      X.world.update(X.player.pos.x, X.player.pos.z, 1)
+      engine.fixedStep(1 / 60)
+    }
+  })
+  s = await shot('collision-ready-resumed')
+  assert.ok(!s.suspended && s.bodyEnabled && Math.hypot(s.velocity.x, s.velocity.z) > 0.5)
   let left = false,
     right = false,
     forward = false,
@@ -201,6 +285,8 @@ try {
       reverse = await key('KeyS', throttle < 0, reverse)
       await page.evaluate(() => {
         for (let i = 0; i < 6; i++) window.__archon.engine.fixedStep(1 / 60)
+        const { X } = window.__archon
+        X.world.update(X.player.pos.x, X.player.pos.z, 1)
       })
       report.trace.push({ p, up: s.up, speed, backwards, target })
       assert.ok(s.up > 0.8 && p[1] > -24.2 && p[1] < -23, 'Unstable hull or loss of buoyancy')
@@ -281,6 +367,29 @@ try {
   await page.screenshot({ path: join(out, 'learned-harbor-map.png') })
   await page.keyboard.press('Escape')
   await capturePointerForQA(page)
+  // On-foot streaming hole: preserve the player's pose/fall history too.
+  const footBefore = await state()
+  await page.evaluate(() => {
+    const { X, engine } = window.__archon
+    X.world.clearAll()
+    engine.fixedStep(1 / 60)
+  })
+  s = await shot('waiting-for-terrain-on-foot')
+  assert.ok(s.hud.includes('ГОТОВИТСЯ МЕСТНОСТЬ'))
+  await page.evaluate(() => {
+    for (let i = 0; i < 30; i++) window.__archon.engine.fixedStep(1 / 60)
+  })
+  s = await state()
+  assert.ok(Math.hypot(...s.player.map((v, i) => v - footBefore.player[i])) < 1e-5)
+  await page.evaluate(() => {
+    const { X, engine } = window.__archon
+    for (let i = 0; i < 80; i++) {
+      X.world.update(X.player.pos.x, X.player.pos.z, 1)
+      engine.fixedStep(1 / 60)
+    }
+  })
+  s = await shot('terrain-ready-on-foot')
+  assert.ok(!s.hud?.includes('ГОТОВИТСЯ МЕСТНОСТЬ'))
   await page.evaluate(() => {
     const { X, G, engine } = window.__archon
     G().set({ time: 22 })
