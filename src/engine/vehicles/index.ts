@@ -21,3 +21,5 @@ export const vehicleCamera: typeof buggy.vehicleCamera = (cam, alpha) => {
 export const toggleVehicleCamera = () => boat.toggleBoatCamera() || buggy.toggleVehicleCamera()
 export const vehicleHud = () => boat.boatHud() ?? buggy.vehicleHud()
 export { toggleMooring, isBoating } from './boat/runtime'
+
+export const toggleVehicleLights = () => buggy.toggleBuggyLights()

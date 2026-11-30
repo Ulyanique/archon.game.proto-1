@@ -29,6 +29,7 @@ export function spawnSecret(s: Spec, key: string) {
     emissiveIntensity: 0,
   })
   const mesh = new THREE.Mesh(s.floor ? new THREE.BoxGeometry(s.w, 0.06, s.w) : boxGeo(s.w, s.h, 0.32), m)
+  mesh.userData.ownedAssemblyGeometry = true
   mesh.position.set(s.x, s.y + (s.floor ? 0.03 : s.h / 2), s.z)
   mesh.rotation.y = s.ry
   mesh.receiveShadow = true

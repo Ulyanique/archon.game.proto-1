@@ -1,3 +1,4 @@
+import { waterAt } from '../../water/column'
 import type { VehicleCameraMode } from './camera'
 import * as THREE from 'three'
 import { X } from '../../ctx'
@@ -13,6 +14,7 @@ export class Buggy {
   readonly model = buggyModel()
   readonly physics
   cameraMode: VehicleCameraMode = 'cockpit'
+  headlights = false
   occupied = false
   dormant = false
   suspended = false
@@ -24,6 +26,7 @@ export class Buggy {
   readonly currentQ = new THREE.Quaternion()
   heading = 0
   constructor(save?: BuggySave) {
+    this.headlights = save?.headlights ?? false
     this.cameraMode = save?.cameraMode === 'chase' ? 'chase' : 'cockpit'
     const p = save?.pos ?? [BUGGY.spawn.x, heightAt(BUGGY.spawn.x, BUGGY.spawn.z) + 0.8, BUGGY.spawn.z]
     this.physics = buggyPhysics(X.phys, p[0], p[1], p[2], BUGGY.spawn.yaw, save)
@@ -47,11 +50,17 @@ export class Buggy {
   local(x: number, y: number, z: number) {
     return new THREE.Vector3(x, y, z).applyQuaternion(this.currentQ).add(this.current)
   }
+  lightsPowered() {
+    const lamp = this.local(0, 0.24, 1.205),
+      water = waterAt(lamp.x, lamp.z)
+    return !this.dormant && !(water && water.level > lamp.y)
+  }
   save(): BuggySave {
     return {
       pos: this.current.toArray() as BuggySave['pos'],
       rotation: this.currentQ.toArray() as BuggySave['rotation'],
       occupied: this.occupied,
+      headlights: this.headlights,
       cameraMode: this.cameraMode,
       ...saveVehicleMotion(this.physics.body),
       steering: this.physics.steering,
@@ -63,6 +72,12 @@ export class Buggy {
       c = this.physics.controller
     group.position.lerpVectors(this.prev, this.current, alpha)
     group.quaternion.slerpQuaternions(this.prevQ, this.currentQ, alpha)
+    this.model.lighting.update({
+      powered: this.lightsPowered(),
+      headlights: this.headlights,
+      braking: this.occupied && !this.suspended && this.physics.signals.braking,
+      reverse: this.occupied && !this.suspended && this.physics.signals.reverse,
+    })
     for (let i = 0; i < 4; i++) {
       const [x, y, z] = WHEELS[i],
         state = this.physics.wheelState(i),

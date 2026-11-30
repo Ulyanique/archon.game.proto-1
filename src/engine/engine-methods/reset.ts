@@ -1,3 +1,4 @@
+import { removeProp } from '../interact/props'
 import { clearBoat, resetBoat } from '../vehicles/boat/runtime'
 import { mineSectionAt } from '../subsurface/layout'
 import { MAX_AIR } from '../water/config'
@@ -22,15 +23,7 @@ export function EngineReset(
   for (const a of [...X.actors]) a.dispose()
   X.actors = []
   X.interactables = []
-  X.props.forEach((q) => {
-    X.scene.remove(q.mesh)
-    try {
-      X.phys.removeBody(q.body)
-    } catch {
-      /* уже удалено */
-    }
-  })
-  X.props = []
+  for (const prop of [...X.props]) removeProp(prop)
   X.projectiles.forEach((q) => X.scene.remove(q.mesh))
   X.projectiles = []
   X.propMods = { ...propMods }

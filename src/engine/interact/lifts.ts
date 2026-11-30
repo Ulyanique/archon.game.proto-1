@@ -11,8 +11,10 @@ export function spawnLift(s: Spec, key: string) {
   const sz = s.size
   const g = new THREE.Group()
   const top = new THREE.Mesh(boxGeo(sz, 0.3, sz), mat('metal'))
+  top.userData.ownedAssemblyGeometry = true
   g.add(top)
   const hz = new THREE.Mesh(boxGeo(sz + 0.02, 0.1, 0.25), mat('hazard'))
+  hz.userData.ownedAssemblyGeometry = true
   hz.position.set(0, 0.12, sz / 2 - 0.12)
   g.add(hz)
   const hz2 = hz.clone()

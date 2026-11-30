@@ -1,5 +1,5 @@
 import { isBoating, toggleMooring } from '../vehicles'
-import { isDriving, toggleVehicleCamera } from '../vehicles'
+import { isDriving, toggleVehicleCamera, toggleVehicleLights } from '../vehicles'
 import { equipWeapon } from '../../game/logic'
 import { G, useGame, type TabId } from '../../game/store'
 import { audio } from '../audio'
@@ -32,6 +32,10 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
   // camera to a menu key must still select the camera while seated, not open that menu.
   if (isDriving() && e.code === (B.vehicleCamera ?? 'KeyV') && !uiOpen && s.locked) {
     toggleVehicleCamera()
+    return
+  }
+  if (isDriving() && e.code === B.flash && !uiOpen && s.locked && toggleVehicleLights()) {
+    audio.sfx('click')
     return
   }
   const tabKeys: [string, TabId][] = [

@@ -1,3 +1,4 @@
+import { isDriving as isBuggyDriving } from '../vehicles/buggy'
 import { minePower } from '../../game/logic/mine-survey'
 import { MINE_SURVEY } from '../../game/data/mine-survey'
 import { updateMineLampMaterial } from '../subsurface/materials'
@@ -41,5 +42,5 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     L.intensity += (I - L.intensity) * Math.min(1, dt * 8)
     L.distance = a.distance ?? (a.kind === 'amber' ? 30 : 26)
   }
-  this.flash.intensity = X.player.flash ? 120 : 0
+  this.flash.intensity = X.player.flash && !isBuggyDriving() ? 120 : 0
 }

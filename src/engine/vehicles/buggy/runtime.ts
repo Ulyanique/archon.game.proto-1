@@ -123,10 +123,16 @@ export function toggleVehicleCamera() {
   b.cameraMode = b.cameraMode === 'cockpit' ? 'chase' : 'cockpit'
   return true
 }
+export function toggleBuggyLights() {
+  const b = buggy
+  if (!b?.occupied || uiBlocked() || X.player.dead) return false
+  b.headlights = !b.headlights
+  return true
+}
 export function vehicleHud() {
   const b = buggy
   if (!b?.occupied) return null
   const speed = Math.round(new THREE.Vector3().copy(b.physics.body.linvel()).length() * 3.6)
   const key = (a: string) => G().settings.bindings[a]?.replace('Key', '') ?? a
-  return `БАГГИ · ${speed} км/ч · ${b.suspended ? 'ГОТОВИТСЯ МЕСТНОСТЬ · ' : ''}${key('forward')}/${key('back')} — газ/реверс · ${key('left')}/${key('right')} — руль · ${key('jump')} — тормоз · ${key('vehicleCamera')} — вид: ${b.cameraMode === 'cockpit' ? 'из кабины' : 'сзади'} · ${key('use')} — выход`
+  return `БАГГИ · ${speed} км/ч · ${b.suspended ? 'ГОТОВИТСЯ МЕСТНОСТЬ · ' : ''}${key('forward')}/${key('back')} — газ/реверс · ${key('left')}/${key('right')} — руль · ${key('jump')} — тормоз · ${key('vehicleCamera')} — вид: ${b.cameraMode === 'cockpit' ? 'из кабины' : 'сзади'} · ${key('flash')} — фары: ${b.headlights ? (b.lightsPowered() ? 'ВКЛ' : 'НЕДОСТУПНЫ') : 'ВЫКЛ'} · ${key('use')} — выход`
 }

@@ -4,6 +4,7 @@ import { BUGGY } from './config'
 import type { BuggyDriveSave } from './physics'
 export interface BuggySave extends VehiclePoseSave, VehicleMotionSave, BuggyDriveSave {
   occupied: boolean
+  headlights?: boolean
   cameraMode?: VehicleCameraMode
 }
 export function validBuggySave(value: unknown): value is BuggySave {
@@ -12,6 +13,7 @@ export function validBuggySave(value: unknown): value is BuggySave {
     validVehiclePose(s) &&
     validVehicleMotion(s) &&
     typeof s.occupied === 'boolean' &&
+    (s.headlights === undefined || typeof s.headlights === 'boolean') &&
     (s.cameraMode === undefined || s.cameraMode === 'cockpit' || s.cameraMode === 'chase') &&
     (s.steering === undefined || (Number.isFinite(s.steering) && Math.abs(s.steering) <= BUGGY.maxSteer + 0.00001)) &&
     (s.wheels === undefined ||

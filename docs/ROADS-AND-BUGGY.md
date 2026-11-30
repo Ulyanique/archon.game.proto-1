@@ -476,3 +476,9 @@ GPU-профиль или измеренный прирост FPS.
 transport-browser,arrival,bench,tsc-final}.log`, `preview/curve-intro-browser-final.log`,
 `preview/curve-intro/report.json` и PNG, `preview/road-edge/browser/report.json`,
 `preview/transport/report.json`, `preview/arrival-route/report.json`.
+
+## Ночная светотехника багги
+
+Рабочие фары по L, габариты, сигналы служебного торможения/реверса, сохранение
+выключателя, независимость от взгляда, цена единого суммарного пучка и честные
+ограничения теней/электрики: `docs/BUGGY-LIGHTING.md`.

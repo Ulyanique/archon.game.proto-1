@@ -1,3 +1,4 @@
+import { driveDemand } from './demand'
 import * as THREE from 'three'
 import { Physics, RAPIER } from '../../physics'
 import { BUGGY, WHEELS } from './config'
@@ -70,6 +71,7 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
   const velocity = new THREE.Vector3(),
     forward = new THREE.Vector3(),
     rotation = new THREE.Quaternion()
+  const signals = { braking: false, reverse: false }
   let steering = restored.steering ?? 0
   let restoredWheels = restored.wheels?.map((w) => ({ ...w }))
   const rotations = restored.wheels?.map((w) => w.rotation) ?? [0, 0, 0, 0]
@@ -104,25 +106,20 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     steering += (target - steering) * Math.min(1, dt * 5)
     // Approximate CVT power envelope; traction is applied ONLY by wheel contact in Rapier.
     const force = Math.min(BUGGY.driveForce, BUGGY.power / Math.max(4, Math.abs(speed)))
-    const reversing = input.throttle < 0 && speed > 1,
-      forwarding = input.throttle > 0 && speed < -1
+    const demand = driveDemand(input, speed)
+    signals.braking = demand.serviceBrake && !input.parking
+    signals.reverse = demand.reverse
     const limit = input.throttle > 0 ? speed > BUGGY.maxSpeed : speed < -BUGGY.reverseSpeed
     for (let i = 0; i < 4; i++) {
       const ground = controller.wheelGroundObject(i)
       controller.setWheelFrictionSlip(i, ground && phys.owners.get(ground.handle)?.kind === 'terrain' ? 0.6 : 0.95)
       controller.setWheelEngineForce(
         i,
-        i >= 2 && !input.brake && !input.parking && !reversing && !forwarding && !limit ? (input.throttle * force) / 2 : 0,
+        i >= 2 && !input.brake && !input.parking && !demand.changingDirection && !limit ? (input.throttle * force) / 2 : 0,
       )
       controller.setWheelBrake(
         i,
-        input.parking
-          ? BUGGY.parkBrake
-          : input.brake || reversing || forwarding
-            ? BUGGY.serviceBrake
-            : Math.abs(input.throttle) < 0.01
-              ? 1.4
-              : 0,
+        input.parking ? BUGGY.parkBrake : demand.serviceBrake ? BUGGY.serviceBrake : Math.abs(input.throttle) < 0.01 ? 1.4 : 0,
       )
     }
     // Same Ackermann geometry for live steering and the initial restored frame.
@@ -147,6 +144,7 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     controller,
     step,
     wheelState,
+    signals,
     get steering() {
       return steering
     },

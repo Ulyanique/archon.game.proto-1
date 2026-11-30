@@ -1,3 +1,4 @@
+import { buggyLighting } from './lighting'
 import * as THREE from 'three'
 import { Parts, batchStaticAssembly, disposeAssembly } from '../../assemblies'
 import { mat } from '../../materials'
@@ -11,6 +12,7 @@ export function buggyModel() {
     rubber = mat('rubber'),
     aluminium = mat('metal')
   p.g.name = BUGGY.id
+  const lighting = buggyLighting(p.g)
   p.box('skid-plate', steel, [0.96, 0.08, 2.36], [0, -0.18, 0])
   p.box('front-hood', paint, [1, 0.2, 0.65], [0, 0.13, 0.83])
   p.box('rear-engine-cover', paint, [1.05, 0.24, 0.55], [0, 0.12, -0.99])
@@ -23,7 +25,8 @@ export function buggyModel() {
     p.round('bucket-seat', rubber, [0.4, 0.13, 0.48], [side * 0.25, 0.06, -0.1], 0.04)
     p.round('seat-back', rubber, [0.4, 0.61, 0.12], [side * 0.25, 0.38, -0.34], 0.04)
     p.box('harness', steel, [0.045, 0.55, 0.025], [side * 0.25, 0.41, -0.265])
-    p.cylinder('rear-brake-lamp', mat('emissive_red'), 0.055, 0.035, [side * 0.38, 0.22, -1.29], [Math.PI / 2, 0, 0])
+    p.cylinder('rear-brake-lamp', lighting.rear, 0.055, 0.035, [side * 0.38, 0.22, -1.29], [Math.PI / 2, 0, 0])
+    p.cylinder('reverse-lamp', lighting.reverse, 0.035, 0.035, [side * 0.23, 0.22, -1.29], [Math.PI / 2, 0, 0])
   }
   for (const z of [-1.24, 1.24]) p.beam('bumper', steel, [-0.58, -0.04, z], [0.58, -0.04, z], 0.04)
   p.beam('roof-crossbar', steel, [-0.45, 1.22, 0.36], [0.45, 1.22, 0.36], 0.035)
@@ -35,8 +38,7 @@ export function buggyModel() {
   p.box('radiator', steel, [0.76, 0.3, 0.1], [0, 0.05, -1.27])
   for (let i = 0; i < 10; i++) p.box('cooling-fin', aluminium, [0.025, 0.26, 0.015], [-0.32 + i * 0.07, 0.05, -1.33])
   p.cylinder('muffler', aluminium, 0.09, 0.45, [0.35, 0.02, -0.96], [Math.PI / 2, 0, 0])
-  for (const x of [-0.38, 0.38])
-    p.cylinder('headlamp-lens', aluminium, 0.095, 0.055, [x, 0.24, 1.17], [Math.PI / 2, 0, 0])
+  for (const x of [-0.38, 0.38]) p.cylinder('headlamp-lens', lighting.front, 0.095, 0.055, [x, 0.24, 1.17], [Math.PI / 2, 0, 0])
   batchStaticAssembly(p.g)
   const wheels = WHEELS.map((pos, i) => {
     const wp = new Parts()
@@ -62,13 +64,7 @@ export function buggyModel() {
     wp.cylinder('hub', steel, 0.055, BUGGY.wheelWidth + 0.025, [0, 0, 0], [0, 0, Math.PI / 2])
     for (let j = 0; j < 20; j++) {
       const a = (j / 20) * Math.PI * 2
-      wp.box(
-        'tread-block',
-        rubber,
-        [0.19, 0.045, 0.1],
-        [0, Math.cos(a) * BUGGY.wheelRadius, Math.sin(a) * BUGGY.wheelRadius],
-        [a, 0, 0],
-      )
+      wp.box('tread-block', rubber, [0.19, 0.045, 0.1], [0, Math.cos(a) * BUGGY.wheelRadius, Math.sin(a) * BUGGY.wheelRadius], [a, 0, 0])
     }
     batchStaticAssembly(wp.g)
     const steer = new THREE.Group(),
@@ -87,6 +83,15 @@ export function buggyModel() {
     p.g.add(q.g)
     return { arm, shock }
   })
-  return { group: p.g, wheels, links, dispose: () => disposeAssembly(p.g) }
+  return {
+    group: p.g,
+    wheels,
+    links,
+    lighting,
+    dispose: () => {
+      disposeAssembly(p.g)
+      lighting.dispose()
+    },
+  }
 }
 export type BuggyModel = ReturnType<typeof buggyModel>

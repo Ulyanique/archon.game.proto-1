@@ -30,6 +30,9 @@ export function spawnProp(
   if (type === 'crate') {
     desc = RAPIER.ColliderDesc.cuboid(0.5 * size, 0.5 * size, 0.5 * size).setDensity(110)
     mesh = crateMesh(size, kind)
+    // A spawned physical crate owns its outer boxGeo. Cached routine-cargo
+    // templates use the same model factory but retain their geometry ownership.
+    mesh.userData.ownedAssemblyGeometry = true
   } else if (type === 'barrel') {
     explosive = kind === 'fuel' || (kind !== 'rad' && hash2(Math.floor(x), Math.floor(z), 3) < 0.28)
     const k = explosive ? 'fuel' : kind
@@ -39,6 +42,7 @@ export function spawnProp(
   } else if (type === 'grenade') {
     desc = RAPIER.ColliderDesc.ball(0.07).setDensity(5000).setRestitution(0.45)
     mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), std('#3b4a2c', { m: 0.5 }))
+    mesh.userData.ownedAssemblyGeometry = true
   } else if (type === 'item') {
     desc = RAPIER.ColliderDesc.cuboid(0.15, 0.1, 0.11).setDensity(300).setRestitution(0.1)
     mesh = pickupMesh(opts.cat ?? 'component')

@@ -29,6 +29,7 @@ export function despawnChunk(key: string) {
   X.lifts = X.lifts.filter((d) => {
     if (d.key === key) {
       X.scene.remove(d.mesh)
+      disposeAssembly(d.mesh)
       X.phys.removeBody(d.body)
       return false
     }
@@ -41,6 +42,8 @@ export function despawnChunk(key: string) {
     ...secrets.filter((d) => {
       if (d.key === key) {
         X.scene.remove(d.mesh)
+        disposeAssembly(d.mesh)
+        for (const material of Array.isArray(d.mesh.material) ? d.mesh.material : [d.mesh.material]) material.dispose()
         X.phys.removeBody(d.body)
         return false
       }

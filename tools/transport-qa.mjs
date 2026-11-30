@@ -3,7 +3,8 @@
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { PNG } from 'pngjs'
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -65,6 +66,16 @@ try {
         bodyEnabled: b.physics.body.isEnabled(),
         rotation: b.currentQ.toArray(),
         occupied: b.occupied,
+        lights: {
+          selected: b.headlights,
+          on: b.model.lighting.beam.visible,
+          intensity: b.model.lighting.beam.intensity,
+          front: b.model.lighting.front.emissiveIntensity,
+          rear: b.model.lighting.rear.emissiveIntensity,
+          reverse: b.model.lighting.reverse.emissiveIntensity,
+          origin: b.model.lighting.beam.getWorldPosition(X.player.pos.clone()).toArray(),
+          target: b.model.lighting.beam.target.getWorldPosition(X.player.pos.clone()).toArray(),
+        },
         cameraMode: b.cameraMode,
         camera: X.camera.position.toArray(),
         forward: b.local(0, 0, 1).sub(b.current).toArray(),
@@ -155,6 +166,50 @@ try {
   await page.keyboard.up('KeyW')
   s = await shot('driving')
   assert.ok(s.pos[2] > 80 && s.velocity.z > 7)
+  assert.equal(s.lights.rear, 0)
+  assert.equal(s.lights.reverse, 0)
+  if (process.env.LIGHTS_QA) {
+    // Continue the same driven route. Freeze only manual simulation between paired
+    // images, so on/off comparisons use an identical chassis/camera pose.
+    await page.evaluate(() => window.__archon.G().set({ time: 23 }))
+    await page.keyboard.press(cameraKey)
+    const off = await shot('night-headlights-off')
+    assert.equal(off.cameraMode, 'cockpit')
+    assert.ok(!off.lights.on)
+    const lightKey = await page.evaluate(() => window.__archon.G().settings.bindings.flash)
+    await page.keyboard.press(lightKey)
+    const on = await shot('night-headlights-on')
+    assert.ok(on.lights.selected && on.lights.on && on.lights.intensity > 0)
+    const mean = (name) => {
+      const p = PNG.sync.read(readFileSync(join(out, name + '.png')))
+      let sum = 0,
+        count = 0
+      // Ahead of the seat; excludes sky, HUD and most of the car body.
+      for (let y = 360; y < 520; y++)
+        for (let x = 300; x < 724; x++) {
+          const i = (y * p.width + x) * 4
+          sum += 0.2126 * p.data[i] + 0.7152 * p.data[i + 1] + 0.0722 * p.data[i + 2]
+          count++
+        }
+      return sum / count
+    }
+    const dark = mean('night-headlights-off'),
+      lit = mean('night-headlights-on')
+    report.nightLuminance = { off: dark, on: lit }
+    assert.ok(lit > dark * 1.2 && lit - dark > 3, 'headlamps must actually light the road, not only emissive lenses')
+    await page.evaluate(() => {
+      window.__archon.X.player.yaw += 0.5
+    })
+    const look = await shot('night-independent-look')
+    assert.deepEqual(look.lights.origin, on.lights.origin)
+    assert.deepEqual(look.lights.target, on.lights.target)
+    await page.evaluate(() => {
+      window.__archon.X.player.yaw -= 0.5
+    })
+    await page.keyboard.press(cameraKey)
+    await shot('night-chase')
+  }
+
   await page.keyboard.press('KeyE')
   assert.equal((await state()).occupied, true, 'Нельзя выходить на ходу')
   await page.keyboard.down('Space')
@@ -163,6 +218,8 @@ try {
   })
   await page.keyboard.up('Space')
   s = await shot('stopped')
+  assert.equal(s.lights.rear, 3, 'physical service brake lights rear lamps')
+  assert.equal(s.lights.reverse, 0)
   assert.ok(Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) < 0.5)
   const stop = s.pos[2]
   await page.keyboard.down('KeyS')
@@ -171,6 +228,8 @@ try {
   })
   await page.keyboard.up('KeyS')
   s = await shot('reverse')
+  assert.equal(s.lights.reverse, 2, 'reverse command lights the white rear signal')
+  assert.ok(s.lights.rear < 3)
   assert.ok(s.pos[2] < stop - 1)
   await page.keyboard.down('Space')
   await page.evaluate(() => {
@@ -218,6 +277,8 @@ try {
   await capturePointerForQA(page)
   s = await shot('underway-after-load')
   assert.ok(s.occupied && s.bodyEnabled && !s.suspended)
+  assert.equal(s.lights.selected, underway.lights.selected)
+  assert.equal(s.lights.on, underway.lights.on)
   for (const key of ['pos', 'rotation', 'look']) assert.ok(Math.hypot(...s[key].map((v, i) => v - underway[key][i])) < 1e-5, key)
   for (const key of ['velocity', 'angularVelocity'])
     assert.ok(Math.hypot(...Object.keys(s[key]).map((k) => s[key][k] - underway[key][k])) < 1e-5, key)
@@ -245,6 +306,15 @@ try {
   await page.keyboard.press('KeyE')
   s = await shot('safe-exit')
   assert.equal(s.occupied, false)
+  if (process.env.LIGHTS_QA) {
+    await page.evaluate(() => {
+      const { engine } = window.__archon
+      engine.fixedStep(1 / 60)
+    })
+    s = await shot('night-parked-after-exit')
+    assert.ok(s.lights.on)
+    assert.ok(s.lights.rear < 3 && s.lights.reverse === 0)
+  }
   const exit = s.player
   assert.ok(Math.hypot(exit[0] - s.pos[0], exit[2] - s.pos[2]) > 1, 'Игрок выходит сбоку, не внутрь кузова')
   // Explicit fault-injection fixture AFTER the continuous route: no claim that
@@ -278,6 +348,43 @@ try {
   s = await shot('fault-collision-resumed')
   assert.ok(s.occupied && !s.suspended && s.bodyEnabled)
   assert.ok(Math.hypot(...s.pos.map((v, i) => v - held.pos[i])) > 1)
+  if (process.env.LIGHTS_QA) {
+    report.lightCleanup = []
+    for (let i = 0; i < 4; i++) {
+      assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot3')))
+      await capturePointerForQA(page)
+      report.lightCleanup.push(
+        await page.evaluate(() => {
+          const { engine, X } = window.__archon
+          for (let j = 0; j < 3; j++) engine.render(1 / 60, 1, false)
+          const tracked = (window.__trackedLightQA ??= new Map()),
+            alive = new Set()
+          X.scene.traverse((o) => {
+            if (!o.geometry) return
+            const g = o.geometry
+            alive.add(g.uuid)
+            if (!tracked.has(g.uuid)) {
+              const path = []
+              for (let p = o; p; p = p.parent) path.push(p.name || p.type)
+              tracked.set(g.uuid, { g, path: path.join('/') })
+              g.addEventListener('dispose', () => tracked.delete(g.uuid))
+            }
+          })
+          return {
+            ...X.renderer.info.memory,
+            stale: [...tracked]
+              .filter(([id]) => !alive.has(id))
+              .map(([id, v]) => ({ id, path: v.path, vertices: v.g.attributes.position.count })),
+          }
+        }),
+      )
+    }
+    assert.deepEqual(
+      report.lightCleanup[3],
+      report.lightCleanup[2],
+      'repeated occupied loads must not grow renderer geometry/texture counts',
+    )
+  }
   // Reopen the already proven parked state solely for the inspection camera.
   assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot3')))
   // Move only the inspection camera AFTER the continuous gameplay proof.

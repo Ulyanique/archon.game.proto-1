@@ -8,6 +8,7 @@ import { button, click, host, original, record, reset, root, state } from './har
 export async function testPanel() {
   await reset()
   await act(async () => root.render(<SettingsTab />))
+  assert.ok(host.textContent?.includes('Фонарь / фары багги'), 'привязка L объясняет пеший и автомобильный контекст')
   record('settings:initial')
   await click(button('Высокое'))
   assert.equal(state().settings.quality, 'high')

@@ -48,7 +48,7 @@ export const BINDING_NAMES: Record<string, string> = {
   aimpart: 'Часть тела (тактика)',
   vehicleCamera: 'Камера транспорта (за рулём)',
   holster: 'Убрать оружие',
-  flash: 'Фонарь',
+  flash: 'Фонарь / фары багги',
   skills: 'Навыки',
   factions: 'Фракции',
   archive: 'Архив',

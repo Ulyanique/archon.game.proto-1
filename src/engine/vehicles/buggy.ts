@@ -8,6 +8,7 @@ export {
   stepBuggy,
   syncBuggy,
   toggleVehicleCamera,
+  toggleBuggyLights,
   useBuggy,
   vehicleCamera,
   vehicleHud,

@@ -35,7 +35,11 @@ export function batchStaticAssembly(group: THREE.Group, keep: Set<THREE.Object3D
 }
 
 export function disposeAssembly(group: THREE.Object3D) {
+  const disposed = new Set<THREE.BufferGeometry>()
   group.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry) o.geometry.dispose()
+    if (o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry && !disposed.has(o.geometry)) {
+      disposed.add(o.geometry)
+      o.geometry.dispose()
+    }
   })
 }
