@@ -1,4 +1,7 @@
 import { physicsChunkBounds } from './physics-footprint'
+import { buildTerrain } from './chunk-build/terrain'
+import { buildRoads } from '../roads/render'
+import { buildSubsurface } from '../subsurface/render'
 import { WorldActivatePhys } from './streaming-methods/activate-phys'
 import { WorldBuild } from './streaming-methods/build'
 import { WorldDeactivatePhys } from './streaming-methods/deactivate-phys'
@@ -36,7 +39,20 @@ export class World {
   }
 
   private build(c: Chunk) {
-    return WorldBuild.call(this, c)
+    if (c.rendered) return
+    WorldBuild.call(this, c)
+    c.rendered = true
+  }
+
+  /** Prepare only data required by terrain/road/mine collision. Rendering is deferred
+   * to the ordinary update budget, so emergency continuity does not also build meshes. */
+  private buildPhysicsData(c: Chunk) {
+    const ox = c.cx * CHUNK,
+      oz = c.cz * CHUNK
+    buildTerrain(c, ox, oz, false)
+    buildRoads(c, false)
+    buildSubsurface(c, false)
+    this.activatePhys(c)
   }
 
   /** Мерцание огня: масштаб языков, подъём искр и лёгкий поворот. */
@@ -85,7 +101,7 @@ export class World {
       c = new Chunk(cx, cz)
       this.build(c)
       this.chunks.set(key, c)
-    }
+    } else this.build(c)
     if (!c.phys) this.activatePhys(c)
   }
 
@@ -100,7 +116,13 @@ export class World {
     for (let z = minZ; z <= maxZ; z++)
       for (let x = minX; x <= maxX; x++) {
         if (this.chunks.get(`${x},${z}`)?.phys) continue
-        this.requirePhysicsChunk(x, z)
+        const key = `${x},${z}`
+        let c = this.chunks.get(key)
+        if (!c) {
+          c = new Chunk(x, z)
+          this.chunks.set(key, c)
+        }
+        this.buildPhysicsData(c)
         completed++
       }
     return completed
@@ -148,6 +170,9 @@ export class World {
         c = new Chunk(cx, cz)
         this.build(c)
         this.chunks.set(key, c)
+        spent++
+      } else if (c && !c.rendered && spent < budget) {
+        this.build(c)
         spent++
       }
       if (c && physical && !c.phys && spent < budget) {

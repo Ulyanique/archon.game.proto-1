@@ -4,7 +4,7 @@ import { roadMaterials } from './materials'
 import { roadGeometry } from './geometry'
 import { roadsNear, roadJunctions } from './network'
 
-export function buildRoads(c: Chunk) {
+export function buildRoads(c: Chunk, render = true) {
   const ox = c.cx * 64,
     oz = c.cz * 64
   // Each segment belongs to ONE chunk. Neighbour physics must load with a 1-chunk margin.
@@ -13,7 +13,14 @@ export function buildRoads(c: Chunk) {
   )
   // All neighbours' junctions trim ribbons, even across a chunk boundary. Only the
   // owning chunk emits the shared patch: no overlapping disks or double colliders.
-  c.roadGeometry = roadGeometry(segments, undefined, roadJunctions(), (j) => Math.floor(j.x / 64) === c.cx && Math.floor(j.z / 64) === c.cz)
+  if (!c.roadGeometry.length)
+    c.roadGeometry = roadGeometry(
+      segments,
+      undefined,
+      roadJunctions(),
+      (j) => Math.floor(j.x / 64) === c.cx && Math.floor(j.z / 64) === c.cz,
+    )
+  if (!render) return
   for (const d of c.roadGeometry) {
     const g = new THREE.BufferGeometry()
       .setAttribute('position', new THREE.BufferAttribute(d.vertices.slice(), 3))

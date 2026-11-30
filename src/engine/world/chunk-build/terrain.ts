@@ -6,10 +6,37 @@ import { mat } from '../../materials'
 import { groundColor, heightAt } from '../../terrain'
 import { Chunk } from '../chunk'
 import { RES, STEP } from '../streaming-resources'
-export function buildTerrain(c: Chunk, ox: number, oz: number): void {
+
+function addTerrainMesh(c: Chunk, ox: number, oz: number) {
+  const positions = c.verts!.slice()
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] -= ox
+    positions[i + 2] -= oz
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.BufferAttribute(c.terrainColors!, 3))
+  geometry.setAttribute('uv', new THREE.BufferAttribute(c.terrainUv!, 2))
+  geometry.setIndex(new THREE.BufferAttribute(c.idx!, 1))
+  geometry.computeVertexNormals()
+  const ground = mat('ground') as THREE.MeshStandardMaterial
+  const mesh = new THREE.Mesh(geometry, c.cx >= -1 && c.cx <= 0 && c.cz >= -1 && c.cz <= 0 ? hubGroundMaterial(ground) : ground)
+  mesh.receiveShadow = true
+  c.group.add(mesh)
+  c.geos.push(geometry)
+}
+
+/** Generate authoritative terrain collision arrays. Visual BufferGeometry creation
+ * is separable so an active vehicle can recover collision data without also building
+ * and uploading a render mesh in the same fixed step. */
+export function buildTerrain(c: Chunk, ox: number, oz: number, render = true): void {
+  if (c.verts && c.idx && c.terrainColors && c.terrainUv) {
+    if (render) addTerrainMesh(c, ox, oz)
+    return
+  }
+
   const n1 = RES + 1
-  const pos = new Float32Array(n1 * n1 * 3),
-    col = new Float32Array(n1 * n1 * 3),
+  const col = new Float32Array(n1 * n1 * 3),
     uv = new Float32Array(n1 * n1 * 2)
   let wv = new Float32Array(n1 * n1 * 3)
   const hs = new Float32Array((n1 + 2) * (n1 + 2))
@@ -22,9 +49,6 @@ export function buildTerrain(c: Chunk, ox: number, oz: number): void {
         h = H(i, j)
       const wx = ox + i * STEP,
         wz = oz + j * STEP
-      pos[v * 3] = i * STEP
-      pos[v * 3 + 1] = h
-      pos[v * 3 + 2] = j * STEP
       wv[v * 3] = wx
       wv[v * 3 + 1] = h
       wv[v * 3 + 2] = wz
@@ -54,31 +78,17 @@ export function buildTerrain(c: Chunk, ox: number, oz: number): void {
   // A tunnel portal is a real hole in BOTH visual and physical terrain.
   let terrainIndex = clipTunnelTerrain(wv, idx)
   const cut = cutMineTerrain(wv, terrainIndex, col, uv)
-  let localPos = pos,
-    colorData = col,
+  let colorData = col,
     textureData = uv
   if (cut) {
     wv = cut.vertices
     terrainIndex = cut.indices
     colorData = cut.colors
     textureData = cut.uv
-    localPos = wv.slice()
-    for (let i = 0; i < localPos.length; i += 3) {
-      localPos[i] -= ox
-      localPos[i + 2] -= oz
-    }
   }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(localPos, 3))
-  g.setAttribute('color', new THREE.BufferAttribute(colorData, 3))
-  g.setAttribute('uv', new THREE.BufferAttribute(textureData, 2))
-  g.setIndex(new THREE.BufferAttribute(terrainIndex, 1))
-  g.computeVertexNormals()
-  const ground = mat('ground') as THREE.MeshStandardMaterial
-  const tm = new THREE.Mesh(g, c.cx >= -1 && c.cx <= 0 && c.cz >= -1 && c.cz <= 0 ? hubGroundMaterial(ground) : ground)
-  tm.receiveShadow = true
-  c.group.add(tm)
-  c.geos.push(g)
   c.verts = wv
   c.idx = terrainIndex
+  c.terrainColors = colorData
+  c.terrainUv = textureData
+  if (render) addTerrainMesh(c, ox, oz)
 }

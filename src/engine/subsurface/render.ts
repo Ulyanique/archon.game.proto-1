@@ -7,8 +7,9 @@ import type { Chunk } from '../world/chunk'
 import { MINE, mineSections } from './layout'
 import { mineGeometry } from './geometry'
 
-export function buildSubsurface(c: Chunk) {
-  c.mineGeometry = mineGeometry(c.cx, c.cz)
+export function buildSubsurface(c: Chunk, render = true) {
+  if (!c.mineGeometry.length) c.mineGeometry = mineGeometry(c.cx, c.cz)
+  if (!render) return
   updateMineLampMaterial(minePower().enabled)
   if (!c.mineGeometry.length) return
   const ox = c.cx * 64,

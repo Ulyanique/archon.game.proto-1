@@ -15,6 +15,9 @@ export class Chunk {
   roadGeometry: RoadGeometry[] = []
   mineGeometry: MineMesh[] = []
   phys = false
+  rendered = false
+  terrainColors: Float32Array | null = null
+  terrainUv: Float32Array | null = null
   active: any[] = []
   geos: THREE.BufferGeometry[] = []
   verts: Float32Array | null = null

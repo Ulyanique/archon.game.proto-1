@@ -37,6 +37,26 @@ import { currentBuggy, resetBuggy, stepBuggy, syncBuggy, clearBuggy } from '../s
   assert.equal(completions, 1)
 }
 assert.deepEqual(physicsChunkBounds(0, 0, 2, -64, 64), { minX: -2, maxX: 0, minZ: -1, maxZ: 1 })
+
+// Emergency collision completion does not also create render meshes; normal update
+// later fills in the visual chunk without replacing or duplicating its colliders.
+{
+  X.scene = new THREE.Scene()
+  X.phys = await Physics.create()
+  X.world = new World(X.scene, X.phys)
+  const completed = X.world.ensurePhysicsCoverage(60, 80, 2)
+  assert.ok(completed > 0)
+  const chunk = X.world.chunks.get('0,1')!
+  assert.ok(chunk.phys && !chunk.rendered)
+  assert.equal(chunk.group.children.length, 0)
+  const ownerCount = X.phys.owners.size
+  X.world.update(60, 80, 1)
+  assert.ok(chunk.rendered && chunk.group.children.length > 0)
+  assert.equal(chunk.phys, true)
+  assert.equal(X.phys.owners.size, ownerCount, 'render promotion does not recreate collision owners')
+  X.world.clearAll()
+  X.phys.world.free()
+}
 const reports = []
 for (const prefetched of [false, true])
   for (const [axis, direction] of [
