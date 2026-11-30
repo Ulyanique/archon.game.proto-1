@@ -1,3 +1,4 @@
+import { harborSpecs } from '../harbor/layout'
 import { aboveMine, atMineEntrance } from '../subsurface/layout'
 import { habitable } from '../geography/region'
 import { roadAt } from '../roads/network'
@@ -47,11 +48,14 @@ export function chunkSpecs(cx: number, cz: number): Spec[] {
   scatterSalvage(context)
   scatterEncounters(context)
   scatterRuins(context)
-  return out.filter(
-    (s) =>
-      !atMineEntrance(s.x, s.z, 5) &&
-      !(['prop', 'container', 'pickup'].includes(s.k) && aboveMine(s.x, s.z, 15)) &&
-      habitable(s.x, s.z, 3) &&
-      (!/^(r-?\d+_|w-?\d+_|p-?\d+_|c-?\d+_|pk-?\d+_)/.test(s.id) || !roadAt(s.x, s.z, 8)),
-  )
+  return [
+    ...out.filter(
+      (s) =>
+        !atMineEntrance(s.x, s.z, 5) &&
+        !(['prop', 'container', 'pickup'].includes(s.k) && aboveMine(s.x, s.z, 15)) &&
+        habitable(s.x, s.z, 3) &&
+        (!/^(r-?\d+_|w-?\d+_|p-?\d+_|c-?\d+_|pk-?\d+_)/.test(s.id) || !roadAt(s.x, s.z, 8)),
+    ),
+    ...harborSpecs(cx, cz),
+  ]
 }

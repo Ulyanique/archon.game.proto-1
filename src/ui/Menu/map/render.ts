@@ -1,3 +1,4 @@
+import { drawHarbors } from './layers/harbors'
 import { drawSubsurface } from './layers/subsurface'
 import { drawWater } from './layers/water'
 import type { GameState } from '../../../game/store'
@@ -38,6 +39,7 @@ export function renderMap(c: HTMLCanvasElement, view: MapView, s: GameState, kin
   drawRoads(ctx)
   drawSites(ctx)
   drawSubsurface(ctx)
+  drawHarbors(ctx)
   drawQuests(ctx)
   drawPlayer(ctx)
 }

@@ -1,6 +1,6 @@
 import { MAX_AIR } from '../../engine/water/config'
 import { X } from '../../engine/ctx'
-import { isDriving } from '../../engine/vehicles/buggy'
+import { isDriving } from '../../engine/vehicles'
 import { useEffect, useState } from 'react'
 import { engine } from '../../engine/engine'
 import { siteAt } from '../../engine/terrain'

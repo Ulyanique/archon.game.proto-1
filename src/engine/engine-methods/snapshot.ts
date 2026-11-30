@@ -1,3 +1,4 @@
+import { saveBoat } from '../vehicles/boat/runtime'
 import { MAX_AIR } from '../water/config'
 import { saveBuggy } from '../vehicles/buggy'
 import { G } from '../../game/store'
@@ -47,5 +48,6 @@ export function EngineSnapshot(this: Engine): any {
   if (P.air < MAX_AIR) o.air = P.air
   const vehicle = saveBuggy()
   if (vehicle) o.vehicle = vehicle
+  o.boat = saveBoat()
   return o
 }

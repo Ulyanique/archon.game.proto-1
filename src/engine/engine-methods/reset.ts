@@ -1,3 +1,4 @@
+import { clearBoat, resetBoat } from '../vehicles/boat/runtime'
 import { mineSectionAt } from '../subsurface/layout'
 import { MAX_AIR } from '../water/config'
 import * as THREE from 'three'
@@ -14,6 +15,7 @@ export function EngineReset(
   p: { x: number; y: number; z: number; yaw: number; pitch: number },
   propMods: Record<string, [number, number, number]>,
 ): void {
+  clearBoat()
   clearBuggy()
   // очистка мира
   X.world.clearAll()
@@ -72,6 +74,7 @@ export function EngineReset(
   P.fallV = 0
   P.grounded = false
   resetBuggy()
+  resetBoat()
   if (G().companion.active) spawnCompanion()
   this.startPos.set(p.x, p.y, p.z)
   this.events = new WorldEvents()

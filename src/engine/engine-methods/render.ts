@@ -2,7 +2,7 @@ import { restoreSubsurfaceView, subsurfaceView } from '../subsurface/view'
 import { animateWater } from '../water/render'
 import { waterView } from '../water/view'
 import * as THREE from 'three'
-import { renderBuggy, vehicleCamera } from '../vehicles/buggy'
+import { renderVehicles, vehicleCamera } from '../vehicles'
 import { markScouted } from '../../game/jobs'
 import { derived } from '../../game/rules'
 import { G } from '../../game/store'
@@ -38,7 +38,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   const targetFov = P.aiming && !P.dead ? baseFov / Math.max(1.1, w.zoom) : baseFov + (P.sprint ? 5 : 0)
   cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 12)
   cam.updateProjectionMatrix()
-  renderBuggy(alpha)
+  renderVehicles(alpha)
   vehicleCamera(cam, alpha)
   // игровые объекты
   for (const a of X.actors) a.render(alpha, dt)

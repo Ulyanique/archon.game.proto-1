@@ -171,3 +171,6 @@ SHOT_URL=http://127.0.0.1:4176/ npm run shot:geography
 Артефакты: `preview/geography-final`, `preview/geography-single-final`,
 `preview/geography-transport-regression`, `preview/geography-arrival-regression`,
 логи `preview/geography-tests-complete.log` и `preview/geography-benchmark-final.log`.
+
+Первый надводный транспорт и береговая инфраструктура поверх этой географии:
+[причалы и катер](HARBORS-AND-BOAT.md).

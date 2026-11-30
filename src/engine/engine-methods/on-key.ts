@@ -1,4 +1,5 @@
-import { isDriving, toggleVehicleCamera } from '../vehicles/buggy'
+import { isBoating, toggleMooring } from '../vehicles'
+import { isDriving, toggleVehicleCamera } from '../vehicles'
 import { equipWeapon } from '../../game/logic'
 import { G, useGame, type TabId } from '../../game/store'
 import { audio } from '../audio'
@@ -54,6 +55,10 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
   }
   if (uiOpen) return
   if (!s.locked) return
+  if (isBoating() && e.code === B.jump) {
+    toggleMooring()
+    return
+  }
   if (isDriving()) {
     if (e.code === B.use) this.useAction()
     return

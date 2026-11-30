@@ -1,4 +1,4 @@
-import { isDriving } from '../../../vehicles/buggy'
+import { isDriving } from '../../../vehicles'
 import { X } from '../../../ctx'
 import { currentWeapon } from '../current'
 import { ensureVM } from './ensure'
@@ -17,11 +17,7 @@ export function updateViewModel(dt: number) {
     tY = r0[1] + (P.moving ? Math.sin(P.legT) * 0.02 : 0),
     tZ = rotZ + r0[2]
   const k = Math.min(1, dt * 18)
-  g.rotation.set(
-    g.rotation.x + (tX - g.rotation.x) * k,
-    g.rotation.y + (tY - g.rotation.y) * k,
-    g.rotation.z + (tZ - g.rotation.z) * k,
-  )
+  g.rotation.set(g.rotation.x + (tX - g.rotation.x) * k, g.rotation.y + (tY - g.rotation.y) * k, g.rotation.z + (tZ - g.rotation.z) * k)
   P.recoil = Math.max(0, P.recoil - dt * 7)
   setFlashTime(flashT - dt)
   vm!.flash.visible = flashT > 0

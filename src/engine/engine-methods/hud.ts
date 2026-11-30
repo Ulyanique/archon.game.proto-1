@@ -1,4 +1,4 @@
-import { vehicleHud } from '../vehicles/buggy'
+import { vehicleHud } from '../vehicles'
 import { hasPerk } from '../../game/logic'
 import { G, useGame } from '../../game/store'
 import { X } from '../ctx'

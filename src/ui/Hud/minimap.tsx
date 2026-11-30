@@ -1,3 +1,4 @@
+import { HARBORS } from '../../engine/harbor/layout'
 import { useEffect, useRef } from 'react'
 import { siteAt } from '../../engine/terrain'
 import { questMarkers } from '../../game/logic'
@@ -47,6 +48,13 @@ export function Minimap() {
       g.arc(p.x, p.y, site.r * sc, 0, 7)
       g.stroke()
     }
+    if (showMarkers)
+      for (const h of HARBORS) {
+        if (Math.hypot(h.x + 14 - pose.x, h.z - pose.z) > 60) continue
+        const p = toS(h.x + 14 - pose.x, h.z - pose.z)
+        g.strokeStyle = '#8fc5cc'
+        g.strokeRect(p.x - 4, p.y - 3, 8, 6)
+      }
     for (const e of radar) {
       const p = toS(e.x, e.z)
       g.fillStyle = e.k === 2 ? '#ff4a3a' : e.k === 1 ? '#e0b030' : '#6fd08a'

@@ -1,4 +1,4 @@
-import { isDriving } from '../vehicles/buggy'
+import { isDriving } from '../vehicles'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'

@@ -1,3 +1,4 @@
+import { resetBoat, validBoatSave } from '../vehicles/boat/runtime'
 import { isSwimming } from '../water/swimming'
 import { MAX_AIR } from '../water/config'
 import { waterAt } from '../water/column'
@@ -66,7 +67,8 @@ export async function EngineLoadGame(this: Engine, slot: string): Promise<boolea
   }
   X.player.swimming = isSwimming(X.player, water)
   if (typeof d.air === 'number' && Number.isFinite(d.air)) X.player.air = Math.max(0, Math.min(MAX_AIR, d.air))
-  resetBuggy(d.vehicle)
+  resetBuggy(validBoatSave(d.boat) && d.boat.occupied ? { ...d.vehicle, occupied: false } : d.vehicle)
+  resetBoat(d.boat)
   if (r.restoredFromBackup) G().note('Основное сохранение повреждено — загружена резервная копия', 'warn')
   this.lock()
   return true
