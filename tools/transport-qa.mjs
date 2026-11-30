@@ -57,6 +57,12 @@ try {
         pos: b.current.toArray(),
         player: X.player.pos.toArray(),
         velocity: b.physics.body.linvel(),
+        angularVelocity: b.physics.body.angvel(),
+        look: [X.player.yaw, X.player.pitch],
+        steering: b.physics.steering,
+        wheels: [0, 1, 2, 3].map((i) => b.physics.wheelState(i)),
+        suspended: b.suspended,
+        bodyEnabled: b.physics.body.isEnabled(),
         rotation: b.currentQ.toArray(),
         occupied: b.occupied,
         cameraMode: b.cameraMode,
@@ -198,6 +204,26 @@ try {
   await page.keyboard.up('KeyW')
   s = await shot('steering-right')
   assert.ok(lateral(s, beforeRight) > 0.3, 'D должен поворачивать ВПРАВО от водителя')
+  // Underway load through the real slot API, with a deliberately independent look.
+  await page.evaluate(() => {
+    window.__archon.X.player.yaw += 0.31
+    window.__archon.X.player.pitch = 0.12
+  })
+  const underway = await shot('underway-before-load')
+  assert.ok(Math.hypot(...Object.values(underway.velocity)) > 3)
+  assert.ok(Math.abs(underway.steering) > 0.001)
+  assert.ok(await page.evaluate(() => window.__archon.engine.saveGame('slot2')))
+  await page.evaluate(() => window.__archon.engine.newGame(window.__archon.G().character))
+  assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot2')))
+  await capturePointerForQA(page)
+  s = await shot('underway-after-load')
+  assert.ok(s.occupied && s.bodyEnabled && !s.suspended)
+  for (const key of ['pos', 'rotation', 'look']) assert.ok(Math.hypot(...s[key].map((v, i) => v - underway[key][i])) < 1e-5, key)
+  for (const key of ['velocity', 'angularVelocity'])
+    assert.ok(Math.hypot(...Object.keys(s[key]).map((k) => s[key][k] - underway[key][k])) < 1e-5, key)
+  assert.ok(Math.abs(s.steering - underway.steering) < 1e-6)
+  for (let i = 0; i < 4; i++) for (const k of ['length', 'rotation']) assert.ok(Math.abs(s.wheels[i][k] - underway.wheels[i][k]) < 1e-6)
+
   await page.keyboard.down('Space')
   await page.evaluate(() => {
     for (let i = 0; i < 150; i++) window.__archon.engine.fixedStep(1 / 60)
@@ -221,6 +247,39 @@ try {
   assert.equal(s.occupied, false)
   const exit = s.player
   assert.ok(Math.hypot(exit[0] - s.pos[0], exit[2] - s.pos[2]) > 1, 'Игрок выходит сбоку, не внутрь кузова')
+  // Explicit fault-injection fixture AFTER the continuous route: no claim that
+  // clearing all live world chunks is a natural traversal or visually seamless.
+  assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot2')))
+  await capturePointerForQA(page)
+  const held = await state()
+  await page.evaluate(() => {
+    const { engine, X } = window.__archon
+    window.__restoreWorldUpdate = X.world.update.bind(X.world)
+    X.world.update = () => {}
+    X.world.clearAll()
+    for (let i = 0; i < 60; i++) engine.fixedStep(1 / 60)
+  })
+  s = await shot('fault-missing-collision')
+  assert.ok(s.occupied && s.suspended && !s.bodyEnabled)
+  assert.ok(Math.hypot(...s.pos.map((v, i) => v - held.pos[i])) < 1e-5)
+  assert.ok(Math.hypot(...Object.keys(s.velocity).map((k) => s.velocity[k] - held.velocity[k])) < 1e-5)
+  await page.keyboard.press('KeyE')
+  assert.ok((await state()).occupied, 'No exit into unloaded collision')
+  await page.evaluate(() => {
+    const { engine, X } = window.__archon
+    X.world.update = window.__restoreWorldUpdate
+    delete window.__restoreWorldUpdate
+    for (let i = 0; i < 100; i++) {
+      // The normal game pumps world.update from render(), not fixedStep().
+      X.world.update(X.player.pos.x, X.player.pos.z, 1)
+      engine.fixedStep(1 / 60)
+    }
+  })
+  s = await shot('fault-collision-resumed')
+  assert.ok(s.occupied && !s.suspended && s.bodyEnabled)
+  assert.ok(Math.hypot(...s.pos.map((v, i) => v - held.pos[i])) > 1)
+  // Reopen the already proven parked state solely for the inspection camera.
+  assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot3')))
   // Move only the inspection camera AFTER the continuous gameplay proof.
   const overview = await page.evaluate(() => {
     const { X, engine } = window.__archon

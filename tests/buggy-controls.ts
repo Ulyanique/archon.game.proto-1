@@ -64,7 +64,13 @@ for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2])
 X.scene = new THREE.Scene()
 X.phys = await Physics.create()
 X.phys.staticBox(0, -0.1, 0, 200, 0.1, 200, 0, { kind: 'terrain' })
-X.world = { physReady: () => true, warm: () => {} } as unknown as typeof X.world
+X.world = {
+  physReady: () => true,
+  warm: () => {},
+  preparePhysics: () => true,
+  cancelPhysicsPreparation: () => {},
+  physicsCoverageReady: () => true,
+} as unknown as typeof X.world
 X.interactables = []
 createPlayer(0, 1, 58)
 useGame.setState({

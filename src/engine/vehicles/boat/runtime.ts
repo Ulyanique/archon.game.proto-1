@@ -1,3 +1,4 @@
+import { saveVehicleMotion, restoreVehicleMotion } from '../motion'
 import * as THREE from 'three'
 import { G, useGame } from '../../../game/store'
 import { X } from '../../ctx'
@@ -37,8 +38,7 @@ class Boat {
   constructor(s: BoatSave) {
     this.physics = boatPhysics(X.phys, ...s.pos)
     this.physics.body.setRotation({ x: s.rotation[0], y: s.rotation[1], z: s.rotation[2], w: s.rotation[3] }, true)
-    if (s.velocity) this.physics.body.setLinvel(new THREE.Vector3(...s.velocity), true)
-    if (s.angularVelocity) this.physics.body.setAngvel(new THREE.Vector3(...s.angularVelocity), true)
+    restoreVehicleMotion(this.physics.body, s)
     this.current.fromArray(s.pos)
     this.prev.copy(this.current)
     this.currentQ.fromArray(s.rotation)
@@ -66,8 +66,7 @@ class Boat {
       moored: this.moored,
       port: this.port,
       cameraMode: this.cameraMode,
-      velocity: new THREE.Vector3().copy(this.physics.body.linvel()).toArray() as BoatSave['velocity'],
-      angularVelocity: new THREE.Vector3().copy(this.physics.body.angvel()).toArray() as BoatSave['angularVelocity'],
+      ...saveVehicleMotion(this.physics.body),
     }
   }
   dispose() {

@@ -203,7 +203,13 @@ X.scene = new THREE.Scene()
 X.phys = await Physics.create()
 X.interactables = []
 X.phys.staticBox(0, -0.1, 0, 200, 0.1, 200, 0, { kind: 'terrain' })
-X.world = { physReady: () => true, warm: () => {} } as unknown as typeof X.world
+X.world = {
+  physReady: () => true,
+  warm: () => {},
+  preparePhysics: () => true,
+  cancelPhysicsPreparation: () => {},
+  physicsCoverageReady: () => true,
+} as unknown as typeof X.world
 createPlayer(0, 1, 58)
 useGame.setState({
   screen: 'game',

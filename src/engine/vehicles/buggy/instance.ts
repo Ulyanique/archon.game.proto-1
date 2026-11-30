@@ -6,18 +6,16 @@ import { BUGGY, WHEELS } from './config'
 import { buggyModel } from './model'
 import { buggyPhysics } from './physics'
 
-export interface BuggySave {
-  pos: [number, number, number]
-  rotation: [number, number, number, number]
-  occupied: boolean
-  cameraMode?: VehicleCameraMode
-}
+import { type BuggySave } from './save'
+export type { BuggySave } from './save'
+import { saveVehicleMotion, restoreVehicleMotion } from '../motion'
 export class Buggy {
   readonly model = buggyModel()
   readonly physics
   cameraMode: VehicleCameraMode = 'cockpit'
   occupied = false
   dormant = false
+  suspended = false
   idle = 0
   wasSleeping = false
   readonly prev = new THREE.Vector3()
@@ -28,8 +26,9 @@ export class Buggy {
   constructor(save?: BuggySave) {
     this.cameraMode = save?.cameraMode === 'chase' ? 'chase' : 'cockpit'
     const p = save?.pos ?? [BUGGY.spawn.x, heightAt(BUGGY.spawn.x, BUGGY.spawn.z) + 0.8, BUGGY.spawn.z]
-    this.physics = buggyPhysics(X.phys, p[0], p[1], p[2], BUGGY.spawn.yaw)
+    this.physics = buggyPhysics(X.phys, p[0], p[1], p[2], BUGGY.spawn.yaw, save)
     if (save) this.physics.body.setRotation({ x: save.rotation[0], y: save.rotation[1], z: save.rotation[2], w: save.rotation[3] }, true)
+    if (save) restoreVehicleMotion(this.physics.body, save)
     for (let i = 0; i < this.physics.body.numColliders(); i++) {
       const owner = X.phys.owners.get(this.physics.body.collider(i).handle)
       if (owner) owner.ref = this
@@ -54,6 +53,9 @@ export class Buggy {
       rotation: this.currentQ.toArray() as BuggySave['rotation'],
       occupied: this.occupied,
       cameraMode: this.cameraMode,
+      ...saveVehicleMotion(this.physics.body),
+      steering: this.physics.steering,
+      wheels: [0, 1, 2, 3].map((i) => this.physics.wheelState(i)),
     }
   }
   render(alpha: number) {
@@ -63,10 +65,11 @@ export class Buggy {
     group.quaternion.slerpQuaternions(this.prevQ, this.currentQ, alpha)
     for (let i = 0; i < 4; i++) {
       const [x, y, z] = WHEELS[i],
-        length = c.wheelSuspensionLength(i) || BUGGY.restLength
+        state = this.physics.wheelState(i),
+        length = state.length
       wheels[i].steer.position.set(x, y - length, z)
       wheels[i].steer.rotation.y = c.wheelSteering(i) ?? 0
-      wheels[i].spin.rotation.x = -(c.wheelRotation(i) ?? 0)
+      wheels[i].spin.rotation.x = -state.rotation
       const setLink = (mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
         const d = b.clone().sub(a)
         mesh.position.copy(a).add(b).multiplyScalar(0.5)

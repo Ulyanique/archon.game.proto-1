@@ -1,3 +1,4 @@
+import { validBuggySave } from './save'
 import { placeBuggyCamera } from './camera'
 import { waterAt } from '../../water/column'
 import * as THREE from 'three'
@@ -6,68 +7,65 @@ import { X } from '../../ctx'
 import { Input, down } from '../../player/input'
 import { uiBlocked } from '../../player/movement/gates'
 import { BUGGY } from './config'
-import { Buggy, type BuggySave } from './instance'
-import { enterBuggy, exitBuggy, registerBuggy } from './access'
+import { Buggy } from './instance'
+import { restoreBuggySeat, exitBuggy, registerBuggy } from './access'
 
 let buggy: Buggy | null = null
 export const currentBuggy = () => buggy
 export const isDriving = () => !!buggy?.occupied
 export function clearBuggy() {
+  X.world?.cancelPhysicsPreparation(BUGGY.id)
   if (!buggy) return
   X.player.col.setEnabled(true)
   X.interactables = X.interactables.filter((i) => i.id !== BUGGY.id)
   buggy.dispose()
   buggy = null
 }
-function valid(save: unknown): save is BuggySave {
-  if (!save || typeof save !== 'object') return false
-  const s = save as BuggySave
-  return (
-    Array.isArray(s.pos) &&
-    s.pos.length === 3 &&
-    s.pos.every(Number.isFinite) &&
-    Array.isArray(s.rotation) &&
-    s.rotation.length === 4 &&
-    s.rotation.every(Number.isFinite) &&
-    Math.abs(Math.hypot(...s.rotation) - 1) < 0.01
-  )
-}
 export function resetBuggy(save?: unknown) {
   clearBuggy()
-  buggy = new Buggy(valid(save) ? save : undefined)
+  const restored = validBuggySave(save) ? save : undefined
+  if (restored?.occupied) X.world.warm(restored.pos[0], restored.pos[2], 1)
+  buggy = new Buggy(restored)
   registerBuggy(buggy)
-  if (valid(save) && save.occupied) enterBuggy(buggy)
+  if (restored?.occupied) restoreBuggySeat(buggy)
 }
 export const saveBuggy = () => buggy?.save()
 export const useBuggy = () => (buggy?.occupied ? (exitBuggy(buggy), true) : false)
 export function stepBuggy(dt: number) {
   const b = buggy
   if (!b) return
-  const distance = b.current.distanceTo(X.player.pos)
-  if (!b.occupied && distance > 110) {
-    if (!b.dormant) {
-      b.physics.body.setEnabled(false)
-      b.dormant = true
-    }
-    return
-  }
-  if (b.dormant) {
-    X.world.warm(b.current.x, b.current.z, 1)
-    b.physics.body.setEnabled(true)
-    b.dormant = false
-  }
-  const body = b.physics.body,
-    v = body.linvel()
-  if (b.wasSleeping && !body.isSleeping()) b.idle = 0
-  body.resetForces(false)
-  const next = { x: b.current.x + v.x * 0.6, z: b.current.z + v.z * 0.6 }
-  if (!X.world.physReady(next.x, next.z)) X.world.warm(next.x, next.z, 1)
-  b.prev.copy(b.current)
-  b.prevQ.copy(b.currentQ)
+  const body = b.physics.body
   if (b.occupied && X.player.dead) {
     b.occupied = false
+    body.collider(0).setMass(BUGGY.mass)
+    body.recomputeMassPropertiesFromColliders()
     X.player.col.setEnabled(true)
   }
+  const distance = b.current.distanceTo(X.player.pos)
+  if (!b.occupied && distance > 110) {
+    X.world.cancelPhysicsPreparation(BUGGY.id)
+    if (!b.dormant) body.setEnabled(false)
+    b.dormant = true
+    b.suspended = false
+    return
+  }
+  b.dormant = false
+  const v = body.linvel()
+  X.world.preparePhysics(BUGGY.id, b.current.x + v.x * 0.6, b.current.z + v.z * 0.6, 1)
+  const ready = X.world.physicsCoverageReady(b.current.x, b.current.z, 2, v.x * dt, v.z * dt)
+  if (b.suspended !== !ready || body.isEnabled() !== ready) {
+    b.suspended = !ready
+    body.setEnabled(ready)
+  }
+  if (!ready) {
+    b.prev.copy(b.current)
+    b.prevQ.copy(b.currentQ)
+    return
+  }
+  if (b.wasSleeping && !body.isSleeping()) b.idle = 0
+  body.resetForces(false)
+  b.prev.copy(b.current)
+  b.prevQ.copy(b.currentQ)
   const water = waterAt(b.current.x, b.current.z)
   const flooded = !!water && water.level > b.current.y + 0.3
   const enabled = b.occupied && !uiBlocked() && !X.player.dead && !flooded
@@ -130,5 +128,5 @@ export function vehicleHud() {
   if (!b?.occupied) return null
   const speed = Math.round(new THREE.Vector3().copy(b.physics.body.linvel()).length() * 3.6)
   const key = (a: string) => G().settings.bindings[a]?.replace('Key', '') ?? a
-  return `БАГГИ · ${speed} км/ч · ${key('forward')}/${key('back')} — газ/реверс · ${key('left')}/${key('right')} — руль · ${key('jump')} — тормоз · ${key('vehicleCamera')} — вид: ${b.cameraMode === 'cockpit' ? 'из кабины' : 'сзади'} · ${key('use')} — выход`
+  return `БАГГИ · ${speed} км/ч · ${b.suspended ? 'ГОТОВИТСЯ МЕСТНОСТЬ · ' : ''}${key('forward')}/${key('back')} — газ/реверс · ${key('left')}/${key('right')} — руль · ${key('jump')} — тормоз · ${key('vehicleCamera')} — вид: ${b.cameraMode === 'cockpit' ? 'из кабины' : 'сзади'} · ${key('use')} — выход`
 }

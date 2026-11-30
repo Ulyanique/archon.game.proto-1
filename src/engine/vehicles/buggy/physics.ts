@@ -9,7 +9,15 @@ export interface DrivingInput {
   brake: boolean
   parking: boolean
 }
-export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw = 0) {
+export interface BuggyWheelSave {
+  length: number
+  rotation: number
+}
+export interface BuggyDriveSave {
+  steering?: number
+  wheels?: BuggyWheelSave[]
+}
+export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw = 0, restored: BuggyDriveSave = {}) {
   const body = phys.world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, y, z)
@@ -62,7 +70,30 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
   const velocity = new THREE.Vector3(),
     forward = new THREE.Vector3(),
     rotation = new THREE.Quaternion()
-  let steering = 0
+  let steering = restored.steering ?? 0
+  let restoredWheels = restored.wheels?.map((w) => ({ ...w }))
+  const rotations = restored.wheels?.map((w) => w.rotation) ?? [0, 0, 0, 0]
+  const setSteering = () => {
+    const r = Math.abs(steering) > 0.001 ? BUGGY.wheelbase / Math.tan(Math.abs(steering)) : 1e6
+    for (let i = 0; i < 4; i++)
+      controller.setWheelSteering(
+        i,
+        i < 2 ? Math.sign(steering) * Math.atan(BUGGY.wheelbase / (r + ((i === 0 ? 1 : -1) * Math.sign(steering) * BUGGY.track) / 2)) : 0,
+      )
+  }
+  setSteering()
+  if (restoredWheels)
+    tyres.forEach((col, i) => col.setTranslationWrtParent({ x: WHEELS[i][0], y: -restoredWheels![i].length, z: WHEELS[i][2] }))
+  function wheelState(i: number): BuggyWheelSave {
+    // Rapier exposes no setters for wheel rotation/contact/spring history. Only
+    // the visual angle is offset; real support is reacquired on the next ray cast.
+    if (restoredWheels) return { ...restoredWheels[i] }
+    const angle = (controller.wheelRotation(i) ?? 0) + rotations[i]
+    return {
+      length: controller.wheelSuspensionLength(i) ?? BUGGY.restLength,
+      rotation: Math.atan2(Math.sin(angle), Math.cos(angle)),
+    }
+  }
   function step(dt: number, input: DrivingInput) {
     if (Math.abs(input.throttle) > 0.01 || Math.abs(input.steer) > 0.01) body.wakeUp()
     const speed = velocity.copy(body.linvel()).dot(forward.set(0, 0, 1).applyQuaternion(rotation.copy(body.rotation())))
@@ -93,19 +124,16 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
               ? 1.4
               : 0,
       )
-      // Ackermann: the inside front wheel steers more sharply than the outside wheel.
-      const r = Math.abs(steering) > 0.001 ? BUGGY.wheelbase / Math.tan(Math.abs(steering)) : 1e6
-      controller.setWheelSteering(
-        i,
-        i < 2 ? Math.sign(steering) * Math.atan(BUGGY.wheelbase / (r + ((i === 0 ? 1 : -1) * Math.sign(steering) * BUGGY.track) / 2)) : 0,
-      )
     }
+    // Same Ackermann geometry for live steering and the initial restored frame.
+    setSteering()
     controller.updateVehicle(
       dt,
       undefined,
       undefined,
       (c) => c.parent()?.handle !== body.handle && phys.owners.get(c.handle)?.kind !== 'player',
     )
+    restoredWheels = undefined
     tyres.forEach((col, i) =>
       col.setTranslationWrtParent({
         x: WHEELS[i][0],
@@ -118,6 +146,10 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     body,
     controller,
     step,
+    wheelState,
+    get steering() {
+      return steering
+    },
     dispose: () => {
       phys.world.removeVehicleController(controller)
       phys.removeBody(body)

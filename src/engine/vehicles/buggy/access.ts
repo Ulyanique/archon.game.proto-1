@@ -13,6 +13,13 @@ export function enterBuggy(b: Buggy) {
     G().note('Дождитесь остановки багги', 'warn')
     return
   }
+  seatBuggy(b, false)
+}
+/** An already occupied save is not a new boarding attempt at speed. */
+export function restoreBuggySeat(b: Buggy) {
+  seatBuggy(b, true)
+}
+function seatBuggy(b: Buggy, restoring: boolean) {
   if (X.player.held) releaseHeld(false)
   b.physics.body.collider(0).setMass(BUGGY.mass + BUGGY.driverMass)
   b.physics.body.recomputeMassPropertiesFromColliders()
@@ -31,16 +38,23 @@ export function enterBuggy(b: Buggy) {
   p.body.setTranslation(p.pos, false)
   p.body.setNextKinematicTranslation(p.pos)
   p.aiming = p.sprint = p.moving = false
-  p.yaw = b.yaw() + Math.PI
-  p.pitch = 0
+  if (!restoring) {
+    p.yaw = b.yaw() + Math.PI
+    p.pitch = 0
+  }
   const binding = (action: string) => G().settings.bindings[action]?.replace('Key', '') ?? action
-  G().note(
-    `Багги: ${binding('forward')}/${binding('back')} — газ/реверс, ${binding('jump')} — тормоз, ${binding('vehicleCamera')} — сменить вид, ${binding('use')} — выход после остановки`,
-    'good',
-  )
+  if (!restoring)
+    G().note(
+      `Багги: ${binding('forward')}/${binding('back')} — газ/реверс, ${binding('jump')} — тормоз, ${binding('vehicleCamera')} — сменить вид, ${binding('use')} — выход после остановки`,
+      'good',
+    )
 }
 export function exitBuggy(b: Buggy) {
   if (!b.occupied) return true
+  if (b.suspended) {
+    G().note('Дождитесь подготовки местности перед выходом', 'warn')
+    return false
+  }
   const water = waterAt(b.current.x, b.current.z),
     v = b.physics.body.linvel()
   const speed = water && water.level > b.current.y + 0.6 ? Math.hypot(v.x, v.z) : Math.hypot(v.x, v.y, v.z)
@@ -56,6 +70,7 @@ export function exitBuggy(b: Buggy) {
     [1.5, -1.2],
   ]) {
     const target = b.local(side, 0, z)
+    if (!X.world.physicsCoverageReady(target.x, target.z, 0.4)) continue
     const hit = X.phys.raycast(
       new THREE.Vector3(target.x, b.current.y + 2, target.z),
       new THREE.Vector3(0, -1, 0),
