@@ -1,3 +1,4 @@
+import type { VehicleCameraMode } from './camera'
 import * as THREE from 'three'
 import { X } from '../../ctx'
 import { heightAt } from '../../terrain'
@@ -9,10 +10,12 @@ export interface BuggySave {
   pos: [number, number, number]
   rotation: [number, number, number, number]
   occupied: boolean
+  cameraMode?: VehicleCameraMode
 }
 export class Buggy {
   readonly model = buggyModel()
   readonly physics
+  cameraMode: VehicleCameraMode = 'cockpit'
   occupied = false
   dormant = false
   idle = 0
@@ -23,13 +26,10 @@ export class Buggy {
   readonly currentQ = new THREE.Quaternion()
   heading = 0
   constructor(save?: BuggySave) {
+    this.cameraMode = save?.cameraMode === 'chase' ? 'chase' : 'cockpit'
     const p = save?.pos ?? [BUGGY.spawn.x, heightAt(BUGGY.spawn.x, BUGGY.spawn.z) + 0.8, BUGGY.spawn.z]
     this.physics = buggyPhysics(X.phys, p[0], p[1], p[2], BUGGY.spawn.yaw)
-    if (save)
-      this.physics.body.setRotation(
-        { x: save.rotation[0], y: save.rotation[1], z: save.rotation[2], w: save.rotation[3] },
-        true,
-      )
+    if (save) this.physics.body.setRotation({ x: save.rotation[0], y: save.rotation[1], z: save.rotation[2], w: save.rotation[3] }, true)
     for (let i = 0; i < this.physics.body.numColliders(); i++) {
       const owner = X.phys.owners.get(this.physics.body.collider(i).handle)
       if (owner) owner.ref = this
@@ -53,6 +53,7 @@ export class Buggy {
       pos: this.current.toArray() as BuggySave['pos'],
       rotation: this.currentQ.toArray() as BuggySave['rotation'],
       occupied: this.occupied,
+      cameraMode: this.cameraMode,
     }
   }
   render(alpha: number) {

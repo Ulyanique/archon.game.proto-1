@@ -59,6 +59,9 @@ try {
         velocity: b.physics.body.linvel(),
         rotation: b.currentQ.toArray(),
         occupied: b.occupied,
+        cameraMode: b.cameraMode,
+        camera: X.camera.position.toArray(),
+        forward: b.local(0, 0, 1).sub(b.current).toArray(),
         contacts: [0, 1, 2, 3].map((i) => b.physics.controller.wheelIsInContact(i)),
         suspension: [0, 1, 2, 3].map((i) => b.physics.controller.wheelSuspensionLength(i)),
         prompt: G().interactPrompt,
@@ -75,6 +78,23 @@ try {
       engine.render(1 / 60, 1, false)
     })
     const s = await state()
+    if (s.occupied) {
+      const hud = await page.evaluate(() => {
+        const panel = document.querySelector('[data-vehicle-hud]'),
+          tutorial = document.querySelector('.tut-card')
+        if (!panel) return null
+        const a = panel.getBoundingClientRect(),
+          b = tutorial?.getBoundingClientRect()
+        return {
+          visible: a.left >= 0 && a.right <= innerWidth && a.top >= 0 && a.bottom <= innerHeight,
+          overlap: b
+            ? Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+              Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+            : 0,
+        }
+      })
+      assert.ok(hud?.visible && hud.overlap === 0, 'Подсказка V должна быть видна, не под карточкой обучения')
+    }
     report.states.push({ name, ...s })
     await page.screenshot({ path: join(out, name + '.png') })
     console.log(name, JSON.stringify(s))
@@ -110,6 +130,16 @@ try {
   await page.keyboard.press('KeyE')
   s = await shot('cockpit')
   assert.equal(s.occupied, true)
+  const cameraKey = await page.evaluate(() => window.__archon.G().settings.bindings.vehicleCamera)
+  await page.keyboard.press(cameraKey)
+  s = await shot('third-person')
+  assert.equal(s.cameraMode, 'chase')
+  assert.ok(Math.hypot(...s.camera.map((v, i) => v - s.pos[i])) > 3, 'Камера не вышла из кабины')
+  await page.keyboard.press(cameraKey)
+  s = await shot('cockpit-again')
+  assert.equal(s.cameraMode, 'cockpit')
+  assert.ok(Math.hypot(...s.camera.map((v, i) => v - s.pos[i])) < 1, 'Не вернулся вид из кабины')
+  await page.keyboard.press(cameraKey)
   // Real key input, contact-driven forward drive. No changes of the car's translation/rotation.
   await page.keyboard.down('KeyW')
   await page.evaluate(() => {
@@ -141,7 +171,7 @@ try {
     for (let i = 0; i < 150; i++) window.__archon.engine.fixedStep(1 / 60)
   })
   await page.keyboard.up('Space')
-  const beforeTurn = (await state()).pos
+  const beforeTurn = await state()
   await page.keyboard.down('KeyW')
   await page.keyboard.down('KeyA')
   await page.evaluate(() => {
@@ -150,7 +180,24 @@ try {
   await page.keyboard.up('KeyA')
   await page.keyboard.up('KeyW')
   s = await shot('steering')
-  assert.ok(s.pos[0] < beforeTurn[0] - 0.3, 'Левый руль должен менять траекторию')
+  const lateral = (a, b) => (a.pos[0] - b.pos[0]) * -b.forward[2] + (a.pos[2] - b.pos[2]) * b.forward[0]
+  assert.ok(lateral(s, beforeTurn) < -0.3, 'A должен поворачивать ВЛЕВО от водителя, не к мировому −X')
+  assert.equal(s.cameraMode, 'chase', 'переключение камеры работает и при движении')
+  await page.keyboard.down('Space')
+  await page.evaluate(() => {
+    for (let i = 0; i < 150; i++) window.__archon.engine.fixedStep(1 / 60)
+  })
+  await page.keyboard.up('Space')
+  const beforeRight = await state()
+  await page.keyboard.down('KeyW')
+  await page.keyboard.down('KeyD')
+  await page.evaluate(() => {
+    for (let i = 0; i < 75; i++) window.__archon.engine.fixedStep(1 / 60)
+  })
+  await page.keyboard.up('KeyD')
+  await page.keyboard.up('KeyW')
+  s = await shot('steering-right')
+  assert.ok(lateral(s, beforeRight) > 0.3, 'D должен поворачивать ВПРАВО от водителя')
   await page.keyboard.down('Space')
   await page.evaluate(() => {
     for (let i = 0; i < 150; i++) window.__archon.engine.fixedStep(1 / 60)
@@ -164,6 +211,7 @@ try {
   await capturePointerForQA(page)
   s = await shot('restored')
   assert.equal(s.occupied, true)
+  assert.equal(s.cameraMode, 'chase', 'Сохранение должно восстанавливать выбранную камеру')
   assert.ok(Math.hypot(...s.pos.map((v, i) => v - moved[i])) < 0.01, 'Сохранение восстанавливает позу транспорта')
   await page.evaluate(() => {
     for (let i = 0; i < 90; i++) window.__archon.engine.fixedStep(1 / 60)
@@ -205,9 +253,7 @@ try {
     }
   }
   assert.deepEqual(report.errors, [])
-  console.log(
-    'TRANSPORT QA OK: подход, E/посадка, тяга, тормоз, реверс, запрет выхода на ходу, save/load, безопасный выход',
-  )
+  console.log('TRANSPORT QA OK: подход/E, V в обе стороны, тяга/тормоз/реверс, A влево/D вправо, save/load камеры, безопасный выход')
 } catch (e) {
   report.failure = String(e)
   throw e

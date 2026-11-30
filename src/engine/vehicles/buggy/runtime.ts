@@ -1,3 +1,4 @@
+import { placeBuggyCamera } from './camera'
 import { waterAt } from '../../water/column'
 import * as THREE from 'three'
 import { G } from '../../../game/store'
@@ -70,9 +71,7 @@ export function stepBuggy(dt: number) {
   const water = waterAt(b.current.x, b.current.z)
   const flooded = !!water && water.level > b.current.y + 0.3
   const enabled = b.occupied && !uiBlocked() && !X.player.dead && !flooded
-  const throttle = enabled
-    ? Math.max(-1, Math.min(1, Number(down('forward')) - Number(down('back')) - Input.pad.mz))
-    : 0
+  const throttle = enabled ? Math.max(-1, Math.min(1, Number(down('forward')) - Number(down('back')) - Input.pad.mz)) : 0
   const steer = enabled ? Math.max(-1, Math.min(1, Number(down('right')) - Number(down('left')) + Input.pad.mx)) : 0
   if (b.occupied || !body.isSleeping()) {
     b.physics.step(dt, { throttle, steer, brake: !enabled || down('jump') || Input.pad.jump, parking: !b.occupied })
@@ -118,16 +117,18 @@ export function renderBuggy(alpha: number) {
 export function vehicleCamera(cam: THREE.PerspectiveCamera, alpha: number) {
   const b = buggy
   if (!b?.occupied) return
-  const q = new THREE.Quaternion().slerpQuaternions(b.prevQ, b.currentQ, alpha)
-  cam.position.lerpVectors(b.prev, b.current, alpha).add(new THREE.Vector3(-0.25, 0.72, -0.08).applyQuaternion(q))
-  cam.quaternion
-    .copy(q)
-    .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(X.player.pitch, X.player.yaw - b.yaw(), 0, 'YXZ')))
+  placeBuggyCamera(b, cam, alpha)
+}
+export function toggleVehicleCamera() {
+  const b = buggy
+  if (!b?.occupied || uiBlocked() || X.player.dead) return false
+  b.cameraMode = b.cameraMode === 'cockpit' ? 'chase' : 'cockpit'
+  return true
 }
 export function vehicleHud() {
   const b = buggy
   if (!b?.occupied) return null
   const speed = Math.round(new THREE.Vector3().copy(b.physics.body.linvel()).length() * 3.6)
   const key = (a: string) => G().settings.bindings[a]?.replace('Key', '') ?? a
-  return `БАГГИ · ${speed} км/ч · ${key('forward')}/${key('back')} — газ/реверс · ${key('left')}/${key('right')} — руль · ${key('jump')} — тормоз · ${key('use')} — выход`
+  return `БАГГИ · ${speed} км/ч · ${key('forward')}/${key('back')} — газ/реверс · ${key('left')}/${key('right')} — руль · ${key('jump')} — тормоз · ${key('vehicleCamera')} — вид: ${b.cameraMode === 'cockpit' ? 'из кабины' : 'сзади'} · ${key('use')} — выход`
 }

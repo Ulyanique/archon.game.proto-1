@@ -1,4 +1,4 @@
-import { isDriving } from '../vehicles/buggy'
+import { isDriving, toggleVehicleCamera } from '../vehicles/buggy'
 import { equipWeapon } from '../../game/logic'
 import { G, useGame, type TabId } from '../../game/store'
 import { audio } from '../audio'
@@ -27,6 +27,12 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
     return
   }
   if (s.paused) return
+  // Vehicle-only context: V remains body-part selection on foot. Rebinding the
+  // camera to a menu key must still select the camera while seated, not open that menu.
+  if (isDriving() && e.code === (B.vehicleCamera ?? 'KeyV') && !uiOpen && s.locked) {
+    toggleVehicleCamera()
+    return
+  }
   const tabKeys: [string, TabId][] = [
     [B.inventory, 'inventory'],
     [B.character, 'character'],

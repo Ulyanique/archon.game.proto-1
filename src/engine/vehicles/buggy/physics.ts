@@ -4,6 +4,7 @@ import { BUGGY, WHEELS } from './config'
 
 export interface DrivingInput {
   throttle: number
+  /** Driver-relative: positive = right, negative = left, for keyboard and gamepad. */
   steer: number
   brake: boolean
   parking: boolean
@@ -27,10 +28,9 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     [0.035, 0.55, 0.035, -0.46, 0.6, -0.6],
     [0.035, 0.55, 0.035, 0.46, 0.6, -0.6],
   ]) {
-    phys.own(
-      phys.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(px, py, pz).setMass(0), body),
-      { kind: 'vehicle' },
-    )
+    phys.own(phys.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(px, py, pz).setMass(0), body), {
+      kind: 'vehicle',
+    })
   }
   const controller = phys.world.createVehicleController(body)
   controller.indexUpAxis = 1
@@ -67,7 +67,9 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     if (Math.abs(input.throttle) > 0.01 || Math.abs(input.steer) > 0.01) body.wakeUp()
     const speed = velocity.copy(body.linvel()).dot(forward.set(0, 0, 1).applyQuaternion(rotation.copy(body.rotation())))
     const limitAngle = Math.min(BUGGY.maxSteer, Math.atan((BUGGY.wheelbase * 5.5) / (speed * speed + 1)))
-    const target = input.steer * limitAngle
+    // The chassis points along +Z, so its driver's right is local -X.
+    // A positive Rapier Y steering angle turns +Z toward +X (driver's LEFT).
+    const target = -input.steer * limitAngle
     steering += (target - steering) * Math.min(1, dt * 5)
     // Approximate CVT power envelope; traction is applied ONLY by wheel contact in Rapier.
     const force = Math.min(BUGGY.driveForce, BUGGY.power / Math.max(4, Math.abs(speed)))
@@ -79,9 +81,7 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
       controller.setWheelFrictionSlip(i, ground && phys.owners.get(ground.handle)?.kind === 'terrain' ? 0.6 : 0.95)
       controller.setWheelEngineForce(
         i,
-        i >= 2 && !input.brake && !input.parking && !reversing && !forwarding && !limit
-          ? (input.throttle * force) / 2
-          : 0,
+        i >= 2 && !input.brake && !input.parking && !reversing && !forwarding && !limit ? (input.throttle * force) / 2 : 0,
       )
       controller.setWheelBrake(
         i,
@@ -97,10 +97,7 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
       const r = Math.abs(steering) > 0.001 ? BUGGY.wheelbase / Math.tan(Math.abs(steering)) : 1e6
       controller.setWheelSteering(
         i,
-        i < 2
-          ? Math.sign(steering) *
-              Math.atan(BUGGY.wheelbase / (r + ((i === 0 ? 1 : -1) * Math.sign(steering) * BUGGY.track) / 2))
-          : 0,
+        i < 2 ? Math.sign(steering) * Math.atan(BUGGY.wheelbase / (r + ((i === 0 ? 1 : -1) * Math.sign(steering) * BUGGY.track) / 2)) : 0,
       )
     }
     controller.updateVehicle(

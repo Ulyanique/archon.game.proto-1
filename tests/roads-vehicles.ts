@@ -16,8 +16,7 @@ const flat = (x: number, z: number) => 0
 const ridge = (x: number, z: number) => 14 * Math.exp(-(((z - 96) / 20) ** 2))
 const valley = (x: number, z: number) => -ridge(x, z)
 const corridor = (x: number) => Math.abs(x) > 6
-const route = (id: string, height: typeof flat) =>
-  planRoad(id, { x: 0, z: 0 }, { x: 0, z: 192 }, { height, blocked: corridor, margin: 64 })
+const route = (id: string, height: typeof flat) => planRoad(id, { x: 0, z: 0 }, { x: 0, z: 192 }, { height, blocked: corridor, margin: 64 })
 const flatRoad = route('flat', flat),
   bridge = route('bridge', valley),
   tunnel = route('tunnel', ridge)
@@ -97,10 +96,7 @@ tick(180, drive)
 assert.ok(car.body.translation().z > 15 && car.body.linvel().z > 8, 'тяга колёс разгоняет тело')
 const beforeBrake = car.body.translation().z
 tick(120, { ...neutral, parking: false, brake: true })
-assert.ok(
-  Math.abs(car.body.linvel().z) < 0.3 && car.body.translation().z - beforeBrake < 20,
-  'рабочий тормоз останавливает',
-)
+assert.ok(Math.abs(car.body.linvel().z) < 0.3 && car.body.translation().z - beforeBrake < 20, 'рабочий тормоз останавливает')
 tick(120, { ...drive, throttle: -1 })
 assert.ok(car.body.linvel().z < -1, 'задний ход')
 car.dispose()
@@ -113,10 +109,10 @@ for (let i = 0; i < 90; i++) {
   steering.step(1 / 60, { ...drive, steer: 0.6 })
   p.step()
 }
-assert.ok(Math.abs(steering.body.translation().x - 20) > 2, 'руль меняет траекторию через шины')
+assert.ok(steering.body.translation().x < 18, 'положительный руль — вправо от водителя, смотрящего вдоль +Z')
 assert.ok(
-  steering.controller.wheelSteering(1)! > steering.controller.wheelSteering(0)!,
-  'Ackermann: углы передних колёс различны',
+  Math.abs(steering.controller.wheelSteering(0)!) > Math.abs(steering.controller.wheelSteering(1)!),
+  'Ackermann: при правом руле внутреннее колесо 0 имеет больший модуль угла',
 )
 steering.dispose()
 const flying = buggyPhysics(p, 0, 15, 0)
@@ -167,8 +163,7 @@ for (const [name, r, height] of [
     )
   if (name === 'tunnel') assert.ok(idx.length < index.length, 'скала действительно вырезана в портале')
   phys.staticTrimesh(verts, idx, { kind: 'terrain' })
-  for (const d of roadGeometry(r.segments, height))
-    if (d.solid) phys.staticTrimesh(d.vertices, d.indices, { kind: 'static' })
+  for (const d of roadGeometry(r.segments, height)) if (d.solid) phys.staticTrimesh(d.vertices, d.indices, { kind: 'static' })
   const b = buggyPhysics(phys, 0, 0.9, 0)
   let contacts = 0,
     minY = Infinity
@@ -196,16 +191,13 @@ model.group.traverse((o) => {
 })
 assert.ok(meshes < 45 && triangles < 40000, `бюджет геометрии: ${meshes} мешей, ${triangles} треугольников`)
 model.dispose()
-console.log(
-  `ROADS & VEHICLES OK: реальные проезды через мост/туннель; багги ${meshes} мешей / ${triangles} треугольников`,
-)
+console.log(`ROADS & VEHICLES OK: реальные проезды через мост/туннель; багги ${meshes} мешей / ${triangles} треугольников`)
 
 // Runtime lifecycle: parked suspension/sleep, dormant bodies, occupied save/load, blocked safe exit.
 const { X } = await import('../src/engine/ctx')
 const { createPlayer } = await import('../src/engine/player/body')
 const { useGame } = await import('../src/game/store')
-const { resetBuggy, clearBuggy, currentBuggy, stepBuggy, syncBuggy, saveBuggy } =
-  await import('../src/engine/vehicles/buggy')
+const { resetBuggy, clearBuggy, currentBuggy, stepBuggy, syncBuggy, saveBuggy } = await import('../src/engine/vehicles/buggy')
 const { enterBuggy, exitBuggy } = await import('../src/engine/vehicles/buggy/access')
 X.scene = new THREE.Scene()
 X.phys = await Physics.create()
@@ -233,10 +225,7 @@ const runtimeTick = (n: number) => {
 }
 runtimeTick(420)
 let live = currentBuggy()!
-assert.ok(
-  live.current.y > 0.46 && live.current.y < 0.65,
-  `припаркованное шасси не проседает на отбойники: ${live.current.y}`,
-)
+assert.ok(live.current.y > 0.46 && live.current.y < 0.65, `припаркованное шасси не проседает на отбойники: ${live.current.y}`)
 X.player.pos.set(1000, 1, 1000)
 runtimeTick(1)
 assert.equal(live.physics.body.isEnabled(), false)

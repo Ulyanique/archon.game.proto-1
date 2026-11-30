@@ -21,7 +21,7 @@ export function enterBuggy(b: Buggy) {
   b.wasSleeping = false
   b.physics.body.wakeUp()
   const p = X.player
-  p.swimming=false
+  p.swimming = false
   p.col.setEnabled(false)
   p.crouch = false
   p.col.setHalfHeight(0.55)
@@ -33,7 +33,11 @@ export function enterBuggy(b: Buggy) {
   p.aiming = p.sprint = p.moving = false
   p.yaw = b.yaw() + Math.PI
   p.pitch = 0
-  G().note('Багги: движение — WASD, тормоз — пробел, выход — E после остановки', 'good')
+  const binding = (action: string) => G().settings.bindings[action]?.replace('Key', '') ?? action
+  G().note(
+    `Багги: ${binding('forward')}/${binding('back')} — газ/реверс, ${binding('jump')} — тормоз, ${binding('vehicleCamera')} — сменить вид, ${binding('use')} — выход после остановки`,
+    'good',
+  )
 }
 export function exitBuggy(b: Buggy) {
   if (!b.occupied) return true
@@ -60,8 +64,7 @@ export function exitBuggy(b: Buggy) {
       (c) => c.handle !== p.col.handle,
     )
     const column = waterAt(target.x, target.z)
-    if (column && column.depth > 1.5 && column.level > b.current.y + 0.6)
-      target.y = Math.max(column.bottom + 0.94, b.current.y + 0.1)
+    if (column && column.depth > 1.5 && column.level > b.current.y + 0.6) target.y = Math.max(column.bottom + 0.94, b.current.y + 0.1)
     else {
       if (!hit || hit.normal.y < 0.65 || hit.point.y > b.current.y + 0.15 || hit.point.y < b.current.y - 1.2) continue
       target.y = hit.point.y + 0.94
