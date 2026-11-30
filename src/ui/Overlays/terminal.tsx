@@ -9,10 +9,17 @@ import { useTerminalController } from './terminal/useTerminalController'
 export function TerminalUI() {
   const ctx = useTerminalController()
   const { id, s, def, needHack } = ctx
+  const paper = def.medium === 'paper'
   return (
     <div className="fixed inset-0 bg-black/85 flex items-center justify-center pointer-events-auto p-6">
-      <div className="crt border-2 border-green-800/70 w-full max-w-[1100px] h-[640px] p-5 flex flex-col font-mono relative overflow-hidden">
-        <div className="scan" style={{ position: 'absolute' }} />
+      <div
+        className={
+          paper
+            ? 'paper-reader border-2 w-full max-w-[1100px] h-[640px] p-5 flex flex-col font-mono relative overflow-hidden'
+            : 'crt border-2 border-green-800/70 w-full max-w-[1100px] h-[640px] p-5 flex flex-col font-mono relative overflow-hidden'
+        }
+      >
+        {!paper && <div className="scan" style={{ position: 'absolute' }} />}
         <Header ctx={ctx} />
         {needHack ? (
           <HackGame
@@ -31,7 +38,13 @@ export function TerminalUI() {
           </div>
         )}
         <div className="text-[10px] opacity-50 mt-2">
-          Взлом: {skillNow('hacking')} · Наука: {skillNow('science')} · Электроника: {skillNow('electronics')}
+          {paper ? (
+            'Бумажные полевые записи · чтение не требует питания · нажмите на запись, чтобы скопировать её в журнал'
+          ) : (
+            <>
+              Взлом: {skillNow('hacking')} · Наука: {skillNow('science')} · Электроника: {skillNow('electronics')}
+            </>
+          )}
         </div>
       </div>
     </div>

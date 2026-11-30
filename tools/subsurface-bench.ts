@@ -1,3 +1,6 @@
+import { X } from '../src/engine/ctx'
+import { spawnMineWorksite } from '../src/engine/subsurface/worksite'
+import { despawnChunk } from '../src/engine/interact/despawning'
 // CPU only: Canvas stub, not a GPU/FPS benchmark.
 import '../tests/stubs'
 import * as THREE from 'three'
@@ -7,6 +10,17 @@ import { MINE, mineEnd, mineSectionAt } from '../src/engine/subsurface/layout'
 const phys = await Physics.create(),
   scene = new THREE.Scene(),
   world = new World(scene, phys)
+X.scene = scene
+X.phys = phys
+X.world = world
+X.interactables = []
+X.actors = []
+X.props = []
+X.doors = []
+X.lifts = []
+X.propMods = {}
+world.onActivate = (c) => spawnMineWorksite(c.cx, c.cz, c.key)
+world.onDeactivate = (c) => despawnChunk(c.key)
 const result: unknown[] = []
 for (const [x, z] of [
   [0, 58],

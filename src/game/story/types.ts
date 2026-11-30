@@ -114,6 +114,8 @@ export interface TermAction {
 }
 
 export interface TermDef {
+  /** Paper uses the shared accessible reader, not a powered CRT presentation. */
+  medium?: 'paper'
   title: string
   hack?: number
   header: string

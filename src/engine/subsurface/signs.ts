@@ -5,7 +5,7 @@ const cache = new Map<string, THREE.MeshStandardMaterial>()
 /** Fixed enamel plate, attached to the mine wall. Textures survive chunk unload; geometry does not. */
 export function mineSign(s: Section, ox: number, oz: number) {
   const depth = Math.round((MINE.floor - s.y) / 25) * 25
-  const title = s.kind === 'cave' ? 'КАРБОНАТНАЯ ШТОЛЬНЯ' : `УКЛОН · ОТМЕТКА −${depth} м`
+  const title = s.kind === 'cave' ? 'КАРСТ · КАМЕРА РАЗВЕДКИ' : `УКЛОН · ОТМЕТКА −${depth} м`
   let material = cache.get(title)
   if (!material) {
     const canvas = document.createElement('canvas')
@@ -21,7 +21,7 @@ export function mineSign(s: Section, ox: number, oz: number) {
     g.font = 'bold 32px sans-serif'
     g.fillText(title, 28, 64)
     g.font = '26px sans-serif'
-    g.fillText('Zn · РАЗВЕДОЧНАЯ ВЫРАБОТКА', 28, 120)
+    g.fillText('СТАРЫЙ СВЕТ / ВЕНТИЛЯЦИЯ — ОТКЛ.', 28, 120)
     g.fillStyle = '#a0d6a2'
     g.font = '24px sans-serif'
     g.fillText('ВЫХОД — ПО ЗЕЛЁНЫМ СТРЕЛКАМ', 28, 192)

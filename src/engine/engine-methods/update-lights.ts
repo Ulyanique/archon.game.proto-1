@@ -1,3 +1,6 @@
+import { minePower } from '../../game/logic/mine-survey'
+import { MINE_SURVEY } from '../../game/data/mine-survey'
+import { updateMineLampMaterial } from '../subsurface/materials'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
@@ -6,6 +9,9 @@ import { lampColor, lampEnabled, lampIntensity, lampMats, lampPriority } from '.
 export function EngineUpdateLights(this: Engine, dt: number): void {
   const s = G()
   const P = X.player
+  const mineEnabled = minePower().enabled
+  const circuits = { [MINE_SURVEY.circuit]: mineEnabled }
+  updateMineLampMaterial(mineEnabled)
   const power = Math.max(0, Math.min(1, (s.flags.power ?? 0.35) as number))
   const flick =
     power < 0.75 ? 0.55 + 0.45 * Math.abs(Math.sin(X.now * 13 + Math.sin(X.now * 31) * 3)) * (Math.random() < 0.06 ? 0.2 : 1) : 1
@@ -20,7 +26,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     // расстояние и признак помещения лишь снижают влияние внешних фонарей.
     const indoor = this.isIndoor()
     const near = lamps.map((l) => ({ ...l, score: lampPriority(l, indoor) })).sort((a, b) => a.score - b.score)
-    this.assigned = near.filter((l) => lampEnabled(l, power)).slice(0, this.maxLights)
+    this.assigned = near.filter((l) => lampEnabled(l, power, circuits)).slice(0, this.maxLights)
   }
   for (let i = 0; i < MAX_LIGHTS; i++) {
     const L = this.lamps[i]
@@ -31,7 +37,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     }
     L.position.set(a.x, a.y, a.z)
     L.color.setHex(a.color ?? lampColor[a.kind])
-    const I = lampIntensity(a, power, flick, X.now)
+    const I = lampEnabled(a, power, circuits) ? lampIntensity(a, power, flick, X.now) : 0
     L.intensity += (I - L.intensity) * Math.min(1, dt * 8)
     L.distance = a.distance ?? (a.kind === 'amber' ? 30 : 26)
   }

@@ -1,47 +1,15 @@
 import { mineSign } from './signs'
 import * as THREE from 'three'
-import { mat } from '../materials'
+import { MINE_SURVEY } from '../../game/data/mine-survey'
+import { minePower } from '../../game/logic/mine-survey'
+import { mineMaterials, updateMineLampMaterial } from './materials'
 import type { Chunk } from '../world/chunk'
 import { MINE, mineSections } from './layout'
-import { mineGeometry, type MineMaterial } from './geometry'
+import { mineGeometry } from './geometry'
 
-let materials: Record<MineMaterial, THREE.Material> | undefined
-function mineMaterials() {
-  if (materials) return materials
-  const limestone = (mat('rock') as THREE.MeshStandardMaterial).clone()
-  limestone.name = 'mine:limestone'
-  limestone.color.set('#e5d6b8')
-  limestone.vertexColors = true
-  const ore = limestone.clone()
-  ore.name = 'mine:zinc-face'
-  ore.color.set('#555245')
-  ore.metalness = 0.15
-  materials = {
-    limestone,
-    ore,
-    steel: new THREE.MeshStandardMaterial({
-      color: '#6f6655',
-      metalness: 0.65,
-      roughness: 0.75,
-    }),
-    duct: new THREE.MeshStandardMaterial({ color: '#a39369', roughness: 0.86 }),
-    cable: new THREE.MeshStandardMaterial({ color: '#211e1c', roughness: 0.9 }),
-    lamp: new THREE.MeshStandardMaterial({
-      color: '#fff1cc',
-      emissive: '#ffdc99',
-      emissiveIntensity: 2.1,
-    }),
-    wayfinding: new THREE.MeshStandardMaterial({
-      color: '#7bbf85',
-      emissive: '#56a96a',
-      emissiveIntensity: 0.55,
-      side: THREE.DoubleSide,
-    }),
-  }
-  return materials
-}
 export function buildSubsurface(c: Chunk) {
   c.mineGeometry = mineGeometry(c.cx, c.cz)
+  updateMineLampMaterial(minePower().enabled)
   if (!c.mineGeometry.length) return
   const ox = c.cx * 64,
     oz = c.cz * 64
@@ -65,6 +33,11 @@ export function buildSubsurface(c: Chunk) {
         uv[t + 1] = v[j + (axis === 1 ? 2 : 1)] / 3
       }
     }
+    if (d.material === 'floor')
+      for (let i = 0; i < d.vertices.length; i += 3) {
+        uv[(i / 3) * 2] = d.vertices[i] / 9
+        uv[(i / 3) * 2 + 1] = d.vertices[i + 2] / 9
+      }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     g.translate(-ox, 0, -oz)
     g.computeVertexNormals()
@@ -78,15 +51,16 @@ export function buildSubsurface(c: Chunk) {
   }
   for (let i = 0; i < mineSections.length; i += 10) {
     const s = mineSections[i]
-    if (s.distance < 40 || Math.floor(s.x / 64) !== c.cx || Math.floor(s.z / 64) !== c.cz) continue
+    if (!MINE_SURVEY.faceLampSections.includes(i) || Math.floor(s.x / 64) !== c.cx || Math.floor(s.z / 64) !== c.cz) continue
     c.lamps.push({
       x: s.x + s.nx * s.half * 0.85,
       y: s.y + 2.5,
       z: s.z + s.nz * s.half * 0.85,
       indoor: true,
       source: 'task',
+      circuit: MINE_SURVEY.circuit,
       kind: 'white',
-      intensity: s.kind === 'cave' ? 42 : 28,
+      intensity: 28,
       distance: 15,
       color: 0xffdea6,
     })

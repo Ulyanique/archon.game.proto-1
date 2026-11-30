@@ -1,3 +1,4 @@
+import { spawnMineWorksite } from '../subsurface/worksite'
 import * as THREE from 'three'
 import { G } from '../../game/store'
 import { X } from '../ctx'
@@ -67,6 +68,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
   X.world.onActivate = (c) => {
+    spawnMineWorksite(c.cx, c.cz, c.key)
     for (const sp of c.specs) if (DYN.has(sp.k)) spawnSpec(sp, c.key)
   }
   X.world.onDeactivate = (c) => despawnChunk(c.key)

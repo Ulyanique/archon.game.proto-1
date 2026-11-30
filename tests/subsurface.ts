@@ -1,3 +1,5 @@
+import { spawnMineWorksite } from '../src/engine/subsurface/worksite'
+import { despawnChunk } from '../src/engine/interact/despawning'
 import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -39,6 +41,14 @@ const phys = await Physics.create(),
 X.phys = phys
 X.scene = scene
 X.world = world
+X.interactables = []
+X.props = []
+X.actors = []
+X.doors = []
+X.lifts = []
+X.propMods = {}
+world.onActivate = (c) => spawnMineWorksite(c.cx, c.cz, c.key)
+world.onDeactivate = (c) => despawnChunk(c.key)
 const start = mineSections[0]
 world.warm(start.x, start.z, 2)
 phys.step()
@@ -87,9 +97,14 @@ for (let d = 2; d < 20; d += 2)
     assert.ok(floor && Math.abs(floor.point.y - origin.y + 1) < 0.002, 'нет дыр в собственном полу штольни')
   }
 // Six levels should not compete for the same limited point-light pool.
-const lampSection = mineSections[200]
+const lampSection = mineSections[690]
 const lamps = world.lampsNear(lampSection.x, lampSection.z, 80, lampSection.y + 1)
-assert.ok(lamps.length > 0 && lamps.every((l) => Math.abs(l.y - lampSection.y - 1) <= 10))
+assert.ok(lamps.length === 2 && lamps.every((l) => l.circuit === 'mine-face' && Math.abs(l.y - lampSection.y - 1) <= 10))
+assert.equal(
+  world.lampsNear(mineSections[200].x, mineSections[200].z, 80, mineSections[200].y + 1).filter((l) => l.circuit === 'mine-face').length,
+  0,
+  'обесточенный уклон не получает фиктивных ламп',
+)
 
 // Continuous capsule route down AND back. Only initial placement; every later displacement
 // is Rapier character-controller movement, including curves and inter-chunk seams.

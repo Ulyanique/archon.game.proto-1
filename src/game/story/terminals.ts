@@ -1,3 +1,4 @@
+import { mine_board, mine_record } from './terminals/mine'
 // Совместимый упорядоченный реестр; определения принадлежат профильным модулям.
 import { admin } from './terminals/admin'
 import { archive_door } from './terminals/archive_door'
@@ -15,4 +16,6 @@ export const TERMINALS: Record<string, TermDef> = {
   archive_door,
   archive_main,
   relay,
+  mine_board,
+  mine_record,
 }

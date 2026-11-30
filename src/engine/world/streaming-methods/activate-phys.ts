@@ -14,7 +14,7 @@ export function WorldActivatePhys(this: World, c: Chunk): void {
         P.staticTrimesh(d.vertices, d.indices, {
           kind: 'static',
           part: 'mine',
-          surface: d.material === 'limestone' || d.material === 'ore' ? 'dust' : 'metal',
+          surface: ['limestone', 'cutrock', 'floor', 'ore'].includes(d.material) ? 'dust' : 'metal',
         }),
       )
   const so: Owner = { kind: 'static' }

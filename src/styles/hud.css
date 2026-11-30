@@ -58,3 +58,14 @@
     filter: blur(2px);
   }
 }
+
+/* Paper records reuse keyboard-accessible entries without pretending to be a CRT. */
+.paper-reader {
+  color: #28271f;
+  background: #d8ccad;
+  border-color: #746950;
+  text-shadow: none;
+  box-shadow: 0 12px 60px #0008;
+}
+.paper-reader .t-sel { color: #151b16; background: #b8baa0; text-shadow: none; }
+.paper-reader button { text-shadow: none; }

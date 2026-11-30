@@ -40,7 +40,9 @@ for (let i = 0; i <= 75; i++) {
     chamber = Math.sin(Math.PI * Math.max(0, Math.min(1, (d - 60) / 64))),
     blend = ease((d - 124) / 26)
   sections.push({
-    x: MINE.x,
+    // Dissolution chamber follows intersecting joints, rather than a perfectly axial tube.
+    // The first 60 m retain the exact prism used by surface clipping.
+    x: MINE.x + (d > 60 && d < 124 ? Math.sin(((d - 60) / 64) * Math.PI) * 1.4 : 0),
     y: MINE.floor - d * 0.03,
     z: MINE.z - d,
     nx: 1,

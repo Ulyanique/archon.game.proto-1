@@ -34,6 +34,7 @@ const browser = await puppeteer.launch({
 })
 
 const { MINE, mineSections } = await import('../src/engine/subsurface/layout.ts')
+const { MINE_SURVEY } = await import('../src/game/data/mine-survey.ts')
 const { heightAt } = await import('../src/engine/terrain/height.ts')
 const { capturePointerForQA } = await import('./browser-session.mjs')
 const report = {
@@ -88,7 +89,7 @@ try {
         const yaw = P.yaw
         P.pitch = pitch
         P.yaw += yawOffset
-        for (let i = 0; i < 12; i++) engine.render(1 / 30, 1, false)
+        for (let i = 0; i < 4; i++) engine.render(0.1, 1, false)
         const result = {
           pos: P.pos.toArray(),
           sky: X.atmo.dome.visible,
@@ -98,7 +99,12 @@ try {
           grounded: P.grounded,
           hp: G().hp,
           dead: P.dead,
-          lamps: engine.assigned.map((a) => ({ x: a.x, y: a.y, z: a.z })),
+          lamps: engine.assigned.map((a) => ({ x: a.x, y: a.y, z: a.z, circuit: a.circuit })),
+          power: G().flags['mine:face-power'],
+          gameHour: G().time,
+          survey: G().quests.side_mine,
+          record: G().flags['mine:record'],
+          xp: G().character.xp,
         }
         P.yaw = yaw
         return result
@@ -156,28 +162,152 @@ try {
     console.log('walk', result)
     return result
   }
+  async function focusStation(id) {
+    const target = await page.evaluate((id) => {
+      const { X } = window.__archon,
+        it = X.interactables.find((i) => i.id === 'mine:' + id)
+      if (!it) throw new Error('Станция не активирована: ' + id)
+      return it.pos().toArray()
+    }, id)
+    const index = id === 'board' ? MINE_SURVEY.boardSection : id === 'power' ? MINE_SURVEY.powerSection : MINE_SURVEY.recordSection
+    const section = mineSections[index]
+    await walk([{ ...section, x: section.x + section.nx * (section.half - 2), z: section.z + section.nz * (section.half - 2) }])
+    await page.evaluate((target) => {
+      const { X, engine } = window.__archon,
+        p = X.player
+      const dx = target[0] - p.pos.x,
+        dz = target[2] - p.pos.z
+      p.yaw = Math.atan2(-dx, -dz)
+      p.pitch = Math.atan2(target[1] - p.pos.y - 0.7, Math.hypot(dx, dz))
+      engine.interactT = 0
+      for (let i = 0; i < 4; i++) engine.render(0.1, 1, false)
+    }, target)
+    const prompt = await page.evaluate(() => window.__archon.G().interactPrompt)
+    assert.ok(prompt, 'Нет настоящей подсказки станции ' + id)
+    return prompt
+  }
+  async function closeReader() {
+    await page.keyboard.press('Escape')
+    await capturePointerForQA(page)
+  }
+  async function lightState() {
+    return page.evaluate(() => {
+      const { X, engine } = window.__archon
+      const emissive = []
+      X.scene.traverse((o) => {
+        if (o.name === 'subsurface:faceLamp') emissive.push(o.material.emissiveIntensity)
+      })
+      return { emissive, assigned: engine.assigned.filter((l) => l.circuit === 'mine-face').length }
+    })
+  }
   await shot('approach', 0.12)
-  await walk(mineSections.slice(0, 45))
+  await walk(mineSections.slice(0, MINE_SURVEY.boardSection + 1))
+  await focusStation('board')
+  await page.keyboard.press('KeyE')
+  await page.waitForSelector('.paper-reader')
+  assert.equal(await page.evaluate(() => window.__archon.G().terminal?.id), 'mine_board')
+  await page.screenshot({ path: join(out, 'route-paper.png') })
+  await closeReader()
+  await walk([mineSections[MINE_SURVEY.boardSection], ...mineSections.slice(MINE_SURVEY.boardSection + 1, 45)])
   let s = await shot('karst-chamber', 0.18, 0.28)
   assert.ok(s.indoor && !s.sky && s.sun === 0, 'Карст не изолирован от дневного неба')
   await walk(mineSections.slice(45, 150))
   await shot('mine-decline', -0.1)
   await walk(mineSections.slice(150, 450))
   s = await shot('deep-level', -0.08)
-  assert.ok(s.lamps.length > 0 && s.lamps.every((l) => Math.abs(l.y - s.pos[1]) <= 10), 'Свет от другого этажа')
+  assert.equal(s.lamps.filter((l) => l.circuit === 'mine-face').length, 0, 'Обесточенный уклон получает фиктивный свет')
   assert.ok(await page.evaluate(() => window.__archon.engine.saveGame('slot3')))
   const saved = s
   assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot3')))
   await capturePointerForQA(page)
   s = await shot('deep-loaded', -0.08)
   assert.ok(Math.hypot(...s.pos.map((v, i) => v - saved.pos[i])) < 0.02, 'Загрузка выбрасывает на поверхность/другой этаж')
-  // Settle after load and continue the same route, without a teleport or another scene setup.
   await page.evaluate(() => {
     for (let i = 0; i < 30; i++) window.__archon.engine.fixedStep(1 / 60)
   })
-  await walk(mineSections.slice(450, -3))
+  await walk(mineSections.slice(450, MINE_SURVEY.powerSection + 1))
+  await focusStation('power')
+  await shot('power-cabinet', -0.15, -0.0)
+  await page.evaluate(() => {
+    window.__archon.X.player.flash = false
+  })
+  await shot('face-lights-off', 0, Math.PI / 2)
+  assert.equal((await lightState()).assigned, 0)
+  await focusStation('power')
+  await page.keyboard.press('KeyE')
+  await shot('face-lights-on', 0, Math.PI / 2)
+  assert.ok(
+    (await lightState()).assigned > 0 && (await lightState()).emissive.every((v) => v > 2),
+    'Щит не включил реальные лампы и диффузоры',
+  )
+  await focusStation('power')
+  await page.keyboard.press('KeyE')
+  await shot('face-off-again', 0, Math.PI / 2)
+  assert.ok(
+    (await lightState()).assigned === 0 && (await lightState()).emissive.every((v) => v === 0),
+    'Отключение оставило фиктивный свет',
+  )
+  assert.ok(await page.evaluate(() => window.__archon.engine.saveGame('slot2')))
+  await focusStation('power')
+  await page.keyboard.press('KeyE')
+  assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot2')))
+  await capturePointerForQA(page)
+  s = await shot('power-off-loaded', 0, Math.PI / 2)
+  assert.equal(s.power.on, false, 'Загрузка выключенного щита самовольно включает свет')
+  assert.equal((await lightState()).assigned, 0)
+  await focusStation('power')
+  await page.keyboard.press('KeyE')
+  await page.evaluate(() => {
+    window.__archon.X.player.flash = true
+  })
+  await walk([mineSections[MINE_SURVEY.powerSection], ...mineSections.slice(MINE_SURVEY.powerSection + 1, MINE_SURVEY.recordSection + 1)])
+  await focusStation('record')
+  await page.keyboard.press('KeyE')
+  await page.waitForSelector('.paper-reader')
+  await page.evaluate(() => {
+    // A real DOM click on the accessible reader entry, not applyEffects/quest calls.
+    const button = [...document.querySelectorAll('.paper-reader button')].find((b) => b.textContent.includes('Скопировать журнал проб'))
+    if (!button) throw new Error('Нет кнопки копирования записи')
+    button.click()
+  })
+  await page.screenshot({ path: join(out, 'survey-record-paper.png') })
+  const copied = await page.evaluate(() => ({
+    quest: window.__archon.G().quests.side_mine,
+    record: window.__archon.G().flags['mine:record'],
+    xp: window.__archon.G().character.xp,
+  }))
+  assert.equal(copied.quest.status, 'done')
+  assert.ok(copied.record)
+  await closeReader()
+  await shot('record-pocket', -0.1)
+  assert.ok(await page.evaluate(() => window.__archon.engine.saveGame('slot3')))
+  assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot3')))
+  await capturePointerForQA(page)
+  s = await shot('survey-loaded', 0)
+  assert.ok(s.power.on && s.record && s.survey.status === 'done', 'Сейв потерял питание/находку')
+  assert.equal(s.xp, copied.xp)
+  await focusStation('record')
+  await page.keyboard.press('KeyE')
+  await page.waitForSelector('.paper-reader')
+  await page.evaluate(() =>
+    [...document.querySelectorAll('.paper-reader button')].find((b) => b.textContent.includes('Скопировать журнал проб')).click(),
+  )
+  assert.equal(await page.evaluate(() => window.__archon.G().character.xp), copied.xp, 'Повторное чтение даёт лишний опыт')
+  await closeReader()
+  await walk([mineSections[MINE_SURVEY.recordSection], ...mineSections.slice(MINE_SURVEY.recordSection + 1, -3)])
   s = await shot('zinc-face', 0.08)
   assert.ok(heightAt(s.pos[0], s.pos[2]) - s.pos[1] > 250, 'Нет глубины забоя')
+  // Clock-advance fixture proves exhaustion without waiting nine game-hours.
+  // Reload the SAME saved position afterwards; no new route setup or fixture power flags.
+  await page.evaluate(() => {
+    const { G } = window.__archon
+    G().set({ time: G().time + 12 })
+  })
+  await shot('battery-empty', 0.08)
+  assert.ok((await lightState()).assigned === 0 && (await lightState()).emissive.every((v) => v === 0), 'Разряд не погасил свет')
+  assert.ok(await page.evaluate(() => window.__archon.engine.loadGame('slot3')))
+  await capturePointerForQA(page)
+  await walk([mineSections[MINE_SURVEY.recordSection], ...mineSections.slice(MINE_SURVEY.recordSection + 1, -3)])
   await walk([...mineSections].reverse().slice(4, 350))
   await shot('return-uphill', 0.08)
   await walk([...mineSections].reverse().slice(350))
@@ -211,7 +341,9 @@ try {
     report[name + 'Tones'] = tones.size
   }
   assert.deepEqual(report.errors, [])
-  console.log('SUBSURFACE BROWSER OK: один старт, непрерывный спуск/save/load/забой/подъём')
+  console.log(
+    'SUBSURFACE BROWSER OK: один старт, маршрут/бумажная карта, непрерывный спуск, щит/off-on/разряд, журнал/награда один раз/save-load, подъём',
+  )
 } catch (e) {
   report.failure = String(e)
   throw e

@@ -1,8 +1,10 @@
+import { MINE_SURVEY } from '../../game/data/mine-survey'
+import { groundColor } from '../terrain/color'
 import * as THREE from 'three'
 import { clipRockToGround } from './rock-cut'
 import { MINE, mineSections, PROFILE, sectionPoint, type Section } from './layout'
 
-export type MineMaterial = 'limestone' | 'ore' | 'steel' | 'duct' | 'cable' | 'lamp' | 'wayfinding'
+export type MineMaterial = 'limestone' | 'cutrock' | 'floor' | 'ore' | 'steel' | 'duct' | 'cable' | 'lamp' | 'faceLamp' | 'wayfinding'
 export interface MineMesh {
   material: MineMaterial
   vertices: Float32Array
@@ -26,8 +28,13 @@ export function mineGeometry(cx: number, cz: number): MineMesh[] {
         y = verts[j + 1],
         z = verts[j + 2]
       const strata = Math.sin(y * 2.1 + Math.sin(z * 0.06) * 1.6 + x * 0.04)
-      const shade = material === 'limestone' ? 0.62 + strata * 0.08 + Math.sin(x * 3 + z * 5 + y) * 0.035 : 1
-      d.c.push(shade, shade * (strata > 0.8 ? 0.87 : 0.95), shade * 0.83)
+      const shade = ['limestone', 'cutrock'].includes(material) ? 0.62 + strata * 0.08 + Math.sin(x * 3 + z * 5 + y) * 0.035 : 1
+      if (material === 'floor') {
+        const rgb: [number, number, number] = [0, 0, 0]
+        groundColor(x, z, y, 0.015, rgb)
+        const t = THREE.MathUtils.smoothstep(MINE.z - z, 10, 65)
+        d.c.push(rgb[0] * (1 - t) + 0.5 * t, rgb[1] * (1 - t) + 0.46 * t, rgb[2] * (1 - t) + 0.37 * t)
+      } else d.c.push(shade, shade * (strata > 0.8 ? 0.87 : 0.95), shade * 0.83)
     }
   }
   const triangle = (m: MineMaterial, a: number[], b: number[], c: number[]) => {
@@ -47,8 +54,17 @@ export function mineGeometry(cx: number, cz: number): MineMesh[] {
   })
   const ring = (s: Section) =>
     detailedProfile.map(([x, y], i) => {
-      const rough = s.distance <= 60 || y === 0 ? 0 : Math.sin(s.distance * 1.9 + i * 2.7) * (s.kind === 'cave' ? 0.22 : 0.06)
-      return sectionPoint(s, x * (s.half + rough), y * (s.height + rough))
+      const rough =
+        s.distance <= 60 || y === 0
+          ? 0
+          : s.kind === 'cave'
+            ? Math.sin(((s.distance - 60) / 64) * Math.PI) *
+              (Math.sin(s.distance * 0.19 + i * 1.3) * 0.5 + Math.sin(s.distance * 0.43 + i * 0.7) * 0.25)
+            : Math.sin(s.distance * 1.9 + i * 2.7) * 0.06
+      const archWeight = y > 0.55 && s.distance > 60 && s.distance < 150 ? Math.sin(((s.distance - 60) / 90) * Math.PI) : 0
+      const ellipseX = Math.sign(x) * Math.sqrt(Math.max(0, 1 - ((y - 0.55) / 0.45) ** 2))
+      const side = x + (ellipseX - x) * archWeight
+      return sectionPoint(s, side * (s.half + rough), y * (s.height + rough))
     })
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 8),
     box = new THREE.BoxGeometry(1, 1, 1)
@@ -85,17 +101,28 @@ export function mineGeometry(cx: number, cz: number): MineMesh[] {
     for (let j = 0; j < ar.length; j++) {
       const k = (j + 1) % ar.length
       // Ring is CCW seen along the passage. These normals face the accessible void.
-      quad('limestone', ar[j], ar[k], br[k], br[j])
+      if (j === 0) {
+        // Two-metre-ish floor strips let windblown sediment colour merge with the
+        // surface, not a single grey 12×60 m rectangle at the threshold.
+        const steps = Math.ceil(Math.max(a.half, b.half))
+        for (let u = 0; u < steps; u++) {
+          const point = (s: Section, t: number) => sectionPoint(s, s.half * (-1 + 2 * t), 0)
+          quad('floor', point(a, u / steps), point(a, (u + 1) / steps), point(b, (u + 1) / steps), point(b, u / steps))
+        }
+      } else quad(a.kind === 'cave' ? 'limestone' : 'cutrock', ar[j], ar[k], br[k], br[j])
     }
     if (i === mineSections.length - 2) {
       const center = sectionPoint(b, 0, b.height * 0.45)
       for (let j = 0; j < ar.length; j++) triangle('ore', br[j], br[(j + 1) % br.length], center)
     }
-    // Suspended auxiliary ventilation and its hangers, bolted cable tray and emergency work lights.
+    // Disconnected auxiliary ventilation and its hangers, bolted cable tray and emergency work lights.
     // All large fitted parts share physical vertices; only tiny cables/light diffusers are visual details.
     if (a.distance >= 40) {
       rod('duct', sectionPoint(a, -a.half * 0.65, a.height * 0.65), sectionPoint(b, -b.half * 0.65, b.height * 0.65), 0.3)
-      rod('cable', sectionPoint(a, a.half * 0.98, 2.5), sectionPoint(b, b.half * 0.98, 2.5), 0.025)
+      // Old trunk ends before the local battery; a separate low-voltage string
+      // feeds only the final drift, with a short lead down to the wall cabinet.
+      if (i < MINE_SURVEY.powerSection - 1 || i >= MINE_SURVEY.powerSection)
+        rod('cable', sectionPoint(a, a.half * 0.98, 2.5), sectionPoint(b, b.half * 0.98, 2.5), 0.025)
     }
     if (i % 6 === 0 && a.distance > 40) {
       const side = -a.half * 0.65,
@@ -106,7 +133,7 @@ export function mineGeometry(cx: number, cz: number): MineMesh[] {
     }
     if (i % 10 === 0 && a.distance >= 40) {
       block('steel', a, a.half * 0.94, 2.6, [0.12, 0.22, 0.72])
-      block('lamp', a, a.half * 0.915, 2.55, [0.06, 0.08, 0.6])
+      block(MINE_SURVEY.faceLampSections.includes(i) ? 'faceLamp' : 'lamp', a, a.half * 0.915, 2.55, [0.06, 0.08, 0.6])
       // Green arrow always points towards decreasing chainage, i.e. the real surface exit.
       const p = (side: number, up: number, along: number) => {
         const v = sectionPoint(a, side, up)
@@ -126,6 +153,6 @@ export function mineGeometry(cx: number, cz: number): MineMesh[] {
     vertices: new Float32Array(d.v),
     colors: new Float32Array(d.c),
     indices: Uint32Array.from({ length: d.v.length / 3 }, (_, i) => i),
-    solid: !['cable', 'lamp', 'wayfinding'].includes(material),
+    solid: !['cable', 'lamp', 'faceLamp', 'wayfinding'].includes(material),
   }))
 }

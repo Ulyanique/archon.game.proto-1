@@ -1,3 +1,4 @@
+// Новые mine_board/mine_record добавляют только свои записи и TERMINALS:order/all.
 // Эталон 0f2f05b: данные и порядок ключей сняты до выделения записей каталогов.
 import './stubs'
 import assert from 'node:assert/strict'

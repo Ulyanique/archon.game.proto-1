@@ -12,6 +12,8 @@ export interface LampInfo {
   intensity?: number
   distance?: number
   color?: number
+  /** Explicit independent supply; absent circuits fail closed. */
+  circuit?: string
 }
 
 export const lampMats: Record<LampKind, THREE.MeshStandardMaterial> = {
@@ -30,7 +32,12 @@ export const indoorHubMat = lampMats.hub.clone()
 
 indoorHubMat.name = 'indoor-hub'
 
-export function lampEnabled(l: Pick<LampInfo, 'kind' | 'indoor'>, power: number): boolean {
+export function lampEnabled(
+  l: Pick<LampInfo, 'kind' | 'indoor' | 'circuit'>,
+  power: number,
+  circuits: Record<string, boolean> = {},
+): boolean {
+  if (l.circuit && !circuits[l.circuit]) return false
   return !!l.indoor || l.kind !== 'hub' || power > 0.04
 }
 

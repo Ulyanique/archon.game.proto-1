@@ -77,7 +77,7 @@
     "shot:progression-quests": "node tools/progression-quests-qa.mjs",
     "test:time": "tsx --tsconfig tsconfig.test.json tests/time-runtime.ts",
     "shot:time": "node tools/time-qa.mjs",
-    "test:subsurface": "tsx --tsconfig tsconfig.test.json tests/subsurface.ts",
+    "test:subsurface": "tsx --tsconfig tsconfig.test.json tests/subsurface.ts && tsx --tsconfig tsconfig.test.json tests/mine-survey.ts && tsx --tsconfig tsconfig.test.json tests/mine-reader-ui.tsx",
     "shot:subsurface": "node --import tsx tools/subsurface-qa.mjs",
     "bench:subsurface": "tsx tools/subsurface-bench.ts"
   },
