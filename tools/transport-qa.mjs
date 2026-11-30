@@ -221,6 +221,10 @@ try {
   assert.equal(s.lights.rear, 3, 'physical service brake lights rear lamps')
   assert.equal(s.lights.reverse, 0)
   assert.ok(Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) < 0.5)
+  if (process.env.EGRESS_QA) {
+    const { blockedEgressFixture } = await import('./vehicle-egress-fixture.mjs')
+    report.egress = await blockedEgressFixture(page, shot, 'buggy')
+  }
   const stop = s.pos[2]
   await page.keyboard.down('KeyS')
   await page.evaluate(() => {

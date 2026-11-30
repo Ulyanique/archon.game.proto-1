@@ -10,7 +10,7 @@ import { boatModel } from './model'
 import { BOAT } from './config'
 import { placeVehicleCamera } from '../camera'
 import { releaseHeld } from '../../player/grabbing'
-import { RAPIER } from '../../physics'
+import { vehicleEgressClear } from '../egress'
 import { validBoatSave, type BoatSave } from './save'
 export { validBoatSave, type BoatSave } from './save'
 const initial = (): BoatSave => ({
@@ -168,15 +168,14 @@ export function useBoat() {
   }
   const p = X.player,
     h = HARBORS[b.port]
-  if (!X.world.physReady(h.x + 14, h.z)) {
+  if (b.suspended || !X.world.physReady(h.x + 14, h.z)) {
     G().note('Подготавливается настил причала. Дождитесь загрузки берега.', 'warn')
     return true
   }
   for (const x of [h.x + 14, h.x + 12.5, h.x + 15.5]) {
-    const target = new THREE.Vector3(x, h.y + 0.95, h.z),
-      capsule = new RAPIER.Capsule(0.55, 0.35)
-    if (X.phys.world.intersectionWithShape(target, { x: 0, y: 0, z: 0, w: 1 }, capsule, undefined, undefined, p.col, b.physics.body))
-      continue
+    const target = new THREE.Vector3(x, h.y + 0.95, h.z)
+    // Abstract step over this boat's gunwale at dock standing height.
+    if (!vehicleEgressClear(b.physics.body, b.local(...BOAT.seat).setY(target.y), target)) continue
     b.occupied = false
     b.physics.body.collider(0).setMass(BOAT.mass)
     b.physics.body.recomputeMassPropertiesFromColliders()

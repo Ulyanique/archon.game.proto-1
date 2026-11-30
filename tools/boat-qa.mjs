@@ -196,6 +196,10 @@ try {
   await page.keyboard.press('KeyE')
   s = await shot('boarded-moored')
   assert.ok(s.boat.occupied && s.boat.moored)
+  if (process.env.EGRESS_QA) {
+    const { blockedEgressFixture } = await import('./vehicle-egress-fixture.mjs')
+    report.egress = await blockedEgressFixture(page, shot, 'boat', h)
+  }
   const cameraKey = await page.evaluate(() => window.__archon.G().settings.bindings.vehicleCamera)
   await page.keyboard.press(cameraKey)
   s = await shot('cockpit')
@@ -318,6 +322,10 @@ try {
   await capturePointerForQA(page)
   s = await shot('loaded-aboard')
   assert.ok(s.boat.occupied && s.boat.moored)
+  if (process.env.EGRESS_QA) {
+    const { blockedEgressFixture } = await import('./vehicle-egress-fixture.mjs')
+    report.egress = await blockedEgressFixture(page, shot, 'boat', h)
+  }
   assert.ok(Math.hypot(...s.boat.pos.map((v, i) => v - saved.boat.pos[i])) < 0.01)
   await page.evaluate(() => {
     for (let i = 0; i < 90; i++) window.__archon.engine.fixedStep(1 / 60)

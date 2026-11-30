@@ -163,3 +163,6 @@
 
 Ignored логи: `preview/boat-{full-test,build-final,types-final,bench,browser}.log`,
 `preview/boat-{buggy,arrival}-regression.log`, `preview/boat-transport-bench.log`.
+
+Безопасный сход теперь проверяет не только место назначения, но и полный
+коридор капсулы: [проверки и ограничения](VEHICLE-EGRESS.md).
