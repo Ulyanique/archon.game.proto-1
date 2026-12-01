@@ -20,6 +20,8 @@ export class World {
   onDeactivate: (c: Chunk) => void = () => {}
   private preparations = new Map<string, { cx: number; cz: number; r: number; priority: number }>()
   private shadows = true
+  /** Optional build-phase telemetry for QA; unset in gameplay. */
+  buildPhaseObserver: ((chunk: Chunk, phase: string, elapsedMs: number) => void) | null = null
   /** @internal Только чтение для построителя чанка. */
   get castsShadows() {
     return this.shadows

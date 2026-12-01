@@ -40,6 +40,7 @@ type BuildState = {
 }
 const states = new WeakMap<Chunk, BuildState>()
 const SPEC_BATCH = 12
+const SPEC_PHASE_BUDGET_MS = 3
 
 function createState(c: Chunk): BuildState {
   return {
@@ -63,8 +64,10 @@ function buildSpecBatch(c: Chunk, state: BuildState) {
   const push = (m: string, geo: THREE.BufferGeometry) => {
     ;(byMat.get(m) ?? byMat.set(m, []).get(m)!).push(geo)
   }
-  const end = Math.min(c.specs.length, state.nextSpec + SPEC_BATCH)
-  for (; state.nextSpec < end; state.nextSpec++) {
+  const end = Math.min(c.specs.length, state.nextSpec + SPEC_BATCH),
+    started = performance.now()
+  let processed = 0
+  while (state.nextSpec < end && (processed === 0 || performance.now() - started < SPEC_PHASE_BUDGET_MS)) {
     const s = c.specs[state.nextSpec],
       lx = s.x - ox,
       lz = s.z - oz,
@@ -105,6 +108,8 @@ function buildSpecBatch(c: Chunk, state: BuildState) {
         buildLamp(args)
         break
     }
+    state.nextSpec++
+    processed++
   }
 }
 
@@ -163,52 +168,59 @@ export function WorldBuild(this: World, c: Chunk, operationBudget = Infinity): b
   let remaining = operationBudget
   while (remaining > 0) {
     remaining--
-    switch (state.stage) {
-      case 'terrain':
-        if (!prepareTerrain(c, state.ox, state.oz, 8)) break
-        buildTerrain(c, state.ox, state.oz)
-        state.stage = 'roads'
-        break
-      case 'roads':
-        buildRoads(c)
-        state.stage = 'water'
-        break
-      case 'water':
-        buildWater(c)
-        state.stage = 'subsurface'
-        break
-      case 'subsurface':
-        if (!buildSubsurface(c, true, 1)) break
-        state.stage = 'specs'
-        break
-      case 'specs':
-        buildSpecBatch(c, state)
-        if (state.nextSpec >= c.specs.length) {
-          state.materials = [...state.byMat]
-          state.stage = 'merge'
+    const phase = state.stage,
+      observer = this.buildPhaseObserver,
+      started = observer ? performance.now() : 0
+    try {
+      switch (state.stage) {
+        case 'terrain':
+          if (!prepareTerrain(c, state.ox, state.oz, 8)) break
+          buildTerrain(c, state.ox, state.oz)
+          state.stage = 'roads'
+          break
+        case 'roads':
+          buildRoads(c)
+          state.stage = 'water'
+          break
+        case 'water':
+          buildWater(c)
+          state.stage = 'subsurface'
+          break
+        case 'subsurface':
+          if (!buildSubsurface(c, true, 1)) break
+          state.stage = 'specs'
+          break
+        case 'specs':
+          buildSpecBatch(c, state)
+          if (state.nextSpec >= c.specs.length) {
+            state.materials = [...state.byMat]
+            state.stage = 'merge'
+          }
+          break
+        case 'merge':
+          if (state.nextMaterial < state.materials!.length) mergeOneMaterial(c, state, this.castsShadows)
+          else {
+            state.lampKinds = Object.keys(state.lampGeos) as (LampKind | 'indoorHub')[]
+            state.stage = 'lamps'
+          }
+          break
+        case 'lamps':
+          if (state.nextLamp < state.lampKinds!.length) mergeOneLamp(c, state)
+          else state.stage = 'fire'
+          break
+        case 'fire': {
+          // Fire is separate/animated; instantiate in bounded batches after static geometry.
+          const end = Math.min(state.fireSpots.length, state.nextFire + 8)
+          for (; state.nextFire < end; state.nextFire++) buildFire(c, state.fireSpots[state.nextFire], state.ox, state.oz)
+          if (state.nextFire >= state.fireSpots.length) {
+            states.delete(c)
+            return true
+          }
+          break
         }
-        break
-      case 'merge':
-        if (state.nextMaterial < state.materials!.length) mergeOneMaterial(c, state, this.castsShadows)
-        else {
-          state.lampKinds = Object.keys(state.lampGeos) as (LampKind | 'indoorHub')[]
-          state.stage = 'lamps'
-        }
-        break
-      case 'lamps':
-        if (state.nextLamp < state.lampKinds!.length) mergeOneLamp(c, state)
-        else state.stage = 'fire'
-        break
-      case 'fire': {
-        // Fire is separate/animated; instantiate in bounded batches after static geometry.
-        const end = Math.min(state.fireSpots.length, state.nextFire + 8)
-        for (; state.nextFire < end; state.nextFire++) buildFire(c, state.fireSpots[state.nextFire], state.ox, state.oz)
-        if (state.nextFire >= state.fireSpots.length) {
-          states.delete(c)
-          return true
-        }
-        break
       }
+    } finally {
+      if (observer) observer(c, phase, performance.now() - started)
     }
   }
   return false
