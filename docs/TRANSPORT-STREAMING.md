@@ -163,7 +163,8 @@
 останавливал машину и разворачивал взгляд; страховочная подгрузка вызывала
 синхронный `warm`. Теперь багги использует тот же общий бюджет подготовки мира.
 
-- `stepBuggy` вызывает поэтапную подготовку `preparePhysics` с упреждением 0.6 с.
+- `stepBuggy` вызывает поэтапную подготовку `preparePhysics` с прогнозом на 1,5 с
+  вперёд; приоритет −0,5 ставит projected course активной машины перед косметикой.
   Перед интеграцией `physicsCoverageReady` использует swept footprint кузова ±2 м
   и следующего перемещения. Чистая геометрия footprint находится в
   `world/physics-footprint.ts` и общая для проверки и готовности.
@@ -175,14 +176,15 @@
   непроверенную землю. Collision generation и Rapier collider creation всё ещё
   синхронны и могут вызвать CPU-рывок; это **не** часть обычного бюджета.
 - Чанк хранит отдельно `phys` и `rendered`: аварийная работа создаёт collision data,
-  а render meshes/scene upload становятся фазой обычного `World.update`. Общие
-  terrain/road/mine data не дублируются; render promotion не пересоздаёт colliders.
-  Обычный `World.update(…,1)` остаётся поэтапным: максимум одна фаза build/activate;
-  `preparePhysics` ничего не строит. Измеренный software Chromium: cold аварийная
-  граница 32,40 мс, отдельный fault-injection движения 14,10 мс; prepared падение
-  потребовало ноль аварийных вызовов. Прежние прогоны полной сборки дали 12,30–38,90
-  мс, поэтому стабильное снижение пика не доказано. Непрерывность физики исправлена,
-  но cold-frame hitch остаётся открытой оптимизацией.
+  render meshes/scene upload продвигаются обычными budget turn. Общие terrain/road/mine
+  arrays не дублируются; render promotion не пересоздаёт colliders. Обычный
+  `World.update(…,1)` остаётся поэтапным: terrain rows, roads, water, mine meshes,
+  groups of 12 specs, 32-geometry merge batches и fire batches проходят отдельными
+  turn; физические запросы с прогнозируемого пути обрабатываются раньше косметики.
+  `preparePhysics` только объявляет запрос. Измерения см. `BUGGY-FALL-CONTINUITY.md`:
+  для активного холодного падения стример в одном повторе успел заранее (0 fallback),
+  в другом понадобился один bounded fallback 4,3 мс; prepared — 0. Максимальный
+  `World.update` в серии 15,8 мс, поэтому cold-frame hitch полностью не закрыт.
 - Незанятое багги за 110 м остаётся dormant с отключённым телом; pin отменяется.
   Дальний dormant reset очищает готовность: возвращение сначала использует общий
   budget и проверку покрытия, затем активирует тело только над подготовленной

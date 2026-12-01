@@ -51,7 +51,7 @@ export function stepBuggy(dt: number) {
   }
   b.dormant = false
   const v = body.linvel()
-  X.world.preparePhysics(BUGGY.id, b.current.x + v.x * 0.6, b.current.z + v.z * 0.6, 1)
+  X.world.preparePhysics(BUGGY.id, b.current.x + v.x * 1.5, b.current.z + v.z * 1.5, 1, -0.5)
   const ready = b.coverage.ready(X.world, b.current.x, b.current.z, 2, v.x * dt, v.z * dt)
   if (b.suspended !== !ready || body.isEnabled() !== ready) {
     b.suspended = !ready

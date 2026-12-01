@@ -49,11 +49,14 @@ assert.deepEqual(physicsChunkBounds(0, 0, 2, -64, 64), { minX: -2, maxX: 0, minZ
   const chunk = X.world.chunks.get('0,1')!
   assert.ok(chunk.phys && !chunk.rendered)
   assert.equal(chunk.group.children.length, 0)
-  const ownerCount = X.phys.owners.size
-  X.world.update(60, 80, 1)
-  assert.ok(chunk.rendered && chunk.group.children.length > 0)
+  const colliderHandles = chunk.cols.map((collider) => collider.handle)
+  for (let i = 0; i < 240 && !chunk.rendered; i++) X.world.update(60, 80, 1)
+  assert.ok(chunk.rendered && chunk.group.children.length > 0, 'visual promotion completes after bounded physics-first phases')
   assert.equal(chunk.phys, true)
-  assert.equal(X.phys.owners.size, ownerCount, 'render promotion does not recreate collision owners')
+  assert.ok(
+    colliderHandles.every((handle) => X.phys.owners.has(handle)),
+    'render promotion preserves the original collision owners',
+  )
   X.world.clearAll()
   X.phys.world.free()
 }

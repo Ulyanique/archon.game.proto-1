@@ -1,5 +1,5 @@
 import { physicsChunkBounds } from './physics-footprint'
-import { buildTerrain } from './chunk-build/terrain'
+import { buildTerrain, prepareTerrain } from './chunk-build/terrain'
 import { buildRoads } from '../roads/render'
 import { buildSubsurface } from '../subsurface/render'
 import { WorldActivatePhys } from './streaming-methods/activate-phys'
@@ -18,7 +18,7 @@ export class World {
   physR = 2
   onActivate: (c: Chunk) => void = () => {}
   onDeactivate: (c: Chunk) => void = () => {}
-  private preparations = new Map<string, { cx: number; cz: number; r: number }>()
+  private preparations = new Map<string, { cx: number; cz: number; r: number; priority: number }>()
   private shadows = true
   /** @internal Только чтение для построителя чанка. */
   get castsShadows() {
@@ -38,21 +38,24 @@ export class World {
       })
   }
 
-  private build(c: Chunk) {
-    if (c.rendered) return
-    WorldBuild.call(this, c)
-    c.rendered = true
+  private build(c: Chunk, incremental = false) {
+    if (c.rendered) return true
+    const complete = WorldBuild.call(this, c, incremental ? 1 : Infinity)
+    if (complete) c.rendered = true
+    return complete
   }
 
   /** Prepare only data required by terrain/road/mine collision. Rendering is deferred
    * to the ordinary update budget, so emergency continuity does not also build meshes. */
-  private buildPhysicsData(c: Chunk) {
+  private buildPhysicsData(c: Chunk, terrainRowBudget = Infinity) {
     const ox = c.cx * CHUNK,
       oz = c.cz * CHUNK
-    buildTerrain(c, ox, oz, false)
+    if (terrainRowBudget === Infinity) buildTerrain(c, ox, oz, false)
+    else if (!prepareTerrain(c, ox, oz, terrainRowBudget)) return false
     buildRoads(c, false)
     buildSubsurface(c, false)
-    this.activatePhys(c)
+    if (!c.phys) this.activatePhys(c)
+    return true
   }
 
   /** Мерцание огня: масштаб языков, подъём искр и лёгкий поворот. */
@@ -130,10 +133,10 @@ export class World {
 
   /** Pin a small neighbourhood for an active/pending transport. No construction here:
    * rendering and physical activation spend the SAME update budget, in separate phases. */
-  preparePhysics(owner: string, px: number, pz: number, r = 1) {
+  preparePhysics(owner: string, px: number, pz: number, r = 1, priority = 2.5) {
     const cx = Math.floor(px / CHUNK),
       cz = Math.floor(pz / CHUNK)
-    this.preparations.set(owner, { cx, cz, r })
+    this.preparations.set(owner, { cx, cz, r, priority })
     for (let z = cz - r; z <= cz + r; z++) for (let x = cx - r; x <= cx + r; x++) if (!this.chunks.get(`${x},${z}`)?.phys) return false
     return true
   }
@@ -160,23 +163,35 @@ export class World {
             old = want.get(key)
           pinned.add(key)
           // Player's immediate physical neighbourhood wins; transport wins over distant scenery.
-          want.set(key, { cx, cz, priority: Math.min(old?.priority ?? Infinity, 2.5 + Math.hypot(i, j) * 0.1), physical: true })
+          want.set(key, { cx, cz, priority: Math.min(old?.priority ?? Infinity, p.priority + Math.hypot(i, j) * 0.1), physical: true })
         }
+    const ordered = [...want.values()].sort((a, b) => a.priority - b.priority)
     let spent = 0
-    for (const { cx, cz, physical } of [...want.values()].sort((a, b) => a.priority - b.priority)) {
+    // Collision preparation wins over cosmetic work for every requested physical
+    // chunk. Do not spend the only turn rendering chunk A while chunk B remains unsafe.
+    for (const { cx, cz, physical } of ordered) {
+      if (!physical || spent >= budget) continue
       const key = `${cx},${cz}`
       let c = this.chunks.get(key)
-      if (!c && spent < budget) {
+      if (c?.phys) continue
+      if (!c) {
         c = new Chunk(cx, cz)
-        this.build(c)
         this.chunks.set(key, c)
-        spent++
-      } else if (c && !c.rendered && spent < budget) {
-        this.build(c)
-        spent++
       }
-      if (c && physical && !c.phys && spent < budget) {
-        this.activatePhys(c)
+      this.buildPhysicsData(c, 16)
+      spent++
+    }
+    // Visual chunks and render promotion use only the remaining shared budget.
+    for (const { cx, cz } of ordered) {
+      if (spent >= budget) break
+      const key = `${cx},${cz}`
+      let c = this.chunks.get(key)
+      if (!c) {
+        c = new Chunk(cx, cz)
+        this.chunks.set(key, c)
+      }
+      if (!c.rendered) {
+        this.build(c, true)
         spent++
       }
     }

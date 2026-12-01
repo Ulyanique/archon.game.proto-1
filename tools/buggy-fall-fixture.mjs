@@ -6,8 +6,14 @@ import { join } from 'node:path'
 
 export async function runtimeFallQA(page, out) {
   const results = []
-  for (const prefetched of [false, true]) {
-    await page.evaluate((prefetched) => {
+  const modes = [
+    { name: 'cold-starved', prefetched: false, updateStreaming: false },
+    { name: 'cold-streamed', prefetched: false, updateStreaming: true },
+    { name: 'prefetched', prefetched: true, updateStreaming: true },
+  ]
+  for (const mode of modes) {
+    await page.evaluate((mode) => {
+      const { prefetched, updateStreaming } = mode
       const { engine, X, G } = window.__archon
       engine.ready = false
       engine.newGame(G().character)
@@ -32,7 +38,50 @@ export async function runtimeFallQA(page, out) {
       X.player.col.setEnabled(false)
       X.player.yaw = Math.PI / 2
       X.player.pitch = -0.25
-      const qa = { b, prefetched, frame: 0, completions: [], samples: [], failures: [], landed: false }
+      const qa = {
+        ...mode,
+        b,
+        frame: 0,
+        completions: [],
+        samples: [],
+        failures: [],
+        updateMs: [],
+        updateSpikes: [],
+        phaseSpikes: [],
+        phaseCalls: [],
+        landed: false,
+      }
+      for (const method of ['buildPhysicsData', 'build', 'activatePhys']) {
+        const original = X.world[method].bind(X.world)
+        qa[method] = original
+        X.world[method] = (...args) => {
+          const start = performance.now(),
+            result = original(...args),
+            ms = performance.now() - start
+          if (method === 'buildPhysicsData')
+            qa.phaseCalls.push({ frame: qa.frame, chunk: args[0]?.key, ms, complete: result, phys: args[0]?.phys })
+          if (ms > 5)
+            qa.phaseSpikes.push({
+              method,
+              frame: qa.frame,
+              ms,
+              chunk: args[0]?.key,
+              vertices: args[0]?.verts?.length,
+              indices: args[0]?.idx?.length,
+              specs: args[0]?.specs?.length,
+            })
+          return result
+        }
+      }
+      qa.update = X.world.update.bind(X.world)
+      X.world.update = (...args) => {
+        const start = performance.now(),
+          result = qa.update(...args)
+        const ms = performance.now() - start
+        qa.updateMs.push(ms)
+        if (ms > 8) qa.updateSpikes.push({ frame: qa.frame, ms, chunks: X.world.chunks.size, position: [args[0], args[1]] })
+        return result
+      }
       qa.ensure = X.world.ensurePhysicsCoverage.bind(X.world)
       X.world.ensurePhysicsCoverage = (...args) => {
         const start = performance.now(),
@@ -42,7 +91,7 @@ export async function runtimeFallQA(page, out) {
         return count
       }
       window.__runtimeFallQA = qa
-    }, prefetched)
+    }, mode)
     const states = []
     try {
       for (const end of [15, 60, 120, 480]) {
@@ -52,7 +101,7 @@ export async function runtimeFallQA(page, out) {
             { b } = qa,
             body = b.physics.body
           while (qa.frame < end && (!qa.landed || qa.frame < qa.contactFrame + 120)) {
-            if (qa.prefetched) X.world.update(X.player.pos.x, X.player.pos.z, 1)
+            if (qa.updateStreaming) X.world.update(X.player.pos.x, X.player.pos.z, 1)
             const before = { ...body.linvel() },
               p0 = { ...body.translation() }
             engine.fixedStep(1 / 60)
@@ -83,21 +132,39 @@ export async function runtimeFallQA(page, out) {
           return { frame: qa.frame, position: { ...body.translation() }, velocity: { ...body.linvel() }, landed: qa.landed }
         }, end)
         states.push(state)
-        await page.screenshot({ path: join(out, `runtime-${prefetched ? 'prefetch' : 'cold'}-${state.frame}.png`) })
+        await page.screenshot({ path: join(out, `runtime-${mode.name}-${state.frame}.png`) })
       }
       const result = await page.evaluate(() => {
         const qa = window.__runtimeFallQA
-        return { prefetched: qa.prefetched, samples: qa.samples, completions: qa.completions, failures: qa.failures, landed: qa.landed }
+        return {
+          name: qa.name,
+          prefetched: qa.prefetched,
+          samples: qa.samples,
+          completions: qa.completions,
+          failures: qa.failures,
+          landed: qa.landed,
+          maxUpdateMs: Math.max(...qa.updateMs, 0),
+          updateCalls: qa.updateMs.length,
+          updateSpikes: qa.updateSpikes,
+          phaseSpikes: qa.phaseSpikes,
+          phaseCalls: qa.phaseCalls,
+        }
       })
       results.push({ ...result, states })
       assert.deepEqual(result.failures, [], 'full runtime must not disable/anchor the fall')
       assert.ok(result.landed, 'full runtime must physically land on generated terrain')
       assert.ok(states.at(-1).velocity.y > -5, 'real collision must arrest the fall after impact')
-      if (prefetched) assert.equal(result.completions.length, 0, 'ordinary prefetched fall has no emergency synchronous work')
-      else assert.ok(result.completions.length > 0, 'cold boundary must exercise the former freeze')
+      if (mode.prefetched) assert.equal(result.completions.length, 0, 'ordinary prefetched fall has no emergency synchronous work')
+      else if (!mode.updateStreaming) assert.ok(result.completions.length > 0, 'starved cold boundary must exercise the former freeze')
+      else assert.ok(result.completions.length <= 1, 'regular streaming should leave at most one bounded emergency boundary, not freeze or cascade')
+      assert.ok(result.maxUpdateMs < 40, 'incremental streaming keeps measured cold preparation below the documented safety ceiling')
     } finally {
       await page.evaluate(() => {
         window.__archon.X.world.ensurePhysicsCoverage = window.__runtimeFallQA.ensure
+        const { X } = window.__archon,
+          qa = window.__runtimeFallQA
+        X.world.update = qa.update
+        for (const method of ['buildPhysicsData', 'build', 'activatePhys']) X.world[method] = qa[method]
       })
     }
   }

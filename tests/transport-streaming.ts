@@ -27,15 +27,22 @@ while (!w.preparePhysics('test', a.x, a.z)) {
   w.update(0, 0, 1)
   steps++
   assert.ok(w.chunks.size - before + activations - active <= 1, 'one shared budget unit: build OR activate, not both')
-  assert.ok(steps <= 24, 'cold request eventually finishes, despite a separate player view')
+  assert.ok(steps <= 160, 'incremental terrain work eventually finishes, despite a separate player view')
 }
-assert.equal(steps, 20, 'one player chunk plus nine pinned chunks, each with two phases')
+assert.ok(steps > 20, 'large terrain arrays are spread across multiple shared-budget turns')
 const owners = p.owners.size
 for (let i = 0; i < 30; i++) w.update(0, 0, 1)
 assert.equal(p.owners.size, owners, 'pins neither duplicate colliders nor deactivate/recreate them every frame')
 w.cancelPhysicsPreparation('test')
 w.update(0, 0, 0)
 assert.equal(w.chunks.size, 1, 'cancel releases distant pinned chunks even with zero build budget')
+w.clearAll()
+assert.equal(p.owners.size, 0)
+// A moving buggy can boost its projected path above cosmetic/player-radius work.
+w.preparePhysics('high-speed-path', 100, 100, 1, -0.5)
+w.update(0, 0, 1)
+assert.ok(w.chunks.has('1,1'), 'high-priority forecast starts the future collision chunk first')
+assert.ok(!w.chunks.get('1,1')!.rendered, 'forecast performs bounded physics work, not a synchronous visual build')
 w.clearAll()
 assert.equal(p.owners.size, 0)
 p.world.free()
@@ -74,7 +81,7 @@ assert.ok([...X.world.chunks.values()].every((c) => c.cx < 10))
 X.world.clearAll()
 X.player.pos.set(a.x - 145, -10, a.z)
 boat.resetBoat()
-for (let n = 0; n < 50 && !boat.currentBoat(); n++) {
+for (let n = 0; n < 200 && !boat.currentBoat(); n++) {
   boat.stepBoat(1 / 60)
   if (boat.currentBoat()) break
   assert.ok(![...X.phys.owners.values()].some((o) => o.part === 'boat'), 'no falling hull before colliders are ready')
