@@ -76,7 +76,10 @@ function addMineDetails(c: Chunk) {
 /** Generate/attach one mine mesh per budget unit. Physical mine geometry is shared
  * with the chunk collision stage; this function only prepares its visual buffers. */
 export function buildSubsurface(c: Chunk, render = true, meshBudget = Infinity): boolean {
-  if (!c.mineGeometry.length) c.mineGeometry = mineGeometry(c.cx, c.cz)
+  if (!c.mineGeometryReady) {
+    c.mineGeometry = mineGeometry(c.cx, c.cz)
+    c.mineGeometryReady = true
+  }
   if (!render) return true
   let state = rendered.get(c)
   if (state?.finished) return true

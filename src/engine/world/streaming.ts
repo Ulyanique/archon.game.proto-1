@@ -47,15 +47,14 @@ export class World {
 
   /** Prepare only data required by terrain/road/mine collision. Rendering is deferred
    * to the ordinary update budget, so emergency continuity does not also build meshes. */
-  private buildPhysicsData(c: Chunk, terrainRowBudget = Infinity) {
+  private buildPhysicsData(c: Chunk, terrainRowBudget = Infinity, colliderBudget = Infinity) {
     const ox = c.cx * CHUNK,
       oz = c.cz * CHUNK
     if (terrainRowBudget === Infinity) buildTerrain(c, ox, oz, false)
     else if (!prepareTerrain(c, ox, oz, terrainRowBudget)) return false
     buildRoads(c, false)
     buildSubsurface(c, false)
-    if (!c.phys) this.activatePhys(c)
-    return true
+    return c.phys || this.activatePhys(c, colliderBudget)
   }
 
   /** Мерцание огня: масштаб языков, подъём искр и лёгкий поворот. */
@@ -63,14 +62,14 @@ export class World {
     return WorldUpdateFires.call(this, dt)
   }
 
-  private activatePhys(c: Chunk) {
-    return WorldActivatePhys.call(this, c)
+  private activatePhys(c: Chunk, colliderBudget = Infinity) {
+    return WorldActivatePhys.call(this, c, colliderBudget)
   }
   private deactivatePhys(c: Chunk) {
     return WorldDeactivatePhys.call(this, c)
   }
   private dispose(c: Chunk) {
-    if (c.phys) this.deactivatePhys(c)
+    if (c.phys || c.cols.length) this.deactivatePhys(c)
     this.scene.remove(c.group)
     for (const g of c.geos) g.dispose()
     for (const f of c.fires ?? []) (f.sparks.material as THREE.PointsMaterial).dispose()
@@ -178,7 +177,7 @@ export class World {
         c = new Chunk(cx, cz)
         this.chunks.set(key, c)
       }
-      this.buildPhysicsData(c, 16)
+      this.buildPhysicsData(c, 16, 16)
       spent++
     }
     // Visual chunks and render promotion use only the remaining shared budget.
@@ -201,7 +200,7 @@ export class World {
       if (d > this.viewR + 1.6) {
         this.dispose(c)
         this.chunks.delete(key)
-      } else if (c.phys && d > this.physR + 1.3) this.deactivatePhys(c)
+      } else if ((c.phys || c.cols.length) && d > this.physR + 1.3) this.deactivatePhys(c)
     }
   }
 

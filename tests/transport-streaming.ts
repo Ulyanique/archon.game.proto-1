@@ -23,11 +23,13 @@ assert.equal(w.chunks.size, 0, 'zero budget cannot build OR activate')
 let steps = 0
 while (!w.preparePhysics('test', a.x, a.z)) {
   const before = w.chunks.size,
-    active = activations
+    active = activations,
+    ownerCount = p.owners.size
   w.update(0, 0, 1)
   steps++
   assert.ok(w.chunks.size - before + activations - active <= 1, 'one shared budget unit: build OR activate, not both')
-  assert.ok(steps <= 160, 'incremental terrain work eventually finishes, despite a separate player view')
+  assert.ok(p.owners.size - ownerCount <= 16, 'incremental activation is capped at sixteen colliders per budget turn')
+  assert.ok(steps <= 500, 'incremental terrain/collider work eventually finishes, despite a separate player view')
 }
 assert.ok(steps > 20, 'large terrain arrays are spread across multiple shared-budget turns')
 const owners = p.owners.size
@@ -44,6 +46,23 @@ w.update(0, 0, 1)
 assert.ok(w.chunks.has('1,1'), 'high-priority forecast starts the future collision chunk first')
 assert.ok(!w.chunks.get('1,1')!.rendered, 'forecast performs bounded physics work, not a synchronous visual build')
 w.clearAll()
+assert.equal(p.owners.size, 0)
+// Partial collider batches are not query-ready and are fully released on cancellation.
+w.viewR = 0
+w.physR = 0
+w.preparePhysics('partial-collider-batch', 0, 0, 0, -1)
+let partial = w.chunks.get('0,0')
+for (let i = 0; i < 100 && (!partial || partial.phys || partial.cols.length === 0); i++) {
+  w.update(0, 0, 1)
+  partial = w.chunks.get('0,0')
+}
+assert.ok(partial && !partial.phys && partial.cols.length > 0, 'a collider batch must not expose incomplete chunk coverage')
+const partialHandles = partial.cols.map((collider) => collider.handle)
+w.clearAll()
+assert.ok(
+  partialHandles.every((handle) => !p.owners.has(handle)),
+  'clearAll releases every partially activated collider',
+)
 assert.equal(p.owners.size, 0)
 p.world.free()
 

@@ -49,6 +49,9 @@ export async function runtimeFallQA(page, out) {
         updateSpikes: [],
         phaseSpikes: [],
         phaseCalls: [],
+        activateSpikes: [],
+        colliderSpikes: [],
+        queuedActivationSpikes: [],
         landed: false,
       }
       for (const method of ['buildPhysicsData', 'build', 'activatePhys']) {
@@ -72,6 +75,32 @@ export async function runtimeFallQA(page, out) {
             })
           return result
         }
+      }
+      qa.onActivate = X.world.onActivate
+      X.world.onActivate = (chunk) => {
+        const start = performance.now()
+        qa.onActivate(chunk)
+        const ms = performance.now() - start
+        if (ms > 2) qa.activateSpikes.push({ chunk: chunk.key, ms, specs: chunk.specs.length })
+      }
+      for (const method of ['staticTrimesh', 'staticBox', 'staticBall']) {
+        const original = X.phys[method].bind(X.phys)
+        qa[method] = original
+        X.phys[method] = (...args) => {
+          const start = performance.now(),
+            collider = original(...args),
+            ms = performance.now() - start
+          if (ms > 2) qa.colliderSpikes.push({ method, ms, vertices: args[0]?.length, indices: args[1]?.length })
+          return collider
+        }
+      }
+      qa.queueUpdate = engine.chunkActivations.update.bind(engine.chunkActivations)
+      engine.chunkActivations.update = (...args) => {
+        const start = performance.now(),
+          count = qa.queueUpdate(...args),
+          ms = performance.now() - start
+        if (ms > 5) qa.queuedActivationSpikes.push({ frame: qa.frame, ms, count })
+        return count
       }
       qa.update = X.world.update.bind(X.world)
       X.world.update = (...args) => {
@@ -148,6 +177,9 @@ export async function runtimeFallQA(page, out) {
           updateSpikes: qa.updateSpikes,
           phaseSpikes: qa.phaseSpikes,
           phaseCalls: qa.phaseCalls,
+          activateSpikes: qa.activateSpikes,
+          colliderSpikes: qa.colliderSpikes,
+          queuedActivationSpikes: qa.queuedActivationSpikes,
         }
       })
       results.push({ ...result, states })
@@ -156,14 +188,21 @@ export async function runtimeFallQA(page, out) {
       assert.ok(states.at(-1).velocity.y > -5, 'real collision must arrest the fall after impact')
       if (mode.prefetched) assert.equal(result.completions.length, 0, 'ordinary prefetched fall has no emergency synchronous work')
       else if (!mode.updateStreaming) assert.ok(result.completions.length > 0, 'starved cold boundary must exercise the former freeze')
-      else assert.ok(result.completions.length <= 1, 'regular streaming should leave at most one bounded emergency boundary, not freeze or cascade')
+      else
+        assert.ok(
+          result.completions.length <= 1,
+          'regular streaming should leave at most one bounded emergency boundary, not freeze or cascade',
+        )
       assert.ok(result.maxUpdateMs < 40, 'incremental streaming keeps measured cold preparation below the documented safety ceiling')
     } finally {
       await page.evaluate(() => {
         window.__archon.X.world.ensurePhysicsCoverage = window.__runtimeFallQA.ensure
-        const { X } = window.__archon,
+        const { X, engine } = window.__archon,
           qa = window.__runtimeFallQA
+        engine.chunkActivations.update = qa.queueUpdate
         X.world.update = qa.update
+        X.world.onActivate = qa.onActivate
+        for (const method of ['staticTrimesh', 'staticBox', 'staticBall']) X.phys[method] = qa[method]
         for (const method of ['buildPhysicsData', 'build', 'activatePhys']) X.world[method] = qa[method]
       })
     }

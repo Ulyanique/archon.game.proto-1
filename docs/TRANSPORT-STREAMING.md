@@ -178,13 +178,17 @@
 - Чанк хранит отдельно `phys` и `rendered`: аварийная работа создаёт collision data,
   render meshes/scene upload продвигаются обычными budget turn. Общие terrain/road/mine
   arrays не дублируются; render promotion не пересоздаёт colliders. Обычный
-  `World.update(…,1)` остаётся поэтапным: terrain rows, roads, water, mine meshes,
-  groups of 12 specs, 32-geometry merge batches и fire batches проходят отдельными
-  turn; физические запросы с прогнозируемого пути обрабатываются раньше косметики.
-  `preparePhysics` только объявляет запрос. Измерения см. `BUGGY-FALL-CONTINUITY.md`:
-  для активного холодного падения стример в одном повторе успел заранее (0 fallback),
-  в другом понадобился один bounded fallback 4,3 мс; prepared — 0. Максимальный
-  `World.update` в серии 15,8 мс, поэтому cold-frame hitch полностью не закрыт.
+  `World.update(…,1)` остаётся поэтапным: terrain rows, максимум 16 collider owners,
+  roads, water, mine meshes, groups of 12 specs, 32-geometry merge batches и fire
+  batches проходят отдельными turns; частичный collider set не считается готовым.
+  Физические запросы с прогнозируемого пути обслуживаются раньше косметики.
+  Dynamic content после физической активации выдаётся отдельной честной
+  `ChunkActivationQueue` по одной модели/задаче за render turn и отменяется при
+  выгрузке владельца. `preparePhysics` только объявляет запрос. Измерения см.
+  `BUGGY-FALL-CONTINUITY.md`: latest cold-streamed fall — 0 emergency, max
+  instrumented `World.update` 4,7 мс; prepared 0 emergency/max 9,8 мс; deliberate
+  starved fallback 7,8/4,8 мс; отдельный driving fault injection 13,3 мс. Есть и
+  более длинные единичные render/cold runs; CPU hitch не гарантированно закрыт.
 - Незанятое багги за 110 м остаётся dormant с отключённым телом; pin отменяется.
   Дальний dormant reset очищает готовность: возвращение сначала использует общий
   budget и проверку покрытия, затем активирует тело только над подготовленной

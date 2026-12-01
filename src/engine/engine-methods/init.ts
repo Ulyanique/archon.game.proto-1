@@ -5,11 +5,18 @@ import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { DYN, MAX_LIGHTS } from '../engine-config'
+import type { Chunk } from '../world/chunk'
 import { despawnChunk, spawnSpec } from '../interact'
 import { Physics } from '../physics'
 import { VM_TUNE, createPlayer, initViewModel } from '../player'
 import { WorldRenderPipeline } from '../render-pipeline'
 import { Atmosphere, MegaManager, World } from '../world'
+function* chunkActivationTasks(c: Chunk) {
+  yield () => spawnMineWorksite(c.cx, c.cz, c.key)
+  yield () => spawnHarborSigns(c.cx, c.cz, c.key)
+  for (const spec of c.specs) if (DYN.has(spec.k)) yield () => spawnSpec(spec, c.key)
+}
+
 export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promise<void> {
   this.canvas = canvas
   const s = G().settings
@@ -68,12 +75,12 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.atmo = new Atmosphere(scene, 1024)
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
-  X.world.onActivate = (c) => {
-    spawnMineWorksite(c.cx, c.cz, c.key)
-    spawnHarborSigns(c.cx, c.cz, c.key)
-    for (const sp of c.specs) if (DYN.has(sp.k)) spawnSpec(sp, c.key)
+  this.chunkActivations.clear()
+  X.world.onActivate = (c) => this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
+  X.world.onDeactivate = (c) => {
+    this.chunkActivations.cancel(c.key)
+    despawnChunk(c.key)
   }
-  X.world.onDeactivate = (c) => despawnChunk(c.key)
   // пул источников света: количество постоянно (без перекомпиляции шейдеров)
   for (let i = 0; i < MAX_LIGHTS; i++) {
     const l = new THREE.PointLight(0xffaa55, 0, 30, 1.8)

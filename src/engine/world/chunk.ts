@@ -13,7 +13,10 @@ export class Chunk {
   fires?: { g: THREE.Group; inner: THREE.Mesh; outer: THREE.Mesh; sparks: THREE.Points; t: number }[]
   cols: Collider[] = []
   roadGeometry: RoadGeometry[] = []
+  roadGeometryReady = false
   mineGeometry: MineMesh[] = []
+  mineGeometryReady = false
+  physBuild = { terrain: false, road: 0, mine: 0, spec: 0 }
   phys = false
   rendered = false
   terrainColors: Float32Array | null = null

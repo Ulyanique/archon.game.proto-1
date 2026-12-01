@@ -13,13 +13,15 @@ export function buildRoads(c: Chunk, render = true) {
   )
   // All neighbours' junctions trim ribbons, even across a chunk boundary. Only the
   // owning chunk emits the shared patch: no overlapping disks or double colliders.
-  if (!c.roadGeometry.length)
+  if (!c.roadGeometryReady) {
     c.roadGeometry = roadGeometry(
       segments,
       undefined,
       roadJunctions(),
       (j) => Math.floor(j.x / 64) === c.cx && Math.floor(j.z / 64) === c.cz,
     )
+    c.roadGeometryReady = true
+  }
   if (!render) return
   for (const d of c.roadGeometry) {
     const g = new THREE.BufferGeometry()

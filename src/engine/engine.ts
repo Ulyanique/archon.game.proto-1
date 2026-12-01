@@ -38,10 +38,12 @@ import { WorldEvents } from './events'
 import { WorldRenderPipeline } from './render-pipeline'
 import { TitleBackdrop } from './titlebg'
 import { World } from './world'
+import { ChunkActivationQueue } from './world/chunk-activation-queue'
 
 export class Engine {
   canvas!: HTMLCanvasElement
   worldPipeline?: WorldRenderPipeline
+  readonly chunkActivations = new ChunkActivationQueue()
   ready = false
   running = false
   last = 0

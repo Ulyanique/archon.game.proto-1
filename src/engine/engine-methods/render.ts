@@ -52,6 +52,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   updateTerminalsGlow(X.now)
   // мир
   X.world.update(P.pos.x, P.pos.z, ui ? 0 : 1)
+  this.chunkActivations.update(ui ? 0 : 1)
   X.world.updateFires(dt)
   X.atmo.storm = smooth(0.2, 0.55, noise2(s.time * 0.05, 3.3)) * 0.8
   const rad = radAt(P.pos.x, P.pos.z)
