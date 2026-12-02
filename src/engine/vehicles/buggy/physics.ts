@@ -1,7 +1,8 @@
 import { driveDemand } from './demand'
 import * as THREE from 'three'
-import { Physics, RAPIER } from '../../physics'
-import { BUGGY, BUGGY_LAYOUT, WHEELS } from './config'
+import { Physics } from '../../physics'
+import { BUGGY, WHEELS } from './config'
+import { createBuggyChassis } from './chassis-colliders'
 
 export interface DrivingInput {
   throttle: number
@@ -21,70 +22,11 @@ export interface BuggyDriveSave {
   wheels?: BuggyWheelSave[]
 }
 export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw = 0, restored: BuggyDriveSave = {}) {
-  const body = phys.world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(x, y, z)
-      .setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw))
-      .setCanSleep(true)
-      .setCcdEnabled(true)
-      .setLinearDamping(0.035)
-      .setAngularDamping(0.08),
-  )
-  // Separate cabin, narrow nose and rear engine: a full-width/full-length box
-  // used to occupy the wheel wells and catch the landing before the tyres could.
-  phys.own(
-    phys.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(0.64, 0.19, 0.73)
-        .setTranslation(0, 0, -0.12)
-        .setMassProperties(
-          535,
-          { x: 0, y: 0, z: 0.1 },
-          { x: (535 * (0.9 ** 2 + 3.12 ** 2)) / 12, y: (535 * (1.53 ** 2 + 3.12 ** 2)) / 12, z: (535 * (1.53 ** 2 + 0.9 ** 2)) / 12 },
-          { x: 0, y: 0, z: 0, w: 1 },
-        ),
-      body,
-    ),
-    { kind: 'vehicle' },
-  )
-  for (const [hx, hy, hz, x, y, z, mass] of [
-    [0.27, 0.12, 0.48, 0, -0.07, 1.09, 0],
-    [0.34, 0.22, 0.36, 0, 0.02, -1.2, 140],
-    [0.27, 0.1, 0.45, 0, -0.12, -0.9, 40],
-    [0.64, 0.035, 0.48, 0, 1.06, -0.35, 20],
-    [0.57, 0.045, 0.04, 0, -0.1, 1.715, 0],
-    [0.55, 0.045, 0.04, 0, -0.08, -1.67, 0],
-  ])
-    phys.own(phys.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setMass(mass), body), {
-      kind: 'vehicle',
-    })
-  const driverCollider = phys.own(
-    phys.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(0.16, 0.28, 0.17).setTranslation(BUGGY_LAYOUT.driverX, 0.27, BUGGY_LAYOUT.seatZ).setMass(0),
-      body,
-    ),
-    { kind: 'vehicle' },
-  )
+  const { body, driverCollider, tyres } = createBuggyChassis(phys, x, y, z, yaw)
   function setDriverPresent(present: boolean) {
     driverCollider.setMass(present ? BUGGY.driverMass : 0)
     body.recomputeMassPropertiesFromColliders()
     for (let i = 0; i < 4; i++) setSpringRates(i)
-  }
-  for (const { a, b, r } of BUGGY_LAYOUT.pillars) {
-    const from = new THREE.Vector3(...a),
-      to = new THREE.Vector3(...b),
-      dir = to.clone().sub(from)
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize())
-    const mid = from.add(to).multiplyScalar(0.5)
-    phys.own(
-      phys.world.createCollider(
-        RAPIER.ColliderDesc.capsule(dir.length() / 2, r)
-          .setTranslation(mid.x, mid.y, mid.z)
-          .setRotation(q)
-          .setMass(0),
-        body,
-      ),
-      { kind: 'vehicle' },
-    )
   }
   const controller = phys.world.createVehicleController(body)
   controller.indexUpAxis = 1
@@ -97,28 +39,14 @@ export function buggyPhysics(phys: Physics, x: number, y: number, z: number, yaw
     controller.setWheelSuspensionCompression(i, BUGGY.compression * normalization)
     controller.setWheelSuspensionRelaxation(i, BUGGY.relaxation * normalization)
   }
-  WHEELS.forEach(([x, y, z], i) => {
-    controller.addWheel({ x, y, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, BUGGY.restLength, BUGGY.wheelRadius)
+  WHEELS.forEach(([wx, wy, wz], i) => {
+    controller.addWheel({ x: wx, y: wy, z: wz }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, BUGGY.restLength, BUGGY.wheelRadius)
     setSpringRates(i)
     controller.setWheelMaxSuspensionTravel(i, BUGGY.travel)
     controller.setWheelMaxSuspensionForce(i, BUGGY.maxForce)
     controller.setWheelFrictionSlip(i, 1.6)
     controller.setWheelSideFrictionStiffness(i, 1)
   })
-  // Reduced side/curb volumes follow suspension; the rays still provide normal rolling support.
-  const tyres = WHEELS.map(([x, y, z]) =>
-    phys.own(
-      phys.world.createCollider(
-        RAPIER.ColliderDesc.cylinder(BUGGY.wheelWidth / 2, BUGGY.wheelRadius * 0.9)
-          .setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2))
-          .setTranslation(x, y - BUGGY.restLength, z)
-          .setMass(0)
-          .setFriction(0),
-        body,
-      ),
-      { kind: 'vehicle' },
-    ),
-  )
   const velocity = new THREE.Vector3(),
     forward = new THREE.Vector3(),
     rotation = new THREE.Quaternion()
