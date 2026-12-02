@@ -81,8 +81,19 @@ export async function runtimeFallQA(page, out) {
           const start = performance.now(),
             result = original(...args),
             ms = performance.now() - start
-          if (method === 'buildPhysicsData')
-            qa.phaseCalls.push({ frame: qa.frame, chunk: args[0]?.key, ms, complete: result, phys: args[0]?.phys })
+          if (method === 'buildPhysicsData') {
+            // This fixture's x=60,z=80 path crosses into forecast chunk 1,1.
+            const chunk = args[0],
+              pathProgress = chunk?.key === '1,1' && qa.frame <= 6
+                ? {
+                    terrainReady: !!chunk.verts && !!chunk.idx,
+                    roadGeometryReady: chunk.roadGeometryReady,
+                    colliderCount: chunk.cols.length,
+                    activationProgress: { ...chunk.physBuild },
+                  }
+                : {}
+            qa.phaseCalls.push({ frame: qa.frame, chunk: chunk?.key, ms, complete: result, phys: chunk?.phys, ...pathProgress })
+          }
           if (ms > 5)
             qa.phaseSpikes.push({
               method,

@@ -72,6 +72,7 @@ while (!ready && terrainTurns < 100) {
 assert.ok(ready && terrainChunk.verts && terrainChunk.idx && terrainChunk.terrainColors && terrainChunk.terrainUv)
 assert.ok(terrainTurns > 16, 'real terrain chunk yields across its mine-subtraction triangle batches')
 assert.ok(terrainChunk.idx!.every((index) => index < terrainChunk.verts!.length / 3))
+
 console.log(
   `CHUNK TERRAIN CUT OK: ${calls} bounded cut turns, bit-identical output; real mine terrain publishes only after ${terrainTurns} work turns`,
 )

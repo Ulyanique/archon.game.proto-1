@@ -1,11 +1,13 @@
 import { createMineTerrainCut, type MineTerrainCut } from '../../subsurface/terrain-cut'
 import * as THREE from 'three'
-import { clipTunnelTerrain } from '../../roads/terrain-cut'
+import { createTunnelTerrainClip } from '../../roads/terrain-cut'
 import { hubGroundMaterial } from '../../ground-surfaces'
 import { mat } from '../../materials'
 import { groundColor, heightAt } from '../../terrain'
 import { Chunk } from '../chunk'
 import { RES, STEP } from '../streaming-resources'
+
+export type TerrainPhaseObserver = (phase: string, elapsedMs: number) => void
 
 type TerrainBuildState = {
   hs: Float32Array
@@ -15,10 +17,22 @@ type TerrainBuildState = {
   nextHeightRow: number
   nextVertexRow: number
   terrainIndices?: Uint32Array
+  tunnelClipTask?: ReturnType<typeof createTunnelTerrainClip>
+  tunnelClipInitialized: boolean
   cutTask?: ReturnType<typeof createMineTerrainCut>
   cutInitialized: boolean
 }
 const builds = new WeakMap<Chunk, TerrainBuildState>()
+
+function measureTerrainPhase<T>(observer: TerrainPhaseObserver | undefined, phase: string, work: () => T): T {
+  if (!observer) return work()
+  const started = performance.now()
+  try {
+    return work()
+  } finally {
+    observer(phase, performance.now() - started)
+  }
+}
 
 function createState(): TerrainBuildState {
   const n1 = RES + 1
@@ -29,6 +43,7 @@ function createState(): TerrainBuildState {
     vertices: new Float32Array(n1 * n1 * 3),
     nextHeightRow: -1,
     nextVertexRow: 0,
+    tunnelClipInitialized: false,
     cutInitialized: false,
   }
 }
@@ -89,18 +104,36 @@ function publishTerrain(c: Chunk, state: TerrainBuildState, cut: MineTerrainCut 
   builds.delete(c)
 }
 
-/** Portal clipping is small; mine subtraction is advanced in bounded triangle batches. */
-function finishTerrain(c: Chunk, state: TerrainBuildState, triangleBudget: number) {
+/** Tunnel clipping and mine subtraction both yield between bounded source-triangle batches. */
+function finishTerrain(c: Chunk, state: TerrainBuildState, triangleBudget: number, observer?: TerrainPhaseObserver) {
+  if (!state.tunnelClipInitialized) {
+    const indices = measureTerrainPhase(observer, 'index-create', createTerrainIndices)
+    state.tunnelClipTask = measureTerrainPhase(
+      observer,
+      'tunnel-clip-init',
+      () => createTunnelTerrainClip(state.vertices, indices),
+    ) ?? undefined
+    if (!state.tunnelClipTask) state.terrainIndices = indices
+    state.tunnelClipInitialized = true
+  }
+  if (state.tunnelClipTask) {
+    if (!measureTerrainPhase(observer, 'tunnel-clip-work', () => state.tunnelClipTask!.process(triangleBudget))) return false
+    state.terrainIndices = state.tunnelClipTask.result!
+    state.tunnelClipTask = undefined
+  }
   if (!state.cutInitialized) {
-    state.terrainIndices = clipTunnelTerrain(state.vertices, createTerrainIndices())
-    state.cutTask = createMineTerrainCut(state.vertices, state.terrainIndices, state.colors, state.uv)
+    state.cutTask = measureTerrainPhase(
+      observer,
+      'mine-cut-init',
+      () => createMineTerrainCut(state.vertices, state.terrainIndices!, state.colors, state.uv),
+    ) ?? undefined
     state.cutInitialized = true
     if (!state.cutTask) {
       publishTerrain(c, state, null)
       return true
     }
   }
-  if (state.cutTask!.process(triangleBudget)) {
+  if (measureTerrainPhase(observer, 'mine-cut-work', () => state.cutTask!.process(triangleBudget))) {
     publishTerrain(c, state, state.cutTask!.result)
     return true
   }
@@ -109,21 +142,23 @@ function finishTerrain(c: Chunk, state: TerrainBuildState, triangleBudget: numbe
 
 /** Advance deterministic terrain/collision data generation by at most `rowBudget`
  * row units. Returns true once authoritative terrain arrays are ready. */
-export function prepareTerrain(c: Chunk, ox: number, oz: number, rowBudget = 8): boolean {
+export function prepareTerrain(c: Chunk, ox: number, oz: number, rowBudget = 8, observer?: TerrainPhaseObserver): boolean {
   if (c.verts && c.idx && c.terrainColors && c.terrainUv) return true
   const state = builds.get(c) ?? createState()
   builds.set(c, state)
   const n1 = RES + 1
-  let work = Math.max(1, Math.floor(rowBudget))
-  while (work > 0 && state.nextVertexRow < n1) {
-    if (state.nextHeightRow <= state.nextVertexRow + 1 && state.nextHeightRow <= n1) {
-      sampleHeightRow(state, state.nextHeightRow++, ox, oz)
-    } else {
-      buildVertexRow(state, state.nextVertexRow++, ox, oz)
+  measureTerrainPhase(observer, 'row-generation', () => {
+    let work = Math.max(1, Math.floor(rowBudget))
+    while (work > 0 && state.nextVertexRow < n1) {
+      if (state.nextHeightRow <= state.nextVertexRow + 1 && state.nextHeightRow <= n1) {
+        sampleHeightRow(state, state.nextHeightRow++, ox, oz)
+      } else {
+        buildVertexRow(state, state.nextVertexRow++, ox, oz)
+      }
+      work--
     }
-    work--
-  }
-  if (state.nextVertexRow === n1) finishTerrain(c, state, Math.max(64, Math.floor(rowBudget) * 8))
+  })
+  if (state.nextVertexRow === n1) finishTerrain(c, state, Math.max(64, Math.floor(rowBudget) * 8), observer)
   return !!c.verts && !!c.idx && !!c.terrainColors && !!c.terrainUv
 }
 

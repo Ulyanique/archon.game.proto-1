@@ -41,9 +41,11 @@
   уже готовое покрытие повторно не создаётся. До emergency normal streamer поэтапно
   строит физические данные приоритетного предсказанного пути и остальные pinned зоны.
   Terrain height/color rows делятся на 16 work units за budget turn; физическая
-  активация добавляет не более 16 collider owners за turn, и чанк не считается
-  готовым, пока не созданы все terrain/road/mine/static-prop colliders. Отмена
-  частичной активации удаляет все добавленные owners. Пустые road/mine datasets тоже
+  активация добавляет не более 16 collider owners за turn и после первого owner
+  делает мягкую проверку ~2 мс между владельцами; один Rapier collider call
+  непредсказуемой длительности не прерывается. Чанк не считается готовым, пока не
+  созданы все terrain/road/mine/static-prop colliders. Отмена частичной активации
+  удаляет все добавленные owners. Пустые road/mine datasets тоже
   помечаются рассчитанными и не пересчитываются на каждом turn. Визуальный чанк
   продвигается отдельно: terrain→roads→mine meshes→не более 12 specs→материальные
   merge batches по 32→lights/fire. Физические зоны обрабатываются раньше косметики.
@@ -104,11 +106,62 @@ terrain чанк глубокой шахты, поэтому эти fall timings
 **121 × максимум 17 исходных треугольников** и сравнивает vertices/indices/colors/UV
 побитово с синхронным compatibility facade.
 
-В профиле оставшийся заметный единичный пункт — `road-data` **6,5 мс** на одной
-prefetched physical chunk; текущий разрез дороги ещё формируется целиком. Это
-следующий измеренный кандидат на incremental geometry. Collision generation и
-Rapier collider creation остаются синхронными внутри отдельных prepare phases; не
-заявляю исчезновения рывков.
+В профиле оставшийся заметный единичный пункт был `road-data` **6,5 мс** на одной
+prefetched physical chunk. Теперь mesh builder дороги — resumable generator:
+обычная физическая подготовка и визуальная сборка чанка продвигают не более одного
+segment, junction triangle или material-buffer finalization work item за вызов.
+Внутренние массивы остаются приватными; только
+после окончания всех segments и принадлежащих чанку junction triangles публикуется
+`roadGeometryReady`, и только тогда activation может создавать road colliders.
+Сегменты по-прежнему имеют одного владельца по midpoint; общий junction patch
+создаёт только owning chunk, а cuts/crown продолжают учитывать соседние junctions.
+Синхронный facade сохранён для warm/emergency boundaries и теста эквивалентности.
+`tests/road-geometry-incremental.ts` проходит точное сравнение material/solid/
+vertices/indices с facade, включая промежуточную неготовность и отсутствие
+доступных частичных road arrays.
+
+В повторном software-Chromium flight QA после финального разбиения (production
+fixedStep, по 355 шагов на режим, один прогон) observer измерил `road-data`:
+cold-starved emergency — 2 вызова, max **0,8 мс**; cold-streamed — 292 вызова,
+max **0,4 мс**; prefetched — 219 вызовов, max **0,2 мс**. В обычном рендерном
+`roads` phase max был **0,2 мс** на 5 вызовах. Для сравнительной точки исходный
+профиль показывал `road-data` до **6,5 мс** в одном вызове. Это наблюдение в ином
+прогоне/постановке, не строгий контрольный benchmark и не доказательство
+FPS-прироста. QA modes завершили физическое приземление без ошибок; max отдельного
+`World.update` в этом повторе составил 1,2 / 2,4 / 2,6 мс соответственно, также не
+hardware-FPS guarantee.
+
+Поздний road-step observer pass (`preview/road-step-profiling/report.json`) дал
+errors=[]; cold-streamed/prefetched — 0 emergency, max `World.update` 2,2 / 2,3 мс,
+`road-data` max 1,7 мс на 343 вызовах / 0,2 мс на 273 вызовах. Единственный road step
+≥1 мс — segment `archive:107` за 1,6 мс. Cold-starved emergency completions
+11,7 / 4,0 мс остались отдельным fallback вне `World.update`. Предыдущий пик
+`road-data` 11,1 мс в этом прогоне не воспроизвёлся; выборка шумная и не является
+controlled benchmark. Observer активен только при установленном `physicsBuildObserver`
+(QA), production path без observer не меняет геометрию. Node-профиль реальной сети
+показал, что `archive:107` — короткий surface-сегмент 1,12 м без junction cuts;
+повторные прогоны дали 0,116–0,255 мс и один выброс 3,544 мс, а все 24 chunk-owner
+сборки реальной сети (709 surface-сегментов, 0 bridge/tunnel) уложились <0,87 мс.
+После этого builder получил только allocation-микрооптимизации (прямой push без
+промежуточных массивов, кэш crown, переиспользование paint endpoints, цикл identity
+indices); SHA-256 по всем chunk-owner vertices/indices до/после совпал. Это не
+доказывает цену QA-шага 1,6 мс и не является controlled benchmark.
+
+Одна work item может быть сама неделимой и дорогой (например, сегмент моста);
+это счётчик операций, не millisecond/update budget. Для обычной активации добавлена
+мягкая остановка между collider owners при ~2 мс. В отдельном Chromium run после
+этого порога фаза `activate-colliders` достигла 2,1 / 4,9 / 2,6 мс
+(cold-starved / cold-streamed / prefetched); один Rapier collider не прерывается,
+поэтому 2 мс — точка проверки, не верхняя граница. В этих fall modes физическое
+приземление завершилось, failures/errors пусты; emergency coverage вызывалась 2 / 1 /
+0 раз. Это один шумный прогон, не вывод о регрессии/улучшении относительно иных
+постановок. Emergency collider creation по-прежнему синхронен; на насыщенном хабе
+однократный `ensurePhysicsCoverage` в CPU probe занимал **10–75 мс** на чанк, в
+первом проходе включая cold initialization. Это отдельный fallback, не цена
+обычного update, но он остаётся существенным источником hitch.
+
+Collision generation и Rapier collider creation содержат синхронные участки;
+холодный fallback способен дать hitch. Не заявляю исчезновения рывков.
 
 Динамический `onActivate` больше не делает один синхронный проход по сотням specs:
 в очереди он только создаёт per-chunk generator, реальные модели/пропы создаются
@@ -127,7 +180,16 @@ builder, merge, renderer/GPU или synchronous emergency fallback. Разбро
 холодным случаем: **1 чанк / 23,3 мс** в последнем driving QA (13,2 мс в
 предыдущем инструментированном прогоне; 9,9–14,1 мс были ещё ранними измерениями).
 Эта sync collision fallback всё ещё способна заметно превысить кадр и не считается
-бюджетированной бесплатно.
+бюджетированной бесплатно. В дополнительном повторе `buggy-jump-qa.mjs`
+(software Chromium, 355 шагов на режим) cold-starved вызвал два покрытия за **10,2 / 4,8 мс**;
+первый вызов на frame 5 разложился на `buildPhysicsData` **9,7 мс**, включая
+`terrain-data` **6,5 мс** и `activate-colliders` **2,4 мс**. Обычный
+`World.update` в том же прогоне достиг максимумов **1,5 / 2,5 / 2,8 мс**
+(cold-starved / cold-streamed / prefetched); в двух последних режимах emergency
+completions было 0, все режимы приземлились, `errors=[]`. Это отдельная шумная
+постановка, не controlled benchmark: замер полного emergency не эквивалентен
+`World.update`, а неделимые terrain/Rapier вызовы сохраняются.
+
 Дальнейшая открытая работа — `activatePhys` дорогих насыщенных статическими объектами
 чанков (наблюдалось около 15 мс) и надёжная повторная cold-start серия/профиль на
 целевом железе; worker collision generation без шага через дырку не реализована.

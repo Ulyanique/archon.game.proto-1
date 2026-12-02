@@ -5,16 +5,24 @@ import { surfaceForMaterial } from '../../surfaces'
 import { Chunk } from '../chunk'
 import type { World } from '../streaming'
 
+export const COLLIDER_ACTIVATION_SOFT_BUDGET_MS = 2
+
 /** Advance collider construction by at most `colliderBudget` actual colliders.
  * The chunk remains unavailable to physics queries until every terrain, road, mine
  * and static-prop collider is active. Emergency callers use the unbounded default;
  * ordinary streaming spends a bounded batch per update turn.
  */
-export function WorldActivatePhys(this: World, c: Chunk, colliderBudget = Infinity): boolean {
+export function WorldActivatePhys(this: World, c: Chunk, colliderBudget = Infinity, timeBudgetMs = Infinity): boolean {
+  // Never let an incomplete resumable road build look like an empty, ready road set.
+  if (!c.roadGeometryReady) return false
   const P = this.phys,
-    progress = c.physBuild
+    progress = c.physBuild,
+    started = Number.isFinite(timeBudgetMs) ? performance.now() : 0
   let spent = 0
-  const exhausted = () => spent >= colliderBudget
+  // Elapsed time is a soft between-collider yield point; Rapier calls themselves
+  // are non-preemptible and may exceed it. Always finish only after all owners exist.
+  const exhausted = () =>
+    spent >= colliderBudget || (spent > 0 && Number.isFinite(timeBudgetMs) && performance.now() - started >= timeBudgetMs)
   const add = (collider: Chunk['cols'][number]) => {
     c.cols.push(collider)
     spent++

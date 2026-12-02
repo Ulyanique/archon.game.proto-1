@@ -211,6 +211,7 @@ X.world = {
   physReady: () => true,
   warm: () => {},
   preparePhysics: () => true,
+  preparePhysicsPath: () => true,
   cancelPhysicsPreparation: () => {},
   physicsCoverageReady: () => true,
 } as unknown as typeof X.world

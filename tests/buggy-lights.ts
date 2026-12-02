@@ -103,6 +103,7 @@ X.interactables = []
 X.phys.staticBox(0, -0.1, 0, 200, 0.1, 200, 0, { kind: 'terrain' })
 X.world = {
   preparePhysics: () => true,
+  preparePhysicsPath: () => true,
   cancelPhysicsPreparation: () => {},
   physicsCoverageReady: () => true,
   warm: () => {},

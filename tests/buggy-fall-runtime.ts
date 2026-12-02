@@ -50,7 +50,8 @@ assert.deepEqual(physicsChunkBounds(0, 0, 2, -64, 64), { minX: -2, maxX: 0, minZ
   assert.ok(chunk.phys && !chunk.rendered)
   assert.equal(chunk.group.children.length, 0)
   const colliderHandles = chunk.cols.map((collider) => collider.handle)
-  for (let i = 0; i < 240 && !chunk.rendered; i++) X.world.update(60, 80, 1)
+  let visualTurns = 0
+  for (; visualTurns < 2000 && !chunk.rendered; visualTurns++) X.world.update(60, 80, 1)
   assert.ok(chunk.rendered && chunk.group.children.length > 0, 'visual promotion completes after bounded physics-first phases')
   assert.equal(chunk.phys, true)
   assert.ok(
@@ -61,7 +62,12 @@ assert.deepEqual(physicsChunkBounds(0, 0, 2, -64, 64), { minX: -2, maxX: 0, minZ
   X.phys.world.free()
 }
 const reports = []
-for (const prefetched of [false, true])
+const streamingModes = [
+  { name: 'cold-starved', streamed: false, warmRadius: 0 },
+  { name: 'cold-streamed', streamed: true, warmRadius: 0 },
+  { name: 'prefetched', streamed: true, warmRadius: 1 },
+] as const
+for (const mode of streamingModes)
   for (const [axis, direction] of [
     ['x', 1],
     ['x', -1],
@@ -94,7 +100,7 @@ for (const prefetched of [false, true])
     body.setTranslation(origin, true)
     body.setLinvel({ x: axis === 'x' ? 22 * direction : 0, y: -8, z: axis === 'z' ? 22 * direction : 0 }, true)
     syncBuggy()
-    X.world.warm(origin.x, origin.z, prefetched ? 1 : 0)
+    X.world.warm(origin.x, origin.z, mode.warmRadius)
     const ensure = X.world.ensurePhysicsCoverage.bind(X.world)
     let completions = 0,
       calls = 0,
@@ -113,7 +119,7 @@ for (const prefetched of [false, true])
     // Deliberately starve the incremental streamer. Once flight starts the immediate
     // collision safety net must cover boundaries in either direction without an anchor.
     for (let i = 0; i < 120; i++) {
-      if (prefetched) X.world.update(X.player.pos.x, X.player.pos.z, 1)
+      if (mode.streamed) X.world.update(X.player.pos.x, X.player.pos.z, 1)
       const before = { ...body.linvel() },
         p0 = { ...body.translation() }
       stepBuggy(1 / 60)
@@ -129,8 +135,9 @@ for (const prefetched of [false, true])
       assert.ok(loss >= 0 && loss < 0.06, 'only finite runtime air drag, no sudden horizontal brake')
       assert.ok(body.translation().y < p0.y - 0.1, 'no duplicate frozen frame in a fall')
     }
-    if (prefetched) assert.equal(completions, 0, 'ordinary prefetched flight never needs synchronous completion')
-    else assert.ok(completions > 0 && calls > 0, 'test must actually encounter a cold chunk boundary')
+    if (mode.streamed)
+      assert.equal(completions, 0, `${mode.name} ${axis}/${direction} flight must stream the next owner before its boundary; got ${completions}`)
+    else assert.ok(completions > 0 && calls > 0, 'starved control must actually encounter a cold chunk boundary')
     const boundaryCompletions = completions
     assert.ok(Math.abs(body.translation()[axis] - origin[axis]) > 40)
     // Force a wholly missing landing region AFTER real flight started. Completing
@@ -158,7 +165,8 @@ for (const prefetched of [false, true])
     assert.ok(body.linvel().y > -5, 'the actual collision must arrest the severe drop, not fall through terrain')
     assert.ok(completions < 12, 'bounded data, not unbounded synchronous world preparation')
     reports.push({
-      prefetched,
+      mode: mode.name,
+      prefetched: mode.warmRadius > 0,
       boundaryCompletions,
       axis,
       direction,
@@ -177,6 +185,6 @@ for (const prefetched of [false, true])
     X.phys.world.free()
   }
 console.log(
-  'BUGGY RUNTIME FALL OK: 4 directions × cold/prefetched, cold boundaries, continuous gravity/velocity, real terrain landing, bounded emergency coverage',
+  'BUGGY RUNTIME FALL OK: 4 directions × starved/cold-streamed/prefetched, cold boundaries, continuous gravity/velocity, real terrain landing, bounded emergency coverage',
   JSON.stringify(reports),
 )

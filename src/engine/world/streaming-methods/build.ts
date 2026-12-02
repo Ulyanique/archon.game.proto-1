@@ -179,7 +179,7 @@ export function WorldBuild(this: World, c: Chunk, operationBudget = Infinity): b
           state.stage = 'roads'
           break
         case 'roads':
-          buildRoads(c)
+          if (!buildRoads(c, true, 1)) break
           state.stage = 'water'
           break
         case 'water':

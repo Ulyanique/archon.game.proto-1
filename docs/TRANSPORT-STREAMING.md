@@ -181,18 +181,67 @@
   `World.update(…,1)` остаётся поэтапным: terrain rows, максимум 16 collider owners,
   roads, water, mine meshes, до 12 specs с мягким пределом 3 мс на пакет,
   32-geometry merge batches и fire batches проходят отдельными turns; вычитание
-  поверхности шахты разбито на ≤128 source triangles при rowBudget=16. Частичный
-  terrain cut/collider set не считается готовым. Один тяжелый spec builder может
-  превысить soft limit. Физические запросы с прогнозируемого пути обслуживаются
-  раньше косметики.
+  поверхности шахты разбито на ≤128 source triangles при rowBudget=16; portal tunnel
+  clipping теперь тоже возобновляемое, с тем же лимитом source triangles и точным
+  сохранением порядка маски. Synchronous facade остаётся для явных warm/emergency
+  boundaries; incremental test сравнивает 240 triangles с facade побитово. В текущем
+  Chromium QA procedural network не содержит tunnel segments, поэтому измеримый
+  runtime выигрыш от этого изменения не заявляется. Частичный terrain cut/collider set
+  не считается готовым. Один тяжелый spec builder может
+  превысить soft limit. Текущая ячейка игрока остаётся первой, но forecast-коридор
+  может обогнать дальние ячейки широкого `physR` кольца, чтобы прогреть путь до подхода;
+  проверка coverage и аварийное достраивание остаются неизменными.
   Dynamic content после физической активации выдаётся отдельной честной
   `ChunkActivationQueue` по одной модели/задаче за render turn и отменяется при
-  выгрузке владельца. `preparePhysics` только объявляет запрос. Измерения см.
-  `BUGGY-FALL-CONTINUITY.md`: latest cold-streamed fall — 0 emergency, max отдельного
-  `World.update` 7,0 мс; prepared — 0 emergency/max 7,8 мс; deliberate starved fallback
-  7,4/5,6 мс; driving fault injection 23,3 мс в последнем повторе (13,2 мс ранее).
-  Отдельный `road-data` phase достигал 6,5 мс. Это не wall-clock GPU frame profile; остаются
-  неделимые тяжёлые фазы и полная цена emergency; CPU hitch не гарантированно закрыт.
+  выгрузке владельца. `preparePhysics` только объявляет запрос. Для багги теперь
+  передаётся отрезок от текущего положения до 1,5-секундного forecast target:
+  `projectedPathChunkPriority` ставит ближний chunk на траектории раньше дальней
+  точки и откладывает боковые chunks; размер pin-области не увеличен. Это только
+  порядок, не readiness/latency guarantee. Chromium diagnostics показала узкое место:
+  в cold-streamed terrain target chunk был готов на frame 5, но `roadGeometryReady` — нет.
+  Для near-path chunk теперь road geometry продвигается параллельно с terrain через
+  детерминированные generator steps; физические colliders и `phys=true` всё равно
+  публикуются только после полной road/terrain сборки. Для этого коридора допускается
+  больший ограниченный road batch и 3 мс soft activation budget; остальные chunks
+  сохраняют обычные лимиты. В двух последовательных 355-step Chromium QA cold-streamed
+  и prefetched прошли с 0 emergency completions, все багги приземлились; max
+  `World.update` составил 2,3/2,6 мс для cold-streamed и 2,1/2,1 мс для prefetched.
+  Дополнен runtime-тест: cold-streamed без pre-warm прошёл границы x±/z± без emergency;
+  starved control по-прежнему вызывает fallback. Это promising, но шумный QA результат,
+  не controlled benchmark и не гарантия отсутствия hitch. Измерения см. `BUGGY-FALL-CONTINUITY.md`:
+  исходный cold-streamed — 0 emergency, max отдельного `World.update` 7,0 мс;
+  prepared — 0 emergency/max 7,8 мс; deliberate starved fallback 7,4/5,6 мс;
+  driving fault injection 23,3 мс в последнем повторе (13,2 мс ранее).
+  После incremental road builder отдельный повторный browser profile показал
+  `road-data` max 0,8 / 0,4 / 0,2 мс (cold-starved / cold-streamed / prefetched;
+  соответственно 2 / 292 / 219 вызовов; один run). Исходный разовый замер был
+  6,5 мс. Это не строгий сравнительный benchmark и не wall-clock GPU frame profile;
+  остаются неделимые тяжёлые фазы и полная цена emergency, CPU hitch не исключён.
+  Дополнительный software-Chromium повтор подтвердил те же режимные свойства:
+  все багги приземлились, cold-streamed/prefetched — 0 emergency, cold-starved —
+  два fallback завершения за 10,2 / 4,8 мс; max `World.update` в этом отдельном
+  прогоне 1,5 / 2,5 / 2,8 мс соответственно. Это не controlled benchmark;
+  отдельный emergency-вызов не входит в стоимость `World.update`. В новом observer-enabled
+  Chromium pass после resumable tunnel-clip cold-streamed/prefetched снова имели 0 emergency,
+  все приземлились, errors=[]; row-generation max был 1,9 / 0,9 мс, но общие max
+  `World.update` составили 12,9 / 5,1 мс (cold-streamed / prefetched) в шумной
+  instrumented выборке. `terrain-tunnel-clip-work` не вызывался: network этой постановки
+  не содержит tunnel routes; runtime performance gain не выводится. В том же QA один
+  `road-data` вызов для chunk `3,0` занял 11,1 мс и совпал с `World.update` 12,9 мс;
+  это следующий concrete profiling target (не доказанная цена одного segment step,
+  замер шумный). В следующем road-step observer pass тот же QA сценарий дал errors=[];
+  cold-streamed/prefetched — 0 emergency, max `World.update` 2,2 / 2,3 мс, `road-data`
+  max 1,7 / 0,2 мс; единственный road step ≥1 мс — segment `archive:107` за 1,6 мс.
+  Пик 11,1 мс не воспроизвёлся; это шумная instrumented выборка, не controlled
+  benchmark. Детали и отдельные timings — в `BUGGY-FALL-CONTINUITY.md`. Экспериментальное снижение terrain work
+  только в path corridor с 16 до 8/12 units вызвало emergency completion в cold-streamed
+  x/+ runtime регрессии; 14 units прошло runtime, но два Chromium повтора были шумными
+  (max `World.update` 3,0 и 15,3 мс). Без убедимого выигрыша и с меньшим запасом
+  подготовки оставлено исходные 16 units. Prototype column-sliced terrain rows с
+  1,5 мс мягким yield и bit-exact сравнением массивов прошёл runtime во всех четырёх
+  направлениях, но Chromium получил один cold-streamed emergency и terrain-data phase
+  23,5 мс. Prototype удалён; перед повтором этой идеи нужна incremental финализация
+  terrain cut и новая проверка readiness.
 - Незанятое багги за 110 м остаётся dormant с отключённым телом; pin отменяется.
   Дальний dormant reset очищает готовность: возвращение сначала использует общий
   budget и проверку покрытия, затем активирует тело только над подготовленной

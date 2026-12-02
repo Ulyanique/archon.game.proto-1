@@ -14,6 +14,8 @@ export class Chunk {
   cols: Collider[] = []
   roadGeometry: RoadGeometry[] = []
   roadGeometryReady = false
+  roadGeometryBuild: Generator<void, RoadGeometry[], void> | null = null
+  roadRendered = false
   mineGeometry: MineMesh[] = []
   mineGeometryReady = false
   physBuild = { terrain: false, road: 0, mine: 0, spec: 0 }

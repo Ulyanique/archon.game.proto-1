@@ -20,6 +20,7 @@ async function setup(x = 0, z = 0) {
   X.world = {
     warm: () => {},
     preparePhysics: () => true,
+    preparePhysicsPath: () => true,
     cancelPhysicsPreparation: () => {},
     physReady: () => true,
     physicsCoverageReady: (...args: number[]) => {

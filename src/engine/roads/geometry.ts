@@ -10,21 +10,25 @@ export interface RoadGeometry {
   indices: Uint32Array
   solid: boolean
 }
+export type RoadGeometryStepObserver = (phase: string, elapsedMs: number, detail?: string) => void
 /** Pure mesh builder shared by renderer, Rapier and synthetic engineering tests. Coordinates are world metres. */
-export function roadGeometry(
+export function* createRoadGeometrySteps(
   segments: readonly RoadSegment[],
-  height = naturalHeightAt,
+  height: (x: number, z: number) => number = naturalHeightAt,
   junctions: readonly RoadJunction[] = [],
   ownsJunction: (j: RoadJunction) => boolean = () => true,
-): RoadGeometry[] {
+  observer?: RoadGeometryStepObserver,
+): Generator<void, RoadGeometry[], void> {
   const data = new Map<RoadMaterial, number[]>()
-  const push = (m: RoadMaterial, v: number[]) => {
+  const push = (m: RoadMaterial, ...v: number[]) => {
     const a = data.get(m) ?? []
     a.push(...v)
     data.set(m, a)
   }
-  const quad = (m: RoadMaterial, a: number[], b: number[], c: number[], d: number[]) => push(m, [...a, ...c, ...b, ...a, ...d, ...c])
+  const quad = (m: RoadMaterial, a: number[], b: number[], c: number[], d: number[]) =>
+    push(m, a[0], a[1], a[2], c[0], c[1], c[2], b[0], b[1], b[2], a[0], a[1], a[2], d[0], d[1], d[2], c[0], c[1], c[2])
   for (const s of segments) {
+    const started = observer ? performance.now() : 0
     let from = 0,
       to = 1
     for (const j of junctions) {
@@ -34,7 +38,11 @@ export function roadGeometry(
         to = Math.min(to, cut.to)
       }
     }
-    if (to - from < 1e-8) continue
+    if (to - from < 1e-8) {
+      if (observer) observer('segment-skip', performance.now() - started, s.id)
+      yield
+      continue
+    }
     const dx = (s.b.x - s.a.x) / s.length,
       dz = (s.b.z - s.a.z) / s.length,
       nx = -dz,
@@ -50,21 +58,25 @@ export function roadGeometry(
       s.a.z + dz * s.length * t + offset(t, 'z') * side,
     ]
     const floor = 0.06,
-      half = s.width / 2
+      half = s.width / 2,
+      crownCache = new Map<number, number>()
     const crown = (t: number) => {
-      const p = at(t, 0)
-      return (
-        0.045 * junctions.reduce((v, j) => Math.min(v, Math.max(0, Math.min(1, (Math.hypot(p[0] - j.x, p[2] - j.z) - j.reach) / 8))), 1)
-      )
+      let v = crownCache.get(t)
+      if (v === undefined) {
+        const p = at(t, 0)
+        v = 0.045 * junctions.reduce((acc, j) => Math.min(acc, Math.max(0, Math.min(1, (Math.hypot(p[0] - j.x, p[2] - j.z) - j.reach) / 8))), 1)
+        crownCache.set(t, v)
+      }
+      return v
     }
     let paintFrom = from,
       paintTo = to
+    const startPoint = at(from, 0),
+      endPoint = at(to, 0)
     for (const j of junctions) {
-      const start = at(from, 0),
-        end = at(to, 0),
-        limit = j.reach + 3
-      const da = Math.hypot(start[0] - j.x, start[2] - j.z),
-        db = Math.hypot(end[0] - j.x, end[2] - j.z)
+      const limit = j.reach + 3,
+        da = Math.hypot(startPoint[0] - j.x, startPoint[2] - j.z),
+        db = Math.hypot(endPoint[0] - j.x, endPoint[2] - j.z)
       if (da < limit) paintFrom = Math.max(paintFrom, from + (limit - da) / s.length)
       if (db < limit) paintTo = Math.min(paintTo, to - (limit - db) / s.length)
     }
@@ -105,8 +117,11 @@ export function roadGeometry(
       if (followGrade) q.multiply(pitch)
       g.applyQuaternion(q)
       g.translate(...(at(t, side, up) as [number, number, number]))
-      const n = g.toNonIndexed()
-      push(m, Array.from(n.attributes.position.array))
+      const n = g.toNonIndexed(),
+        positions = n.attributes.position.array as ArrayLike<number>,
+        target = data.get(m) ?? []
+      for (let i = 0; i < positions.length; i++) target.push(positions[i])
+      data.set(m, target)
       g.dispose()
       n.dispose()
     }
@@ -141,25 +156,59 @@ export function roadGeometry(
         box('concrete', t, 0, 4.8, s.width + 2.4, 0.8, 0.8)
       }
     }
+    if (observer) observer('segment', performance.now() - started, s.id)
+    yield
   }
   for (const j of junctions) {
-    if (!ownsJunction(j)) continue
+    if (!ownsJunction(j)) {
+      if (observer) observer('junction-skip', 0, `${j.x},${j.z}`)
+      yield
+      continue
+    }
     const at = (p: { x: number; y: number; z: number }, up: number) => [p.x, p.y + up, p.z]
     for (let i = 0; i < j.asphalt.length; i++) {
-      const k = (i + 1) % j.asphalt.length,
+      const started = observer ? performance.now() : 0,
+        k = (i + 1) % j.asphalt.length,
         a = j.asphalt[i],
         b = j.asphalt[k]
-      push('asphalt', [...at(j, 0.06), ...at(b, 0.06), ...at(a, 0.06)])
+      const centre = at(j, 0.06),
+        next = at(b, 0.06),
+        current = at(a, 0.06)
+      push('asphalt', centre[0], centre[1], centre[2], next[0], next[1], next[2], current[0], current[1], current[2])
       if (!a.opening) quad('shoulder', at(a, 0.06), at(j.shoulder[i], 0), at(j.shoulder[k], 0), at(b, 0.06))
       // Do not paint a stripe across an incoming carriageway. Only the connected kerb return.
       if (!a.opening)
         quad('marking', at(j.paintInner[i], 0.072), at(j.paintOuter[i], 0.072), at(j.paintOuter[k], 0.072), at(j.paintInner[k], 0.072))
+      if (observer) observer('junction-triangle', performance.now() - started, `${j.x},${j.z}:${i}`)
+      yield
     }
   }
-  return [...data].map(([material, vertices]) => ({
-    material,
-    vertices: new Float32Array(vertices),
-    indices: Uint32Array.from({ length: vertices.length / 3 }, (_, i) => i),
-    solid: material !== 'marking',
-  }))
+  const output: RoadGeometry[] = []
+  for (const [material, vertices] of data) {
+    const started = observer ? performance.now() : 0,
+      indices = new Uint32Array(vertices.length / 3)
+    for (let i = 0; i < indices.length; i++) indices[i] = i
+    output.push({
+      material,
+      vertices: new Float32Array(vertices),
+      indices,
+      solid: material !== 'marking',
+    })
+    if (observer) observer('material-finalize', performance.now() - started, material)
+    yield
+  }
+  return output
+}
+
+/** Synchronous facade retained for explicit startup boundaries and equivalence tests. */
+export function roadGeometry(
+  segments: readonly RoadSegment[],
+  height = naturalHeightAt,
+  junctions: readonly RoadJunction[] = [],
+  ownsJunction: (j: RoadJunction) => boolean = () => true,
+): RoadGeometry[] {
+  const steps = createRoadGeometrySteps(segments, height, junctions, ownsJunction)
+  let result = steps.next()
+  while (!result.done) result = steps.next()
+  return result.value
 }

@@ -40,13 +40,31 @@ w.update(0, 0, 0)
 assert.equal(w.chunks.size, 1, 'cancel releases distant pinned chunks even with zero build budget')
 w.clearAll()
 assert.equal(p.owners.size, 0)
-// A moving buggy can boost its projected path above cosmetic/player-radius work.
+// A forecast receives a physics turn before cosmetic work, but not before current player coverage.
 w.preparePhysics('high-speed-path', 100, 100, 1, -0.5)
 w.update(0, 0, 1)
-assert.ok(w.chunks.has('1,1'), 'high-priority forecast starts the future collision chunk first')
-assert.ok(!w.chunks.get('1,1')!.rendered, 'forecast performs bounded physics work, not a synchronous visual build')
+assert.ok(w.chunks.has('0,0'), 'immediate player physics outranks a distant forecast')
+assert.ok(!w.chunks.get('0,0')!.rendered, 'physics preparation does not synchronously build visuals')
+w.clearAll()
+// For a moving vehicle, advance the near/current corridor chunk before the far forecast cell.
+w.viewR = 0
+w.physR = 0
+w.preparePhysicsPath('swept-path', 60, 32, 100, 32, 1, -0.5)
+w.update(32, 32, 1)
+assert.ok(w.chunks.has('0,0'), 'path scheduling starts with the first chunk along the trajectory')
+assert.ok(!w.chunks.has('1,0'), 'a farther forecast cell cannot monopolize the first preparation turn')
 w.clearAll()
 assert.equal(p.owners.size, 0)
+// The path-axis chunk must beat a side cell that is closer to the segment start.
+w.viewR = 2
+w.physR = 2
+w.ensurePhysicsCoverage(60, 80, 0)
+w.preparePhysicsPath('distant-path', 60, 80, 93, 80, 1, -0.5)
+w.update(60, 80, 1)
+assert.ok(w.chunks.get('0,1')!.phys, 'the current player cell remains physics-ready')
+assert.ok(w.chunks.has('1,1'), 'the next chunk on the flight path advances first')
+assert.ok(!w.chunks.has('0,0'), 'a lateral margin cell cannot starve the projected path')
+w.clearAll()
 // Partial collider batches are not query-ready and are fully released on cancellation.
 w.viewR = 0
 w.physR = 0
