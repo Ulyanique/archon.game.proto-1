@@ -1,10 +1,9 @@
-import { physicsChunkBounds, projectedPathChunkPriority } from './physics-footprint'
-import { buildTerrain, prepareTerrain } from './chunk-build/terrain'
-import { buildRoads } from '../roads/render'
-import { buildSubsurface } from '../subsurface/render'
+import { physicsChunkBounds } from './physics-footprint'
 import { COLLIDER_ACTIVATION_SOFT_BUDGET_MS, WorldActivatePhys } from './streaming-methods/activate-phys'
 import { WorldBuild } from './streaming-methods/build'
+import { WorldBuildPhysicsData } from './streaming-methods/build-physics'
 import { WorldDeactivatePhys } from './streaming-methods/deactivate-phys'
+import { planChunkUpdates, type PreparationPin } from './streaming-methods/update-plan'
 import { WorldUpdateFires } from './streaming-methods/update-fires'
 import * as THREE from 'three'
 import { Physics } from '../physics'
@@ -22,10 +21,7 @@ export class World {
   physR = 2
   onActivate: (c: Chunk) => void = () => {}
   onDeactivate: (c: Chunk) => void = () => {}
-  private preparations = new Map<
-    string,
-    { cx: number; cz: number; r: number; priority: number; fromX: number; fromZ: number; toX: number; toZ: number }
-  >()
+  private preparations = new Map<string, PreparationPin>()
   private shadows = true
   /** Optional build-phase telemetry for QA; unset in gameplay. */
   buildPhaseObserver: ((chunk: Chunk, phase: string, elapsedMs: number) => void) | null = null
@@ -55,48 +51,6 @@ export class World {
     return complete
   }
 
-  /** Prepare only data required by terrain/road/mine collision. Rendering is deferred
-   * to the ordinary update budget, so emergency continuity does not also build meshes. */
-  private buildPhysicsData(
-    c: Chunk,
-    terrainRowBudget = Infinity,
-    colliderBudget = Infinity,
-    roadWorkBudget = terrainRowBudget === Infinity ? Infinity : 1,
-    activationTimeBudget = terrainRowBudget === Infinity ? Infinity : COLLIDER_ACTIVATION_SOFT_BUDGET_MS,
-  ) {
-    const ox = c.cx * CHUNK,
-      oz = c.cz * CHUNK,
-      measure = <T>(phase: string, build: () => T): T => {
-        const observer = this.physicsBuildObserver
-        if (!observer) return build()
-        const started = performance.now()
-        try {
-          return build()
-        } finally {
-          observer(c, phase, performance.now() - started)
-        }
-      },
-      terrainObserver = this.physicsBuildObserver
-        ? (phase: string, elapsedMs: number) => this.physicsBuildObserver?.(c, `terrain-${phase}`, elapsedMs)
-        : undefined,
-      roadStepObserver = this.physicsBuildObserver
-        ? (phase: string, elapsedMs: number, detail?: string) => {
-            if (elapsedMs >= 1) this.physicsBuildObserver?.(c, `road-step-${phase}${detail ? `:${detail}` : ''}`, elapsedMs)
-          }
-        : undefined
-    const terrainReady = measure('terrain-data', () =>
-      terrainRowBudget === Infinity
-        ? (buildTerrain(c, ox, oz, false), true)
-        : prepareTerrain(c, ox, oz, terrainRowBudget, terrainObserver),
-    )
-    // Road geometry uses only the procedural network and natural heights, so it can
-    // advance alongside terrain without publishing either phase as collision-ready.
-    const roadReady = measure('road-data', () => buildRoads(c, false, roadWorkBudget, roadStepObserver))
-    if (!terrainReady || !roadReady) return false
-    measure('subsurface-data', () => buildSubsurface(c, false))
-    return c.phys || measure('activate-colliders', () => this.activatePhys(c, colliderBudget, activationTimeBudget))
-  }
-
   /** Мерцание огня: масштаб языков, подъём искр и лёгкий поворот. */
   updateFires(dt: number) {
     return WorldUpdateFires.call(this, dt)
@@ -119,10 +73,7 @@ export class World {
   warm(px: number, pz: number, r = 1) {
     const pc = Math.floor(px / CHUNK),
       pz2 = Math.floor(pz / CHUNK)
-    for (let j = -r; j <= r; j++)
-      for (let i = -r; i <= r; i++) {
-        this.requirePhysicsChunk(pc + i, pz2 + j)
-      }
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) this.requirePhysicsChunk(pc + i, pz2 + j)
   }
   physReady(px: number, pz: number) {
     const c = this.chunks.get(Math.floor(px / CHUNK) + ',' + Math.floor(pz / CHUNK))
@@ -164,7 +115,7 @@ export class World {
           c = new Chunk(x, z)
           this.chunks.set(key, c)
         }
-        this.buildPhysicsData(c)
+        WorldBuildPhysicsData.call(this, c)
         completed++
       }
     return completed
@@ -190,42 +141,7 @@ export class World {
   update(px: number, pz: number, budget = 1) {
     const pc = Math.floor(px / CHUNK),
       pr = Math.floor(pz / CHUNK)
-    const want = new Map<string, { cx: number; cz: number; priority: number; pathPriority: number; physical: boolean }>()
-    const pinned = new Set<string>()
-    for (let j = -this.viewR; j <= this.viewR; j++)
-      for (let i = -this.viewR; i <= this.viewR; i++) {
-        const d = Math.hypot(i, j)
-        if (d <= this.viewR + 0.4) {
-          const physical = d <= this.physR + 0.3
-          // Keep the player's current cell first, then let the projected corridor outrank
-          // the broad safety ring; all remain ahead of cosmetic work as their priority allows.
-          const priority = physical && d < 0.5 ? -1 : d
-          want.set(`${pc + i},${pr + j}`, { cx: pc + i, cz: pr + j, priority, pathPriority: Infinity, physical })
-        }
-      }
-    for (const p of this.preparations.values())
-      for (let j = -p.r; j <= p.r; j++)
-        for (let i = -p.r; i <= p.r; i++) {
-          const cx = p.cx + i,
-            cz = p.cz + j,
-            key = `${cx},${cz}`,
-            old = want.get(key)
-          pinned.add(key)
-          // The current cell stays first; projected transport chunks outrank the broad safety ring.
-          const stationary = p.fromX === p.toX && p.fromZ === p.toZ,
-            forecastPriority = stationary
-              ? p.priority + Math.hypot(i, j) * 0.1
-              : projectedPathChunkPriority(cx, cz, p.fromX, p.fromZ, p.toX, p.toZ, p.priority),
-            pathPriority = stationary ? (old?.pathPriority ?? Infinity) : Math.min(old?.pathPriority ?? Infinity, forecastPriority)
-          want.set(key, {
-            cx,
-            cz,
-            priority: Math.min(old?.priority ?? Infinity, forecastPriority),
-            pathPriority,
-            physical: true,
-          })
-        }
-    const ordered = [...want.values()].sort((a, b) => a.priority - b.priority)
+    const { ordered, pinned } = planChunkUpdates(pc, pr, this.viewR, this.physR, this.preparations.values())
     let spent = 0
     // Collision preparation wins over cosmetic work for every requested physical
     // chunk. Do not spend the only turn rendering chunk A while chunk B remains unsafe.
@@ -241,7 +157,8 @@ export class World {
       // Each generator step is deterministic; give only near projected chunks a larger
       // segment batch so their exact road data can finish before the approach.
       const pathFocused = pathPriority <= PATH_PRIORITY_THRESHOLD
-      this.buildPhysicsData(
+      WorldBuildPhysicsData.call(
+        this,
         c,
         16,
         16,
