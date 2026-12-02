@@ -123,9 +123,13 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   const arms = [mkArm(-sh), mkArm(sh)]
   const gun = new THREE.Group()
   gun.position.set(0, -0.55, 0.12)
-  gun.add(bx(std('#22262a', { m: 0.3, r: 0.7 }), 0.07, 0.11, 0.52, 0, 0, 0.2))
-  gun.add(bx(std('#33383c', { m: 0.3, r: 0.6 }), 0.05, 0.14, 0.1, 0, -0.1, 0.05))
-  gun.add(bx(std('#4a3a2a', { r: 0.9 }), 0.06, 0.09, 0.2, 0, 0.02, -0.1))
+  gun.add(bevelBox(std('#22262a', { m: 0.3, r: 0.7 }), 0.07, 0.11, 0.38, 0, 0, 0.13))
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.28, 8), std('#22262a', { m: 0.5, r: 0.5 }))
+  barrel.rotation.x = Math.PI / 2
+  barrel.position.set(0, 0.02, 0.42)
+  gun.add(barrel)
+  gun.add(bevelBox(std('#33383c', { m: 0.3, r: 0.6 }), 0.05, 0.14, 0.1, 0, -0.1, 0.05))
+  gun.add(bevelBox(std('#4a3a2a', { r: 0.9 }), 0.06, 0.09, 0.2, 0, 0.02, -0.1))
   const muzzle = new THREE.Object3D()
   muzzle.position.set(0, 0, 0.48)
   gun.add(muzzle)
