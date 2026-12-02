@@ -1,22 +1,30 @@
 import * as THREE from 'three'
 import { type ActorModel } from '../actor-types'
-import { bx, std } from '../primitives'
+import { sp, std } from '../primitives'
+import { bevelBox } from '../weapons/bevel-box'
 
 /** Роевик: низкий многолапый зверь с биолюминесцентным брюхом. */
 export function swarmBeast(color: string, accent: string, scale = 1): ActorModel {
   const g = new THREE.Group()
   const b = std(color, { r: 0.85 }),
     a = std(accent, { e: accent, ei: 1.6 })
-  g.add(bx(b, 0.62, 0.3, 0.7, 0, 0.42, 0))
-  g.add(bx(a, 0.4, 0.06, 0.5, 0, 0.3, 0.04))
-  for (let i = 0; i < 3; i++) g.add(bx(a, 0.1, 0.05, 0.14, 0, 0.5, 0.12 - i * 0.2))
+  // Обтекаемый панцирь и светящееся брюхо
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), b)
+  shell.scale.set(0.95, 0.45, 1.1)
+  shell.position.set(0, 0.42, 0)
+  g.add(shell)
+  g.add(bevelBox(a, 0.4, 0.06, 0.5, 0, 0.3, 0.04))
+  for (let i = 0; i < 3; i++) g.add(sp(a, 0.065, 0, 0.54, 0.14 - i * 0.18))
   const legs: THREE.Object3D[] = []
   // шесть лап: по три с каждой стороны, разнесены по фалангам
   for (const side of [-1, 1])
     for (let i = 0; i < 3; i++) {
       const p = new THREE.Group()
       p.position.set(side * 0.28, 0.36, 0.24 - i * 0.24)
-      p.add(bx(b, 0.07, 0.42, 0.08, side * 0.14, -0.2, 0))
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.022, 0.42, 8), b)
+      leg.position.set(side * 0.14, -0.2, 0)
+      leg.rotation.z = side * 0.28
+      p.add(leg)
       g.add(p)
       legs.push(p)
     }
