@@ -20,21 +20,36 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   const boot = std('#232120', { r: 0.95 })
   const bulk = o.heavy ? 1.25 : 1
   const sh = 0.24 * bulk // полуширина плеч
-  // таз и пояс
-  g.add(bevelBox(dark, 0.36 * bulk, 0.2, 0.26 * bulk, 0, 0.92, 0))
-  g.add(bevelBox(acc, 0.4 * bulk, 0.06, 0.28 * bulk, 0, 1.02, 0))
-  // торс: грудь шире живота, плюс нагрудная пластина
-  g.add(bevelBox(body, 0.42 * bulk, 0.42, 0.26 * bulk, 0, 1.27, 0))
-  g.add(bevelBox(body, 0.5 * bulk, 0.22, 0.3 * bulk, 0, 1.44, 0))
-  g.add(bevelBox(acc, 0.34 * bulk, 0.26, 0.06, 0, 1.36, 0.145)) // бронепластина
-  g.add(bevelBox(dark, 0.16, 0.1, 0.3 * bulk, 0, 1.3, -0.16)) // рюкзак/ранец
+  // таз и пояс: скруглённая анатомическая форма вместо коробки
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.16 * bulk, 12, 8), dark)
+  pelvis.scale.set(1.15, 0.72, 0.82)
+  pelvis.position.set(0, 0.94, 0)
+  g.add(pelvis)
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.165 * bulk, 0.175 * bulk, 0.06, 12), acc)
+  belt.scale.set(1.15, 1, 0.8)
+  belt.position.set(0, 1.03, 0)
+  g.add(belt)
+  // торс: сужающаяся к талии грудная клетка, плюс нагрудная пластина
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * bulk, 0.15 * bulk, 0.46, 12), body)
+  torso.scale.set(1.18, 1, 0.72)
+  torso.position.set(0, 1.28, 0)
+  g.add(torso)
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.195 * bulk, 12, 10), body)
+  chest.scale.set(1.22, 0.65, 0.74)
+  chest.position.set(0, 1.42, 0)
+  g.add(chest)
+  g.add(bevelBox(acc, 0.3 * bulk, 0.24, 0.05, 0, 1.36, 0.135)) // бронепластина
+  g.add(bevelBox(dark, 0.16, 0.1, 0.26 * bulk, 0, 1.3, -0.15)) // рюкзак/ранец
   if (o.heavy) {
-    g.add(bevelBox(acc, 0.5 * bulk, 0.3, 0.1, 0, 1.5, -0.1))
+    g.add(bevelBox(acc, 0.46 * bulk, 0.28, 0.1, 0, 1.5, -0.1))
     g.add(bevelBox(acc, 0.12, 0.12, 0.12, 0.24 * bulk, 1.46, 0.05))
   }
-  // плечи-«наплечники»
-  g.add(bevelBox(acc, 0.16 * bulk, 0.14, 0.24 * bulk, -sh * 1.05, 1.5, 0))
-  g.add(bevelBox(acc, 0.16 * bulk, 0.14, 0.24 * bulk, sh * 1.05, 1.5, 0))
+  // плечевые суставы
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.078 * bulk, 10, 8), acc)
+    shoulder.position.set(side * sh, 1.47, 0)
+    g.add(shoulder)
+  }
   // шея и голова
   g.add(limb(skin, 0.055, 0.065, 0.12, 0, 1.6, 0))
   const head = new THREE.Group()
@@ -53,14 +68,20 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
     const jaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.04, 6, 10), skin)
     jaw.position.set(0, -0.07, 0.035)
     head.add(jaw)
-    head.add(bx(skin, 0.032, 0.045, 0.04, 0, -0.015, 0.105)) // нос
-    head.add(bx(dark, 0.052, 0.022, 0.02, -0.042, 0.025, 0.098)) // глаза (раздельные — читается лицо)
-    head.add(bx(dark, 0.052, 0.022, 0.02, 0.042, 0.025, 0.098))
-    head.add(bx(dark, 0.14, 0.026, 0.026, 0, 0.048, 0.095)) // брови/тень козырька
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.118, 0.07, 14), acc)
-    cap.position.set(0, 0.085, 0)
+    for (const ex of [-0.105, 0.105]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), skin)
+      ear.scale.set(0.5, 1.2, 0.8)
+      ear.position.set(ex, 0.005, 0)
+      head.add(ear)
+    }
+    head.add(bx(skin, 0.028, 0.045, 0.04, 0, -0.015, 0.105)) // нос
+    head.add(bx(dark, 0.046, 0.018, 0.02, -0.04, 0.025, 0.098)) // глаза
+    head.add(bx(dark, 0.046, 0.018, 0.02, 0.04, 0.025, 0.098))
+    head.add(bx(dark, 0.14, 0.022, 0.024, 0, 0.048, 0.095)) // брови/тень козырька
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), acc)
+    cap.position.set(0, 0.03, -0.005)
     head.add(cap)
-    head.add(bevelBox(acc, 0.19, 0.024, 0.06, 0, 0.065, 0.1)) // козырёк
+    head.add(bevelBox(acc, 0.18, 0.02, 0.06, 0, 0.058, 0.1)) // козырёк
     if (o.heavy) head.add(bevelBox(dark, 0.24, 0.05, 0.24, 0, 0.05, 0.02)) // маска
   }
   g.add(head)
@@ -87,9 +108,12 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   const mkArm = (x: number) => {
     const p = new THREE.Group()
     p.position.set(x, 1.46, 0)
-    p.add(limb(robot ? body : acc, 0.066, 0.056, 0.3, 0, -0.16, 0)) // плечо
-    p.add(limb(dark, 0.054, 0.044, 0.24, 0, -0.4, 0.01)) // предплечье
-    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), skin)
+    p.add(limb(robot ? body : acc, 0.064, 0.054, 0.28, 0, -0.15, 0)) // плечо
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), dark)
+    elbow.position.set(0, -0.29, 0)
+    p.add(elbow)
+    p.add(limb(dark, 0.052, 0.042, 0.24, 0, -0.4, 0.01)) // предплечье
+    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), skin)
     fist.position.set(0, -0.55, 0.02)
     p.add(fist)
     g.add(p)
