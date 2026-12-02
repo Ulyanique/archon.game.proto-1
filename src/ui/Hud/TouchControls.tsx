@@ -18,6 +18,18 @@ export function TouchControls() {
 
   return (
     <div className="touch-controls" style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 20 }}>
+      {/* Кнопка меню для touch-устройств (замена Tab/Esc) */}
+      <button
+        className="btn"
+        style={{ position: 'absolute', left: 16, top: 64, padding: '8px 12px', borderRadius: 8, opacity: 0.85, pointerEvents: 'auto' }}
+        onTouchStart={(e) => {
+          e.stopPropagation()
+          engine.openTab('character')
+        }}
+      >
+        Меню
+      </button>
+
       {/* Левая зона: виртуальный стик движения */}
       <div
         style={{ position: 'absolute', left: 16, bottom: 96, width: 124, height: 124, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.28)', background: 'rgba(15,18,22,0.35)', pointerEvents: 'auto', touchAction: 'none' }}
