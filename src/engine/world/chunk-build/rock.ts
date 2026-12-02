@@ -4,13 +4,18 @@ import type { StaticBuildContext } from './context'
 export function buildRock(ctx: StaticBuildContext) {
   const { s, lx, lz, push } = ctx
 
-  const gg = new THREE.IcosahedronGeometry(1, 1)
+  const gg = new THREE.IcosahedronGeometry(1, 2)
 
   const p = gg.attributes.position as THREE.BufferAttribute
 
   for (let i = 0; i < p.count; i++) {
-    const f = 0.8 + 0.35 * Math.sin(p.getX(i) * 3 + s.seed * 9) * Math.cos(p.getZ(i) * 2.6 + s.seed * 5)
-    p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f)
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i)
+    const macro = 0.28 * Math.sin(x * 3.1 + s.seed * 9) * Math.cos(z * 2.6 + s.seed * 5)
+    const micro = 0.09 * Math.sin(y * 7.3 + x * 5.2 + s.seed * 13) * Math.cos(z * 6.4 - s.seed * 7)
+    const f = 0.8 + macro + micro
+    p.setXYZ(i, x * f, y * f * (y < 0 ? 0.85 : 1), z * f)
   }
 
   _e.set(0, s.seed * 6.28, 0)
