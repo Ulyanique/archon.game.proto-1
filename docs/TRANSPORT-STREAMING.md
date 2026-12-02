@@ -180,17 +180,19 @@
   arrays не дублируются; render promotion не пересоздаёт colliders. Обычный
   `World.update(…,1)` остаётся поэтапным: terrain rows, максимум 16 collider owners,
   roads, water, mine meshes, до 12 specs с мягким пределом 3 мс на пакет,
-  32-geometry merge batches и fire batches проходят отдельными turns; частичный
-  collider set не считается готовым. Один тяжелый spec builder может превысить
-  soft limit. Физические запросы с прогнозируемого пути обслуживаются раньше косметики.
+  32-geometry merge batches и fire batches проходят отдельными turns; вычитание
+  поверхности шахты разбито на ≤128 source triangles при rowBudget=16. Частичный
+  terrain cut/collider set не считается готовым. Один тяжелый spec builder может
+  превысить soft limit. Физические запросы с прогнозируемого пути обслуживаются
+  раньше косметики.
   Dynamic content после физической активации выдаётся отдельной честной
   `ChunkActivationQueue` по одной модели/задаче за render turn и отменяется при
   выгрузке владельца. `preparePhysics` только объявляет запрос. Измерения см.
   `BUGGY-FALL-CONTINUITY.md`: latest cold-streamed fall — 0 emergency, max отдельного
-  `World.update` 3,2 мс; prepared — 0 emergency/max 6,5 мс; deliberate starved fallback
-  7,9/5,3 мс; driving fault injection ранее 13,3 мс. Это не wall-clock GPU frame
-  profile: остаются неделимые тяжелые фазы и полная цена emergency; CPU hitch не
-  гарантированно закрыт.
+  `World.update` 7,0 мс; prepared — 0 emergency/max 7,8 мс; deliberate starved fallback
+  7,4/5,6 мс; driving fault injection 23,3 мс в последнем повторе (13,2 мс ранее).
+  Отдельный `road-data` phase достигал 6,5 мс. Это не wall-clock GPU frame profile; остаются
+  неделимые тяжёлые фазы и полная цена emergency; CPU hitch не гарантированно закрыт.
 - Незанятое багги за 110 м остаётся dormant с отключённым телом; pin отменяется.
   Дальний dormant reset очищает готовность: возвращение сначала использует общий
   budget и проверку покрытия, затем активирует тело только над подготовленной

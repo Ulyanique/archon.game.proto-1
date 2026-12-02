@@ -22,6 +22,7 @@ export class World {
   private shadows = true
   /** Optional build-phase telemetry for QA; unset in gameplay. */
   buildPhaseObserver: ((chunk: Chunk, phase: string, elapsedMs: number) => void) | null = null
+  physicsBuildObserver: ((chunk: Chunk, phase: string, elapsedMs: number) => void) | null = null
   /** @internal Только чтение для построителя чанка. */
   get castsShadows() {
     return this.shadows
@@ -51,12 +52,26 @@ export class World {
    * to the ordinary update budget, so emergency continuity does not also build meshes. */
   private buildPhysicsData(c: Chunk, terrainRowBudget = Infinity, colliderBudget = Infinity) {
     const ox = c.cx * CHUNK,
-      oz = c.cz * CHUNK
-    if (terrainRowBudget === Infinity) buildTerrain(c, ox, oz, false)
-    else if (!prepareTerrain(c, ox, oz, terrainRowBudget)) return false
-    buildRoads(c, false)
-    buildSubsurface(c, false)
-    return c.phys || this.activatePhys(c, colliderBudget)
+      oz = c.cz * CHUNK,
+      measure = <T>(phase: string, build: () => T): T => {
+        const observer = this.physicsBuildObserver
+        if (!observer) return build()
+        const started = performance.now()
+        try {
+          return build()
+        } finally {
+          observer(c, phase, performance.now() - started)
+        }
+      }
+    if (
+      !measure('terrain-data', () =>
+        terrainRowBudget === Infinity ? (buildTerrain(c, ox, oz, false), true) : prepareTerrain(c, ox, oz, terrainRowBudget),
+      )
+    )
+      return false
+    measure('road-data', () => buildRoads(c, false))
+    measure('subsurface-data', () => buildSubsurface(c, false))
+    return c.phys || measure('activate-colliders', () => this.activatePhys(c, colliderBudget))
   }
 
   /** Мерцание огня: масштаб языков, подъём искр и лёгкий поворот. */

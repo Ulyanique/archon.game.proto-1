@@ -1,4 +1,4 @@
-import { cutMineTerrain } from '../../subsurface/terrain-cut'
+import { createMineTerrainCut, type MineTerrainCut } from '../../subsurface/terrain-cut'
 import * as THREE from 'three'
 import { clipTunnelTerrain } from '../../roads/terrain-cut'
 import { hubGroundMaterial } from '../../ground-surfaces'
@@ -14,6 +14,9 @@ type TerrainBuildState = {
   vertices: Float32Array
   nextHeightRow: number
   nextVertexRow: number
+  terrainIndices?: Uint32Array
+  cutTask?: ReturnType<typeof createMineTerrainCut>
+  cutInitialized: boolean
 }
 const builds = new WeakMap<Chunk, TerrainBuildState>()
 
@@ -26,6 +29,7 @@ function createState(): TerrainBuildState {
     vertices: new Float32Array(n1 * n1 * 3),
     nextHeightRow: -1,
     nextVertexRow: 0,
+    cutInitialized: false,
   }
 }
 
@@ -58,39 +62,49 @@ function buildVertexRow(state: TerrainBuildState, row: number, ox: number, oz: n
   }
 }
 
-function finishTerrain(c: Chunk, state: TerrainBuildState) {
-  const idx = new Uint32Array(RES * RES * 6)
-  let k = 0
+function createTerrainIndices() {
+  const indices = new Uint32Array(RES * RES * 6)
+  let next = 0
   for (let j = 0; j < RES; j++)
     for (let i = 0; i < RES; i++) {
       const a = j * (RES + 1) + i,
         b = a + 1,
-        cc = a + RES + 1,
-        d = cc + 1
-      idx[k++] = a
-      idx[k++] = cc
-      idx[k++] = b
-      idx[k++] = b
-      idx[k++] = cc
-      idx[k++] = d
+        c = a + RES + 1,
+        d = c + 1
+      indices[next++] = a
+      indices[next++] = c
+      indices[next++] = b
+      indices[next++] = b
+      indices[next++] = c
+      indices[next++] = d
     }
-  // Tunnel portals and mines are holes in BOTH visible and physical terrain.
-  let vertices = state.vertices,
-    terrainIndex = clipTunnelTerrain(vertices, idx)
-  const cut = cutMineTerrain(vertices, terrainIndex, state.colors, state.uv)
-  let colors = state.colors,
-    uv = state.uv
-  if (cut) {
-    vertices = cut.vertices
-    terrainIndex = cut.indices
-    colors = cut.colors
-    uv = cut.uv
-  }
-  c.verts = vertices
-  c.idx = terrainIndex
-  c.terrainColors = colors
-  c.terrainUv = uv
+  return indices
+}
+
+function publishTerrain(c: Chunk, state: TerrainBuildState, cut: MineTerrainCut | null) {
+  c.verts = cut?.vertices ?? state.vertices
+  c.idx = cut?.indices ?? state.terrainIndices!
+  c.terrainColors = cut?.colors ?? state.colors
+  c.terrainUv = cut?.uv ?? state.uv
   builds.delete(c)
+}
+
+/** Portal clipping is small; mine subtraction is advanced in bounded triangle batches. */
+function finishTerrain(c: Chunk, state: TerrainBuildState, triangleBudget: number) {
+  if (!state.cutInitialized) {
+    state.terrainIndices = clipTunnelTerrain(state.vertices, createTerrainIndices())
+    state.cutTask = createMineTerrainCut(state.vertices, state.terrainIndices, state.colors, state.uv)
+    state.cutInitialized = true
+    if (!state.cutTask) {
+      publishTerrain(c, state, null)
+      return true
+    }
+  }
+  if (state.cutTask!.process(triangleBudget)) {
+    publishTerrain(c, state, state.cutTask!.result)
+    return true
+  }
+  return false
 }
 
 /** Advance deterministic terrain/collision data generation by at most `rowBudget`
@@ -109,7 +123,7 @@ export function prepareTerrain(c: Chunk, ox: number, oz: number, rowBudget = 8):
     }
     work--
   }
-  if (state.nextVertexRow === n1) finishTerrain(c, state)
+  if (state.nextVertexRow === n1) finishTerrain(c, state, Math.max(64, Math.floor(rowBudget) * 8))
   return !!c.verts && !!c.idx && !!c.terrainColors && !!c.terrainUv
 }
 

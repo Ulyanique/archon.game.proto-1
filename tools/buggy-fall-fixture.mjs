@@ -50,11 +50,21 @@ export async function runtimeFallQA(page, out) {
         phaseSpikes: [],
         buildPhaseSpikes: [],
         buildPhaseStats: {},
+        physicsPhaseSpikes: [],
+        physicsPhaseStats: {},
         phaseCalls: [],
         activateSpikes: [],
         colliderSpikes: [],
         queuedActivationSpikes: [],
         landed: false,
+      }
+      qa.physicsBuildObserver = X.world.physicsBuildObserver
+      X.world.physicsBuildObserver = (chunk, phase, ms) => {
+        const stats = (qa.physicsPhaseStats[phase] ??= { calls: 0, totalMs: 0, maxMs: 0 })
+        stats.calls++
+        stats.totalMs += ms
+        stats.maxMs = Math.max(stats.maxMs, ms)
+        if (ms > 3) qa.physicsPhaseSpikes.push({ frame: qa.frame, chunk: chunk.key, phase, ms })
       }
       qa.buildPhaseObserver = X.world.buildPhaseObserver
       X.world.buildPhaseObserver = (chunk, phase, ms) => {
@@ -188,6 +198,8 @@ export async function runtimeFallQA(page, out) {
           phaseSpikes: qa.phaseSpikes,
           buildPhaseSpikes: qa.buildPhaseSpikes,
           buildPhaseStats: qa.buildPhaseStats,
+          physicsPhaseSpikes: qa.physicsPhaseSpikes,
+          physicsPhaseStats: qa.physicsPhaseStats,
           phaseCalls: qa.phaseCalls,
           activateSpikes: qa.activateSpikes,
           colliderSpikes: qa.colliderSpikes,
@@ -210,6 +222,7 @@ export async function runtimeFallQA(page, out) {
       await page.evaluate(() => {
         window.__archon.X.world.ensurePhysicsCoverage = window.__runtimeFallQA.ensure
         window.__archon.X.world.buildPhaseObserver = window.__runtimeFallQA.buildPhaseObserver
+        window.__archon.X.world.physicsBuildObserver = window.__runtimeFallQA.physicsBuildObserver
         const { X, engine } = window.__archon,
           qa = window.__runtimeFallQA
         engine.chunkActivations.update = qa.queueUpdate
