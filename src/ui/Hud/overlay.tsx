@@ -6,6 +6,7 @@ import { Notifications } from './notifications'
 import { Objectives } from './objectives'
 import { Tactical } from './tactical'
 import { Target } from './target'
+import { TouchControls } from './TouchControls'
 import { Tutorial } from './tutorial'
 import { useHudState } from './useHudState'
 import { Vitals } from './vitals'
@@ -36,6 +37,7 @@ export function Hud() {
       <Intro ctx={ctx} />
       {/* обучение: один шаг за раз, без модальных окон */}
       <Tutorial ctx={ctx} />
+      <TouchControls />
     </div>
   )
 }
