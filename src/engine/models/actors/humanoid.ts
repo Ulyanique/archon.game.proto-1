@@ -41,7 +41,7 @@ export function humanoid(o: { color: string; accent: string; skin: string; scale
   head.position.set(0, 1.7, 0)
   let eye: THREE.Mesh | undefined
   if (robot) {
-    head.add(bevelBox(body, 0.26, 0.24, 0.26))
+    head.add(bevelBox(body, 0.26, 0.24, 0.26, 0, 0, 0))
     head.add(bx(acc, 0.1, 0.06, 0.06, 0, 0.04, 0.14)) // «визор»
     eye = bx(std(o.accent, { e: o.accent, ei: 2.2 }), 0.2, 0.05, 0.03, 0, 0.02, 0.14)
     head.add(eye)
