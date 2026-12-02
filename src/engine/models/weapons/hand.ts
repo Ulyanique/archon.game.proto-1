@@ -5,10 +5,10 @@ import { batchWeaponParts } from './batching'
 /** Рука: предплечье в рукаве, кисть в перчатке, большой палец и пальцы на рукояти.
  *  Без руки оружие читается как «летающая палка», поэтому она часть каждой модели. */
 // Общая геометрия фаланг: скруглённые концы без отдельных сфер на каждом суставе.
-export const FINGER = new THREE.CapsuleGeometry(1, 1, 3, 6)
+export const FINGER = new THREE.CapsuleGeometry(1, 1, 6, 12)
 
-export const SLEEVE = new THREE.CylinderGeometry(0.041, 0.064, 1, 10)
-const CUFF = new THREE.CylinderGeometry(0.044, 0.042, 0.045, 10)
+export const SLEEVE = new THREE.CylinderGeometry(0.042, 0.064, 1, 16)
+const CUFF = new THREE.CylinderGeometry(0.045, 0.043, 0.048, 16)
 
 export const UP = new THREE.Vector3(0, 1, 0)
 
