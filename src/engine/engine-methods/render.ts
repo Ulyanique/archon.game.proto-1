@@ -67,7 +67,9 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   mat('bio')
   ;(mat('bio') as THREE.MeshStandardMaterial).emissiveIntensity = s.flags.archive_dead ? 0.03 : 0.45 + Math.sin(X.now * 1.5) * 0.1
   this.interact(dt)
-  this.hud(dt)
+  // Пока открыт UI, мир на паузе: не публикуем pose/radar 10–20 Гц в хранилище,
+  // иначе весь App и HUD перерендериваются без изменений.
+  if (!ui) this.hud(dt)
   // музыка и аудио
   const site = siteAt(P.pos.x, P.pos.z)
   const inSite = site && Math.hypot(P.pos.x - site.x, P.pos.z - site.z) < site.r + 10

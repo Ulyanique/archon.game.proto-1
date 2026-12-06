@@ -1,8 +1,10 @@
+import { memo } from 'react'
 import { TUTORIAL_TOTAL, tutorialProgress, tutorialStep } from '../../game/tutorial'
-import type { HudViewState } from './useHudState'
-export function Tutorial({ ctx }: { ctx: HudViewState }) {
-  const { uiPaused, flags } = ctx
-  return (
+import { hudPropsEqual, type HudViewState } from './useHudState'
+export const Tutorial = memo(
+  function Tutorial({ ctx }: { ctx: HudViewState }) {
+    const { uiPaused, flags } = ctx
+    return (
     <>
       {!uiPaused &&
         !flags.tut_done &&
@@ -28,5 +30,7 @@ export function Tutorial({ ctx }: { ctx: HudViewState }) {
           )
         })()}
     </>
-  )
-}
+    )
+  },
+  hudPropsEqual(['uiPaused', 'flags']),
+)

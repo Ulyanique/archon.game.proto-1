@@ -76,5 +76,24 @@ export function EngineHud(this: Engine, dt: number): void {
   if (driving) patch.hudMsg = driving
   else if (!P.dead && !X.world.physicsCoverageReady(P.pos.x, P.pos.z, 0.4)) patch.hudMsg = 'ГОТОВИТСЯ МЕСТНОСТЬ'
   else if (s.hudMsg === 'ГОТОВИТСЯ МЕСТНОСТЬ') patch.hudMsg = null
-  useGame.setState(patch)
+  // Не публикуем новый pose/radar-объект без изменений: иначе подписчики
+  // (HUD и его поддерево) перерендериваются 10–20 Гц даже на месте.
+  const p = patch
+  const samePose = s.pose.x === p.pose.x && s.pose.y === p.pose.y && s.pose.z === p.pose.z && s.pose.yaw === p.pose.yaw
+  const sameRadar =
+    s.radar.length === p.radar.length &&
+    s.radar.every((r, i) => r.x === p.radar[i].x && r.z === p.radar[i].z && r.k === p.radar[i].k)
+  const sameTarget =
+    s.target === p.target ||
+    (!!s.target &&
+      !!p.target &&
+      s.target.name === p.target.name &&
+      s.target.hp === p.target.hp &&
+      s.target.max === p.target.max &&
+      s.target.part === p.target.part &&
+      s.target.chance === p.target.chance)
+  const sameHudMsg = !('hudMsg' in p) || s.hudMsg === p.hudMsg
+  const sameDiscovered = !('discovered' in p) || s.discovered === p.discovered
+  if (!samePose || !sameRadar || s.threat !== p.threat || s.aiming !== p.aiming || !sameTarget || !sameHudMsg || !sameDiscovered)
+    useGame.setState(patch)
 }

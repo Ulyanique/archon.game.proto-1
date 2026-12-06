@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import { X } from '../../engine/ctx'
 import { engine } from '../../engine/engine'
 import { Input } from '../../engine/player/input'
@@ -7,7 +7,7 @@ import { useGame } from '../../game/store'
 const isTouchDevice = () =>
   typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0)
 
-export function TouchControls() {
+export const TouchControls = memo(function TouchControls() {
   const locked = useGame((s) => s.locked)
   const paused = useGame((s) => s.paused)
   const menu = useGame((s) => s.menu)
@@ -126,4 +126,4 @@ export function TouchControls() {
       </div>
     </div>
   )
-}
+})
