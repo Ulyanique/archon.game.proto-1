@@ -1,4 +1,4 @@
-import { capturePointerForQA } from './browser-session.mjs'
+import { capturePointerForQA, drainChunkActivations } from './browser-session.mjs'
 // Живые занятия: настоящий fixedStep и Rapier, без установки позиций NPC.
 // node tools/routines-qa.mjs [outDir]
 import puppeteer from 'puppeteer-core'
@@ -57,6 +57,7 @@ try {
     X.world.clearAll();X.world.viewR=2;X.world.warm(0,0,1)
     G().time=9.5;G().flags.power=.35;X.now=0
   })
+  await drainChunkActivations(page)
   for(const scene of scenes){
     const info=await page.evaluate(s=>{
       const {X,G,engine}=window.__archon, p=X.player
