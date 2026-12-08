@@ -8,6 +8,7 @@ import { audio } from '../audio'
 import { X } from '../ctx'
 import { addInteract, objs } from '../interact/registry'
 import { mat } from '../materials'
+import { spawnResidentialContent } from './furnishing'
 
 function buildHeadboardShelf() {
   const p = new Parts()
@@ -168,6 +169,8 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
         )
       },
     })
+
+    spawnResidentialContent(key)
   }
 
   // Щиток вызова караула на внутренней стойке южных ворот (для выхода из поселения).

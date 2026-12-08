@@ -1,4 +1,4 @@
-import { HUB_BUILDINGS, rotateXZ } from '../hub-layout'
+import { FLOOR_H, HUB_BUILDINGS, rotateXZ } from '../hub-layout'
 import { type RoutineAction, type RoutineDef, type RoutineStop } from './types'
 
 export const clinic = HUB_BUILDINGS.find((b) => b.name === 'clinic')!
@@ -36,6 +36,26 @@ export const HUB_ROUTINES: Readonly<Record<string, RoutineDef>> = {
     stops: [
       { x: -14, z: 16.3, yaw: 0, seconds: 20, action: 'sort' },
       { x: -14.7, z: 16.1, yaw: 0, seconds: 8, action: 'inspect' },
+    ],
+  },
+  marta: {
+    id: 'residential-warden',
+    speed: 1.25,
+    stops: [
+      { x: -20.6, z: 29.4, y: 0, yaw: Math.PI / 2, seconds: 16, action: 'sort' },
+      { x: -22.2, z: 25.8, y: FLOOR_H, yaw: Math.PI, seconds: 8, action: 'inspect' },
+      { x: -22.5, z: 28.8, y: FLOOR_H * 2, yaw: Math.PI, seconds: 7, action: 'inspect' },
+      { x: -22.0, z: 33.4, y: 0, yaw: 0, seconds: 8, action: 'wait' },
+    ],
+  },
+  yan: {
+    id: 'residential-tenant',
+    speed: 1.3,
+    stops: [
+      { x: -20.6, z: 27.8, y: FLOOR_H, yaw: Math.PI / 2, seconds: 6, action: 'inspect' },
+      { x: -23.4, z: 25.6, y: 0, yaw: Math.PI, seconds: 9, action: 'wait' },
+      { x: -20.5, z: 34.5, y: 0, yaw: 0, seconds: 9, action: 'wait' },
+      { x: -22.4, z: 25.2, y: FLOOR_H, yaw: 0, seconds: 10, action: 'wait' },
     ],
   },
 }

@@ -3,12 +3,14 @@ import { crowe } from './dialogues/crowe'
 import { gatekeeper } from './dialogues/gatekeeper'
 import { kira } from './dialogues/kira'
 import { mama } from './dialogues/mama'
+import { marta } from './dialogues/marta'
 import { max } from './dialogues/max'
 import { nails } from './dialogues/nails'
 import { nul } from './dialogues/nul'
 import { op4 } from './dialogues/op4'
 import { oskar } from './dialogues/oskar'
 import { talia } from './dialogues/talia'
+import { yan } from './dialogues/yan'
 import { rumor } from './helpers'
 import { type Dialogue } from './types'
 
@@ -23,6 +25,8 @@ export const DIALOGUES: Record<string, Dialogue> = {
   max,
   kira,
   nails,
+  marta,
+  yan,
   gatekeeper,
   ivonne: rumor('Ивонн', [
     '«Вода на вкус как будущее. Сладковатое, металлическое, невозможное. Я пишу отчёт. Читать его некому — зато я пишу красиво.»',

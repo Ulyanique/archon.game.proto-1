@@ -1,4 +1,4 @@
-import { HOME_STASH } from '../../game/home'
+import { HOME_STASH, RESIDENTIAL_UPPER_OBSTACLES } from '../../game/home'
 import { FLOOR_H } from '../hub-layout'
 import { chunkSpecs, type Spec } from '../sites'
 import { heightAt } from '../terrain'
@@ -178,6 +178,21 @@ export function rasterizeUpperLevels(specs: Spec[], x0: number, z0: number): Uin
         sz: 0.54,
         ry: HOME_STASH.ry,
       })
+    }
+    for (const item of RESIDENTIAL_UPPER_OBSTACLES) {
+      if (Math.abs(item.floorY - fy) < 0.4) {
+        obstacles.push({
+          id: item.id,
+          k: 'box',
+          x: item.x,
+          y: item.floorY + item.sy / 2,
+          z: item.z,
+          sx: item.sx,
+          sy: item.sy,
+          sz: item.sz,
+          ry: item.ry,
+        })
+      }
     }
     for (const rect of obstacles) {
       const hx = Math.abs(rect.sx ?? 0) / 2 + CLEAR,

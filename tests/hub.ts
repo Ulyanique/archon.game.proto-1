@@ -1,5 +1,6 @@
 import './stubs'
 import { clearBuggy, currentBuggy } from '../src/engine/vehicles/buggy'
+import { clearBoat, currentBoat } from '../src/engine/vehicles/boat/runtime'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import * as THREE from 'three'
@@ -22,8 +23,8 @@ import { deleteSave, listSaves, readSave, writeSave } from '../src/engine/saves'
 import { createPlayer, Input, stepPlayer } from '../src/engine/player'
 import { G, useGame, newCharacter } from '../src/game/store'
 import { HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_SPAWN, isPlayerInHome } from '../src/game/home'
-import { bus, sleepAtHome, stashDepositMaterials, stashPut, stashTake } from '../src/game/logic'
-import { INTRO } from '../src/game/story'
+import { INTRO, LORE, TERMINALS } from '../src/game/story'
+import { applyEffects, bus, chooseDialogue, choiceViews, closeDialogue, openDialogue, sleepAtHome, stashDepositMaterials, stashPut, stashTake } from '../src/game/logic'
 import { withArchetype } from '../src/game/creation'
 import { findNavPath, navReset } from '../src/engine/navgrid'
 
@@ -476,4 +477,78 @@ await deleteSave('auto')
 await deleteSave('slot1')
 await deleteSave('slot2')
 console.log('ok   дом игрока: старт на 3-м этаже, сон+автосейв, личный ящик, сейвы/старые ворота, возрождение и место компаньона')
+
+// Этап 4: контент жилблока — убранство этажей, домовая книга, ордер №3-В, жильцы Марта и Ян и их диалоги/предыстории.
+X.world.warm(-24, 26, 2)
+const martaActor = X.actors.find((a) => a.id === 'npc:marta')!
+const yanActor = X.actors.find((a) => a.id === 'npc:yan')!
+assert.ok(martaActor && Math.abs(martaActor.pos.y) < 0.4, 'Марта Клин дежурит в холле 1-го этажа')
+assert.ok(yanActor && Math.abs(yanActor.pos.y - FLOOR_H) < 0.4, 'Ян Вебер находится в секции 2-го этажа')
+for (const name of ['res:floor-signs', 'res:f1:warden-desk', 'res:f2:bed2', 'res:f2:lockers', 'res:f3:lockers', 'res:f3:sink', 'res:f3:plant', 'res:f3:table-order']) {
+  assert.ok(X.scene.getObjectByName(name), `в сцене присутствует элемент убранства ${name}`)
+}
+
+const orderIt = X.interactables.find((i) => i.id === 'home:order')!
+const ledgerIt = X.interactables.find((i) => i.id === 'home:ledger')!
+assert.ok(orderIt && ledgerIt)
+assert.equal(TERMINALS.home_order.medium, 'paper')
+assert.equal(TERMINALS.residential_log.medium, 'paper')
+orderIt.act()
+assert.equal(G().terminal?.id, 'home_order')
+for (const e of TERMINALS.home_order.entries) applyEffects(e.eff)
+assert.equal(G().flags.read_home_order, true)
+assert.equal(G().flags.tomin_note, true)
+assert.ok(G().lore.includes('corpus2') && LORE.corpus2)
+ledgerIt.act()
+assert.equal(G().terminal?.id, 'residential_log')
+for (const e of TERMINALS.residential_log.entries) applyEffects(e.eff)
+assert.equal(G().flags.knows_deposit, true)
+useGame.setState({ terminal: null })
+
+// Проверка реакций Марты Клин на предыстории и выдачу свёртка комнаты №3.
+for (const bg of ['courier', 'technician', 'deserter', 'sleeper'] as const) {
+  useGame.setState({
+    character: { ...G().character, background: bg },
+    flags: { knows_deposit: true },
+  })
+  openDialogue('marta')
+  chooseDialogue(0) // -> origin
+  const available = choiceViews().filter((v) => !v.disabled)
+  assert.ok(available.some((v) => v.choice.next?.startsWith('bg_')), `предыстория ${bg} открывает личную реплику у Марты`)
+  closeDialogue()
+}
+useGame.setState({ flags: { marta_met: true, knows_deposit: true }, inventory: {} })
+openDialogue('marta')
+const depChoice = choiceViews().find((v) => v.choice.next === 'deposit')!
+assert.ok(depChoice && !depChoice.disabled)
+chooseDialogue(depChoice.idx)
+assert.equal(G().inventory.d_water, 1)
+assert.equal(G().inventory.m_bandage, 2)
+closeDialogue()
+
+// Диалог с соседом Яном Вебером: зацепка Томина про восточную линию.
+useGame.setState({ flags: { yan_met: true, tomin_note: true }, lore: [] })
+openDialogue('yan')
+const clueChoice = choiceViews().find((v) => v.choice.next === 'note_clue')!
+assert.ok(clueChoice && !clueChoice.disabled)
+chooseDialogue(clueChoice.idx)
+assert.ok(G().lore.includes('powerline'))
+closeDialogue()
+
+// Освобождение всех собственных геометрий убранства при выгрузке чанков.
+const persistentVehGeos = new Set<THREE.BufferGeometry>()
+currentBuggy()?.model.group.traverse((o) => { if (o instanceof THREE.Mesh) persistentVehGeos.add(o.geometry) })
+currentBoat()?.model.group.traverse((o) => { if (o instanceof THREE.Mesh) persistentVehGeos.add(o.geometry) })
+let homeOwned = 0, homeFreed = 0
+X.scene.traverse((o) => {
+  if (o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry && !persistentVehGeos.has(o.geometry)) {
+    homeOwned++
+    o.geometry.addEventListener('dispose', () => { homeFreed++ })
+  }
+})
+X.world.clearAll()
+clearBuggy()
+clearBoat()
+assert.ok(homeOwned > 0 && homeFreed === homeOwned, `освобождены все локальные буферы жилблока: ${homeFreed}/${homeOwned}`)
+console.log('ok   контент корпуса 2: жильцы Марта и Ян, убранство 1–3 этажей, ордер №3-В, домовая книга и предыстории')
 console.log('\nHUB OK')

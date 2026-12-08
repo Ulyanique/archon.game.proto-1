@@ -63,7 +63,7 @@ assert.ok(depositBtn && !depositBtn.disabled)
 await act(async () => { depositBtn.click() })
 assert.equal(useGame.getState().stash.c_scrap, 3)
 useGame.setState({ homeUi: null })
-for (const id of ['admin', 'church', 'archive_door', 'archive_main', 'relay', 'raider', 'gen', 'proc:1:2', 'bunkerX']) await show('term:' + id, <TerminalUI />, () => useGame.setState({ terminal: { id }, hacked: { ...useGame.getState().hacked } }))
+for (const id of ['admin', 'church', 'archive_door', 'archive_main', 'relay', 'raider', 'gen', 'residential_log', 'home_order', 'proc:1:2', 'bunkerX']) await show('term:' + id, <TerminalUI />, () => useGame.setState({ terminal: { id }, hacked: { ...useGame.getState().hacked } }))
 // Маршрут появления: подсказка называет реального стражника, а не Кроува в администрации.
 assert.match(TUTORIAL.find(s => s.id === 'talk')!.text, /Боллард/)
 assert.doesNotMatch(TUTORIAL.find(s => s.id === 'talk')!.hint, /Кроув/)

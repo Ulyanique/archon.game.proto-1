@@ -65,3 +65,27 @@ export const LEGACY_GATE_SPAWN = {
 export function isPlayerInHome(x: number, feetY: number, z: number): boolean {
   return x >= -29.8 && x <= -18.2 && z >= 21.2 && z <= 30.8 && Math.abs(feetY - HOME_FLOOR_Y) < 2.2
 }
+
+export interface ResidentialObstacle {
+  id: string
+  floorY: number
+  x: number
+  z: number
+  sx: number
+  sy: number
+  sz: number
+  ry: number
+}
+
+/** Габариты дополнительной мебели квартир 2-го и 3-го этажей (общие для Rapier и navgrid). */
+export const RESIDENTIAL_UPPER_OBSTACLES: readonly ResidentialObstacle[] = [
+  // 2-й этаж (квартира соседей — Марты Клин и Яна Вебера)
+  { id: 'res:f2:bed2', floorY: 3.2, x: -23.8, z: 22.6, sx: 1.2, sy: 0.72, sz: 2.1, ry: 0 },
+  { id: 'res:f2:lockers', floorY: 3.2, x: -18.82, z: 25.8, sx: 1.76, sy: 1.9, sz: 0.56, ry: -Math.PI / 2 },
+  { id: 'res:f2:parts', floorY: 3.2, x: -18.9, z: 28.1, sx: 0.65, sy: 0.38, sz: 0.6, ry: -Math.PI / 2 },
+  { id: 'res:f2:sink', floorY: 3.2, x: -20.2, z: 30.05, sx: 0.7, sy: 1.0, sz: 0.5, ry: Math.PI },
+  // 3-й этаж (квартира игрока — кв. 3)
+  { id: 'res:f3:lockers', floorY: 6.4, x: -18.82, z: 27.9, sx: 1.76, sy: 1.9, sz: 0.56, ry: -Math.PI / 2 },
+  { id: 'res:f3:sink', floorY: 6.4, x: -20.2, z: 30.05, sx: 0.7, sy: 1.0, sz: 0.5, ry: Math.PI },
+  { id: 'res:f3:plant', floorY: 6.4, x: -19.05, z: 29.95, sx: 0.38, sy: 0.56, sz: 0.38, ry: Math.PI },
+]

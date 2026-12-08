@@ -67,11 +67,27 @@ export function ActorWalkTo(
       }
       if (this.pathIdx < this.path.length) {
         const wp = this.path[this.pathIdx]
-        dx = wp[0] - this.pos.x
-        dz = wp[1] - this.pos.z
-        const wd = Math.hypot(dx, dz) || 1
-        dx /= wd
-        dz /= wd
+        const rawX = wp[0] - this.pos.x,
+          rawZ = wp[1] - this.pos.z
+        const wd = Math.hypot(rawX, rawZ) || 1
+        dx = rawX / wd
+        dz = rawZ / wd
+        if (levelDiff || hasPortalAhead) {
+          for (const other of X.actors) {
+            if (other === this || other.dead || Math.abs(other.pos.y - this.pos.y) > 1.8) continue
+            const ox = other.pos.x - this.pos.x,
+              oz = other.pos.z - this.pos.z,
+              od = Math.hypot(ox, oz)
+            if (od > 0.01 && od < 1.35 && ox * dx + oz * dz > 0) {
+              dx -= (rawZ / wd) * 0.55
+              dz += (rawX / wd) * 0.55
+              const nd = Math.hypot(dx, dz) || 1
+              dx /= nd
+              dz /= nd
+              break
+            }
+          }
+        }
         // смотрим немного вперёд, чтобы сгладить повороты
         this.turnTo(Math.atan2(dx, dz), dt, wp[3] !== undefined ? 11 : 7)
         this.move(dx, dz, speed, dt, false)
