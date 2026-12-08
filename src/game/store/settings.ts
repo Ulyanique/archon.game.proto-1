@@ -77,6 +77,9 @@ export const loadSettings = (): Settings => {
     bindings: { ...DEFAULT_BINDINGS },
     shadows: true,
     traderCash: true,
+    colorblind: 'none',
+    uiScale: 1,
+    noShake: false,
   }
   try {
     const raw = localStorage.getItem('archon.settings')

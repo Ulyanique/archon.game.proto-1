@@ -4,6 +4,11 @@
 // Пять settings:* DOM-снимков обновлены для подписи «Фонарь / фары багги».
 // Возврат только прежней подписи воспроизводит все 29 предыдущих хешей.
 // Пять terminal:* DOM-снимков обновлены при замене div на доступные с клавиатуры кнопки.
+// Все 29 хешей обновлены при добавлении в settings полей colorblind/uiScale/noShake
+// (каждый снимок включает полный settings). Контрольный прогон без этих полей
+// воспроизводит прежние 29 хешей один в один; DOM отличается только у settings:*.
+// После этого shop:* и terminal:* пересняты: их контейнеры получили
+// role="dialog" aria-modal="true" aria-label (фокус-граница §3).
 import './jsdomsetup'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'

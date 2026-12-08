@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { engine } from '../../engine/engine'
 import { choiceViews, chooseDialogue, closeDialogue, currentNode, nodeText } from '../../game/logic'
 import { useGame } from '../../game/store'
 import { NPCS } from '../../game/story'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 
 // ───────────────────────── Диалог ─────────────────────────
 export function DialogueUI() {
@@ -13,6 +14,9 @@ export function DialogueUI() {
   const node = currentNode()
   const views = choiceViews()
   const hist = dlg?.history ?? []
+  const card = useRef<HTMLDivElement>(null)
+  // Сразу на первую реплику, а не на свёрнутую «Историю разговора»
+  useFocusTrap(card, true, '.row')
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const n = +e.key
@@ -28,7 +32,7 @@ export function DialogueUI() {
   const npc = NPCS[dlg.npc]
   const name = node.who ?? npc?.name ?? dlg.npc
   return (
-    <div className="fixed inset-x-0 bottom-0 flex justify-center pointer-events-auto p-4 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-24">
+    <div ref={card} className="fixed inset-x-0 bottom-0 flex justify-center pointer-events-auto p-4 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-24">
       <div className="panel w-full max-w-4xl p-4">
         <div className="flex items-baseline gap-3 mb-2">
           <div className="text-xl text-amber-300">{name}</div>

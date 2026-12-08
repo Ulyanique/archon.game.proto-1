@@ -51,6 +51,12 @@ export interface Settings {
   shadows: boolean
   /** кап суммы, которую торговец может выплатить за ваши вещи (0 — без лимита) */
   traderCash: boolean
+  /** цветокоррекция кадра для дальтоников */
+  colorblind: 'none' | 'deuteranopia' | 'protanopia' | 'tritanopia'
+  /** масштаб интерфейса: 1 = 100% */
+  uiScale: number
+  /** отключить покачивание и тряску камеры */
+  noShake: boolean
 }
 
 export interface DialogueState {

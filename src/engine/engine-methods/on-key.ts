@@ -10,14 +10,16 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
   const s = G()
   if (s.screen !== 'game') return
   const B = s.settings.bindings
-  // В терминале Tab меняет фокус, Space активирует запись: не перехватываем
-  // нативную навигацию кнопок игровыми действиями и открытием меню.
-  if (s.terminal && ['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) return
-  if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'F5'].includes(e.code) && e.code !== 'F5') e.preventDefault()
+  const uiOpen = !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen)
+  // Нативную навигацию кнопок (Tab) и прокрутку (Space/стрелки) забираем себе,
+  // только когда мир в фокусе. В меню/диалогах/терминале/паузе/экране смерти
+  // она должна работать как обычно.
+  const worldFocused = s.locked && !s.paused && !uiOpen && !s.gameOver
+  if (!worldFocused && ['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) return
+  if (worldFocused && ['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault()
   if (e.repeat) return
   Input.keys.add(e.code)
   if (s.gameOver) return
-  const uiOpen = !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen)
   if (e.code === 'Escape') {
     if (uiOpen) this.closeUI()
     else if (s.paused) this.resume()

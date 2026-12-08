@@ -1,11 +1,14 @@
 import type { WeaponDef } from '../../../../game/data'
+import { G } from '../../../../game/store'
 import { X, type PlayerState } from '../../../ctx'
+import { motionPrefs } from '../../../motion-prefs'
 import { vmPos } from './state'
 import { VM_TUNE } from './tuning'
 export function viewModelPose(P: PlayerState, w: WeaponDef, dt: number) {
   const aim = P.aiming && w.type !== 'melee' && w.type !== 'throw'
   const t = X.now
-  const bob = P.moving ? Math.sin(P.legT * 1.0) * (P.sprint ? 0.02 : 0.01) : Math.sin(t * 1.2) * 0.002
+  const still = G().settings.noShake || motionPrefs.reduced
+  const bob = still ? 0 : P.moving ? Math.sin(P.legT * 1.0) * (P.sprint ? 0.02 : 0.01) : Math.sin(t * 1.2) * 0.002
   // 0.44 м от камеры: пистолет занимает ~1/4 высоты кадра, кисть не «наезжает» на прицел
   const [hx, hy, hz] = VM_TUNE.hip,
     [ax, ay, az] = VM_TUNE.aim

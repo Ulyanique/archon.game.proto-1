@@ -1,6 +1,8 @@
+import { useRef } from 'react'
 import { engine } from '../../engine/engine'
 import { skillNow } from '../../game/logic'
 import { useGame } from '../../game/store'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 import { HackGame } from './hacking'
 import { Content } from './terminal/content'
 import { Entries } from './terminal/entries'
@@ -10,8 +12,10 @@ export function TerminalUI() {
   const ctx = useTerminalController()
   const { id, s, def, needHack } = ctx
   const paper = def.medium === 'paper'
+  const card = useRef<HTMLDivElement>(null)
+  useFocusTrap(card)
   return (
-    <div className="fixed inset-0 bg-black/85 flex items-center justify-center pointer-events-auto p-6">
+    <div ref={card} className="fixed inset-0 bg-black/85 flex items-center justify-center pointer-events-auto p-6" role="dialog" aria-modal="true" aria-label="терминал">
       <div
         className={
           paper
