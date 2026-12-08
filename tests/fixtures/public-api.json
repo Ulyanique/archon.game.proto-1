@@ -98,7 +98,9 @@
     "segmentDistance"
   ],
   "engine/hub-layout.ts": [
+    "FLOOR_H",
     "HUB_BUILDINGS",
+    "hubBuildingFootprint",
     "hubRelief",
     "rotateXZ"
   ],

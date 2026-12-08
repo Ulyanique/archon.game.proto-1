@@ -2,15 +2,15 @@
 // Новые ID имеют свой namespace; старые динамические объекты не перенумеровываются.
 import { clinicWeathering } from '../clinic-weathering'
 import { allowsHubGrass } from '../hub-ground-layout'
-import { hubRelief } from '../hub-layout'
+import { hubBuildingFootprint, hubRelief } from '../hub-layout'
 
 import type { HubContext } from './context'
 export function upgradeLandscape(ctx: HubContext) {
   const { out, r, add, box, kit } = ctx
   // Кроны дают средний план и тень, корневые зоны — мягкий рельеф.
   for (const [i, [x, z]] of [
-    [-24, 29],
-    [-28, 24],
+    [-34, 31],
+    [-36, 26],
     [-39, -15],
     [30, -32],
     [13, -36],
@@ -33,7 +33,7 @@ export function upgradeLandscape(ctx: HubContext) {
   for (const [cx, cz] of [
     [-7, 35],
     [7, 35],
-    [-20, 24],
+    [-33, 30],
     [12, 26],
     [27, -5],
     [-26, -6],
@@ -51,7 +51,7 @@ export function upgradeLandscape(ctx: HubContext) {
     [27, -12],
     [40, 9],
     [-39, 15],
-    [-19, 30],
+    [-16, 33],
   ])
     kit('litter', x, 0.025, z, r() * 6, ctx.serial % 4)
   kit('sign-gate', 0, 4.5, 50.57)
@@ -73,7 +73,11 @@ export function upgradeLandscape(ctx: HubContext) {
         kit('streetLamp', s.x, 0, s.z)
       }
     }
-  for (let i = out.length - 1; i >= 0; i--)
-    if (out[i].k === 'bush' && out[i].id.startsWith('hub:detail:') && !allowsHubGrass(out[i].x, out[i].z)) out.splice(i, 1)
+  for (let i = out.length - 1; i >= 0; i--) {
+    const s = out[i]
+    if (s.k === 'bush' && s.id.startsWith('hub:detail:') && !allowsHubGrass(s.x, s.z)) out.splice(i, 1)
+    // Кусты и мусор из общего генератора не должны попадать внутрь стен.
+    else if ((s.k === 'bush' || s.k === 'litter') && hubBuildingFootprint(s.x, s.z)) out.splice(i, 1)
+  }
   out.push(...clinicWeathering())
 }

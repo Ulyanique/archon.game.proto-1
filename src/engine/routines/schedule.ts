@@ -25,9 +25,9 @@ export const HUB_ROUTINES: Readonly<Record<string, RoutineDef>> = {
     speed: 1.35,
     stops: [
       { x: -19.7, z: 17.6, yaw: 2.25, seconds: 3, action: 'lift', cargo: true },
-      { x: -19.7, z: 21, yaw: 0, seconds: 0, action: 'wait' },
+      { x: -19.7, z: 20.2, yaw: 0, seconds: 0, action: 'wait' },
       { x: -8.2, z: 23.3, yaw: 0, seconds: 3, action: 'lift', cargo: false },
-      { x: -19.7, z: 21, yaw: -Math.PI / 2, seconds: 0, action: 'wait' },
+      { x: -19.7, z: 20.2, yaw: -Math.PI / 2, seconds: 0, action: 'wait' },
     ],
   },
   oskar: {

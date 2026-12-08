@@ -9,7 +9,7 @@ import type { Spec } from '../src/engine/sites'
 import { siteSpecsFor } from '../src/engine/sites'
 import { terminalMesh, deviceMesh } from '../src/engine/models'
 import { kitMesh, bulbFixture, consoleAssembly, humanDoorLeaf, batchStaticAssembly, disposeAssembly } from '../src/engine/assemblies'
-import { HUB_BUILDINGS, rotateXZ } from '../src/engine/hub-layout'
+import { FLOOR_H, HUB_BUILDINGS, rotateXZ } from '../src/engine/hub-layout'
 import { kitColliders, type KitKind } from '../src/engine/kit-contract'
 import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
@@ -40,10 +40,10 @@ assert.equal(dyn.length, 45)
 assert.equal(createHash('sha256').update(JSON.stringify(dyn)).digest('hex'), '461881a21bab97b03f89b46e07e6aa08e3398becfbd39681b966d1c86766c697')
 assert.equal(specs.filter((s) => s.kind === 'tree' || s.kind === 'poplar').length, 11)
 assert.equal(specs.filter((s) => s.k === 'box' && s.hidden && s.solid === false && s.x>13 && s.x<18 && s.z>20 && s.z<22).length,2,'старые клинические заглушки убраны и визуально, и физически')
-assert.equal(specs.filter((s) => s.k === 'door' && s.mode === 'hinge').length, 6)
+assert.equal(specs.filter((s) => s.k === 'door' && s.mode === 'hinge').length, 8)
 assert.ok(specs.filter((s) => s.kind === 'window').length > 15)
 assert.ok(specs.some((s) => s.k === 'box' && s.rz), 'скат — не плоская крышка')
-assert.ok(heightAt(-24, 29) > .3 && heightAt(0, 40) === 0)
+assert.ok(heightAt(-24, 36.5) > .3 && heightAt(0, 40) === 0)
 for (const b of HUB_BUILDINGS) assert.equal(heightAt(b.x, b.z), 0, 'фундамент не поднимается вместе с грунтом')
 for (const b of HUB_BUILDINGS.filter((b) => b.angle)) {
   assert.ok(specs.some((s) => s.k === 'box' && Math.abs((s.ry ?? 0) - b.angle) < .001 && Math.hypot(s.x-b.x,s.z-b.z) < 10))
@@ -239,4 +239,110 @@ let carAllocated=0,carReleased=0
 car.model.group.traverse(o=>{if(o instanceof THREE.Mesh&&o.userData.ownedAssemblyGeometry){carAllocated++;o.geometry.addEventListener('dispose',()=>carReleased++)}})
 clearBuggy();assert.ok(carAllocated>0);assert.equal(carReleased,carAllocated,'сброс транспорта освобождает все его собственные буферы')
 console.log(`ok   Rapier: вход через открытую дверь (z=${openZ.toFixed(2)}), закрытая останавливает (z=${closedZ.toFixed(2)}), совпадение позы, стекло, A* и пересборка`)
+
+// Жилблок: три этажа на монолитном каркасе. Капсула идёт пешком с первого
+// на третий этаж и обратно — без прыжков, телепортации и проваливаний.
+X.world.warm(-24, 26, 2)
+for (let i = 0; i < 120; i++) X.phys.step()
+const resBlock = HUB_BUILDINGS.find((b) => b.name === 'residential')!
+assert.equal(resBlock.floors, 3)
+assert.equal(resBlock.h, FLOOR_H * 3)
+const resSpecs = specs.filter((s) => s.x > -31 && s.x < -17 && s.z > 20 && s.z < 32)
+assert.equal(resSpecs.filter((s) => s.kind === 'window').length, 24, 'окна на каждом этаже и на дворовом фасаде')
+assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s.y - (FLOOR_H - 0.12)) < 1e-6).length, 4, 'плиты первого перекрытия')
+assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s.y - (FLOOR_H * 2 - 0.12)) < 1e-6).length, 5, 'плиты второго перекрытия с проёмом под второй марш')
+assert.ok(resSpecs.some((s) => s.k === 'box' && s.rx), 'наклонная опорная поверхность марша')
+const resDoors = X.doors.filter((d) => String(d.id).startsWith('hub:entry:residential:'))
+assert.equal(resDoors.length, 2)
+assert.ok(resDoors.every((d) => d.open === 1), 'двери жилблока открыты')
+const walkTo = (x: number, z: number, max = 700) => {
+  Input.keys.add('KeyW')
+  let reached = false
+  for (let i = 0; i < max; i++) {
+    const p = X.player,
+      dx = x - p.pos.x,
+      dz = z - p.pos.z
+    if (Math.hypot(dx, dz) < 0.14) {
+      reached = true
+      break
+    }
+    p.yaw = Math.atan2(-dx, -dz)
+    stepPlayer(1 / 60)
+    X.phys.step()
+  }
+  Input.keys.clear()
+  assert.ok(reached, `жилблок: проход к (${x},${z}) заблокирован: ${X.player.pos.toArray()}`)
+}
+const floorY = (level: number) => level * FLOOR_H + 0.92
+Input.keys.clear()
+X.player.pos.set(-24, 1.05, 33)
+X.player.prev.copy(X.player.pos)
+X.player.vel.set(0, 0, 0)
+X.player.body.setTranslation(X.player.pos, true)
+for (let i = 0; i < 30; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+walkTo(-24, 29.5)
+assert.ok(Math.abs(X.player.pos.y - floorY(0)) < 0.12, `первый этаж: ${X.player.pos.y}`)
+walkTo(-26.5, 29.4)
+walkTo(-29.0, 29.2)
+walkTo(-29.0, 27.0)
+assert.ok(X.player.pos.y > floorY(0) + 0.8 && X.player.pos.y < floorY(1) - 0.8, `марш в разгаре: ${X.player.pos.y}`)
+walkTo(-29.0, 25.0)
+assert.ok(Math.abs(X.player.pos.y - floorY(1)) < 0.12, `второй этаж: ${X.player.pos.y}`)
+walkTo(-27.0, 23.0)
+walkTo(-27.5, 25.2)
+walkTo(-27.5, 27.5)
+assert.ok(X.player.pos.y > floorY(1) + 0.8 && X.player.pos.y < floorY(2) - 0.8, `второй марш в разгаре: ${X.player.pos.y}`)
+walkTo(-27.5, 29.9)
+assert.ok(Math.abs(X.player.pos.y - floorY(2)) < 0.12, `третий этаж: ${X.player.pos.y}`)
+walkTo(-24, 30.0)
+// Западная лента третьего этажа перекрыта и огорожена со стороны проёма:
+// заходим с южного конца и проходим её целиком.
+walkTo(-29.0, 30.3)
+walkTo(-29.0, 27.9)
+assert.ok(Math.abs(X.player.pos.y - floorY(2)) < 0.12, `западная лента третьего этажа: ${X.player.pos.y}`)
+walkTo(-27.5, 29.9)
+walkTo(-27.5, 25.2)
+walkTo(-29.0, 25.0)
+walkTo(-29.0, 29.2)
+walkTo(-24, 29.5)
+walkTo(-24, 33)
+assert.ok(Math.abs(X.player.pos.y - floorY(0)) < 0.15, `спуск завершён: ${X.player.pos.y}`)
+// Ограда проёма: с этажа нельзя шагнуть в лестничный колодец.
+X.player.pos.set(-25.5, floorY(1), 27.5)
+X.player.prev.copy(X.player.pos)
+X.player.vel.set(0, 0, 0)
+X.player.body.setTranslation(X.player.pos, true)
+for (let i = 0; i < 20; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.add('KeyW')
+X.player.yaw = Math.atan2(1, 0) // на запад, в проём
+for (let i = 0; i < 240; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.clear()
+assert.ok(X.player.pos.x > -27.0 && Math.abs(X.player.pos.y - floorY(1)) < 0.2, `ограда проёма держит: ${X.player.pos.toArray()}`)
+// Та же ограда со стороны западной ленты: с третьего этажа в проём не шагнуть.
+X.player.pos.set(-28.9, floorY(2), 27.5)
+X.player.prev.copy(X.player.pos)
+X.player.vel.set(0, 0, 0)
+X.player.body.setTranslation(X.player.pos, true)
+for (let i = 0; i < 20; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.add('KeyW')
+X.player.yaw = Math.atan2(-1, 0) // на восток, в проём
+for (let i = 0; i < 240; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.clear()
+assert.ok(X.player.pos.x < -28.2 && Math.abs(X.player.pos.y - floorY(2)) < 0.2, `ограда западной ленты держит: ${X.player.pos.toArray()}`)
+console.log('ok   жилблок: 3 этажа, 24 окна, плиты, два марша; капсула проходит 1→3 этаж и обратно, ограда проёма держит')
 console.log('\nHUB OK')

@@ -31,15 +31,17 @@ export function buildEntrance(ctx: BuildingContext) {
           ? 'sign-admin'
           : b.name === 'bar'
             ? 'sign-bar'
-            : b.name === 'workshop'
+              : b.name === 'workshop'
               ? 'sign-workshop'
-              : 'sign-market',
+              : b.name === 'residential'
+                ? 'sign-residential'
+                : 'sign-market',
       signX,
       b.name === 'workshop' ? 3.75 : 3.5,
       signZ,
       yaw,
     )
-    if (b.name === 'admin' || b.name === 'clinic' || b.name === 'bar') {
+    if (b.name === 'admin' || b.name === 'clinic' || b.name === 'bar' || b.name === 'residential') {
       for (const side of [-1, 1]) {
         const [x, z] = local((side * dw) / 4, 0)
         add({
@@ -54,7 +56,14 @@ export function buildEntrance(ctx: BuildingContext) {
           mode: 'hinge',
           swing: side > 0 ? -1 : 1,
           defaultOpen: true,
-          name: b.name === 'clinic' ? 'Дверь медпункта' : b.name === 'admin' ? 'Дверь регистрации' : 'Дверь закусочной',
+          name:
+            b.name === 'clinic'
+              ? 'Дверь медпункта'
+              : b.name === 'admin'
+                ? 'Дверь регистрации'
+                : b.name === 'residential'
+                  ? 'Дверь жилблока'
+                  : 'Дверь закусочной',
         })
       }
     }

@@ -58,12 +58,12 @@ export function upgradeInteriors(ctx: HubContext) {
   kit('sink', 21.7, 0, 20.2, -Math.PI / 2)
   kit('bench', -21, 0, -8, 0.04)
   kit('bench', 9, 0, 25, -0.28)
-  kit('bench', -22, 0, 25, -0.6)
+  kit('bench', -15.5, 0, 27, -0.6)
   kit('bin', -16.3, 0, -8.3)
   kit('bin', -9.6, 0, 20.2)
   for (const [x, z] of [
-    [-18.5, 24],
-    [-21, 22],
+    [-16, 34],
+    [-13, 32],
     [12, 25],
     [25, -8],
   ])
