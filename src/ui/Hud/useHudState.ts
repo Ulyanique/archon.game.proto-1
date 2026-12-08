@@ -128,3 +128,13 @@ export function useHudState() {
   }
 }
 export type HudViewState = ReturnType<typeof useHudState>
+
+/** Компаратор для memo: сравниваем только те поля ctx, которые реально
+ * использует компонент. Остальные (pose/radar/hp…) меняются 10–20 Гц и не
+ * должны вызывать перерисовку статичных панелей. */
+export const hudPropsEqual =
+  (keys: readonly string[]) =>
+  (a: { ctx: HudViewState }, b: { ctx: HudViewState }): boolean => {
+    for (const k of keys) if (!Object.is((a.ctx as any)[k], (b.ctx as any)[k])) return false
+    return true
+  }

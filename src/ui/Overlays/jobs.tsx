@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { engine } from '../../engine/engine'
 import { acceptJob, canClaim, claimJob, dailyJobs, jobProgress, jobRewardLine, jobState, scoutHint } from '../../game/jobs'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 import { useGame } from '../../game/store'
 
 // ───────────────────────── Доска работ ─────────────────────────
@@ -8,11 +10,13 @@ export function JobsUI() {
   useGame((s) => s.flags)
   useGame((s) => s.stats)
   useGame((s) => s.inventory)
+  const card = useRef<HTMLDivElement>(null)
+  useFocusTrap(card, open)
   if (!open) return null
   const jobs = dailyJobs()
   const st = jobState()
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center pointer-events-auto p-6">
+    <div ref={card} className="fixed inset-0 bg-black/80 flex items-center justify-center pointer-events-auto p-6" role="dialog" aria-modal="true" aria-label="доска работ">
       <div className="panel w-full max-w-[900px] max-h-[640px] flex flex-col p-4">
         <div className="flex justify-between items-baseline mb-1">
           <div className="text-lg text-amber-300">Доска работ · Приёмная-9</div>

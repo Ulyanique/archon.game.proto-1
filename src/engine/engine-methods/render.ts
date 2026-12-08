@@ -1,4 +1,5 @@
 import { currentBoat } from '../vehicles/boat/runtime'
+import { motionPrefs } from '../motion-prefs'
 import { boatEngineSound } from '../vehicles/boat/sound'
 import { currentBuggy } from '../vehicles/buggy'
 import { buggyEngineSound } from '../vehicles/buggy/sound'
@@ -28,7 +29,10 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   const px = P.prev.x + (P.pos.x - P.prev.x) * alpha,
     py = P.prev.y + (P.pos.y - P.prev.y) * alpha,
     pz = P.prev.z + (P.pos.z - P.prev.z) * alpha
-  const bob = P.moving ? Math.sin(P.legT * 1.0) * (P.sprint ? 0.045 : 0.025) : 0
+  // Покачивание и крен камеры — главный источник укачивания. Их отключает и
+  // настройка «без тряски», и системная prefers-reduced-motion.
+  const still = s.settings.noShake || motionPrefs.reduced
+  const bob = P.moving && !still ? Math.sin(P.legT * 1.0) * (P.sprint ? 0.045 : 0.025) : 0
   const w = currentWeapon()
   cam.position.set(px, py + this.eyeY + bob, pz)
   if (P.dead) {
@@ -36,7 +40,12 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     cam.position.y = py + 0.2 + Math.max(0, 0.5 - this.deathT)
     cam.rotation.set(Math.min(0.2, P.pitch), P.yaw, Math.min(1.4, this.deathT * 1.2), 'YXZ')
   } else
-    cam.rotation.set(P.pitch + P.recoil * 0.012, P.yaw, (P.moving ? Math.cos(P.legT * 0.5) * 0.004 : 0) + (down('crouch') ? 0 : 0), 'YXZ')
+    cam.rotation.set(
+      P.pitch + P.recoil * 0.012,
+      P.yaw,
+      (P.moving && !still ? Math.cos(P.legT * 0.5) * 0.004 : 0) + (down('crouch') ? 0 : 0),
+      'YXZ',
+    )
   // FOV
   const baseFov = s.settings.fov
   const targetFov = P.aiming && !P.dead ? baseFov / Math.max(1.1, w.zoom) : baseFov + (P.sprint ? 5 : 0)
@@ -67,7 +76,9 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   mat('bio')
   ;(mat('bio') as THREE.MeshStandardMaterial).emissiveIntensity = s.flags.archive_dead ? 0.03 : 0.45 + Math.sin(X.now * 1.5) * 0.1
   this.interact(dt)
-  this.hud(dt)
+  // Пока открыт UI, мир на паузе: не публикуем pose/radar 10–20 Гц в хранилище,
+  // иначе весь App и HUD перерендериваются без изменений.
+  if (!ui) this.hud(dt)
   // музыка и аудио
   const site = siteAt(P.pos.x, P.pos.z)
   const inSite = site && Math.hypot(P.pos.x - site.x, P.pos.z - site.z) < site.r + 10

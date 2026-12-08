@@ -11,6 +11,7 @@ export function buildSign({ p, kind }: KitMeshContext) {
         'sign-market': 'ОБМЕН И ПРИПАСЫ',
         'sign-bar': 'ДНО БОЧКИ',
         'sign-gate': 'ПРИЁМНАЯ — 9',
+        'sign-residential': 'ЖИЛОЙ БЛОК / КОРПУС 2',
       } as Record<string, string>
     )[kind] ?? kind
   p.box('enamel-sign', metal, [2.8, 0.7, 0.07], [0, 0, 0])

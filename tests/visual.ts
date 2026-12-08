@@ -60,9 +60,12 @@ for (const w of [WEAPONS.w_pistol, WEAPONS.w_shotgun, WEAPONS.w_smg, WEAPONS.w_r
 }
 
 // Хват и насечки детализированы геометрией, но слиты по материалам.
+// Бюджет разнесён: само оружие и руки — разные вещи. У двухруких моделей
+// (auto/rifle/shotgun/sniper) вторая поддерживающая рука добавляет ~3,5 тыс.
+// треугольников, поэтому общий лимит 6000 больше не имеет смысла.
 for (const w of Object.values(WEAPONS)) {
   const model = weaponModel(w)
-  let meshes = 0, triangles = 0, finite = true, owned = 0, disposed = 0, materialDisposed = false
+  let meshes = 0, triangles = 0, handTriangles = 0, finite = true, owned = 0, disposed = 0, materialDisposed = false
   model.group.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return
     meshes++
@@ -72,7 +75,15 @@ for (const w of Object.values(WEAPONS)) {
     if (geo.userData.weaponOwned) { owned++; geo.addEventListener('dispose', () => { disposed++ }) }
     if (!Array.isArray(o.material)) o.material.addEventListener('dispose', () => { materialDisposed = true })
   })
-  ok(finite && triangles > 500 && triangles < 6000, `геометрия «${w.id}»: конечна и в бюджете`, `${triangles} треугольников`)
+  model.hands.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    const geo = o.geometry
+    handTriangles += (geo.index?.count ?? geo.attributes.position.count) / 3
+  })
+  const weaponTriangles = triangles - handTriangles
+  ok(finite && triangles > 500, `геометрия «${w.id}»: конечна и не пуста`, `${triangles} треугольников`)
+  ok(weaponTriangles > 20 && weaponTriangles < 6000, `оружие «${w.id}»: в бюджете`, `${weaponTriangles} треугольников`)
+  ok(handTriangles <= 8000, `руки «${w.id}»: в бюджете`, `${handTriangles} треугольников`)
   ok(meshes <= (w.type === 'sniper' ? 9 : 8), `детали «${w.id}» слиты по материалу`, `${meshes} draw calls`)
   disposeWeaponModel(model.group)
   ok(owned > 0 && disposed === owned && !materialDisposed, `смена «${w.id}» освобождает буферы, но не общую палитру`)

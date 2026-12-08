@@ -1,4 +1,5 @@
 import { startingKit } from '../../game/creation'
+import { HOME_SPAWN, INITIAL_HOME_STASH } from '../../game/home'
 import { derived, type Character } from '../../game/rules'
 import { useGame } from '../../game/store'
 import type { Engine } from '../engine'
@@ -16,6 +17,7 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     bleeding: false,
     infection: false,
     inventory: kit.inventory,
+    stash: { ...INITIAL_HOME_STASH },
     equipped: kit.equipped,
     quick: ['w_pistol', 'w_crowbar', 'm_stim', 'm_bandage', null, null, null, null],
     mags: { w_pistol: 12, w_smg: 30, w_shotgun: 6 },
@@ -37,6 +39,8 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     dialogue: null,
     terminal: null,
     shop: null,
+    jobsOpen: false,
+    homeUi: null,
     menu: null,
     paused: false,
     screen: 'game',
@@ -45,6 +49,6 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     hacked: {},
   })
   this.stopTitleBackdrop()
-  this.reset({ x: 0, y: 0, z: 58, yaw: 0, pitch: 0 }, {})
+  this.reset({ ...HOME_SPAWN }, {})
   this.introRemaining = 14
 }

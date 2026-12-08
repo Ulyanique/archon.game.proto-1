@@ -1,3 +1,4 @@
+import { HOME_COMPANION_SPOT, isPlayerInHome } from '../../../game/home'
 import { openDialogue } from '../../../game/logic'
 import { G } from '../../../game/store'
 import { NPCS } from '../../../game/story'
@@ -12,8 +13,14 @@ export function spawnCompanion(): Actor | null {
   if (X.actors.some((a) => a.kind === 'companion')) return null
   const def = NPCS.kira
   const P = X.player
+  const s = G()
+  const atHome = !!s.flags.kira_home || isPlayerInHome(P.pos.x, P.pos.y - 0.9, P.pos.z)
+  const sx = atHome ? HOME_COMPANION_SPOT.x : P.pos.x + 2
+  const sy = atHome ? HOME_COMPANION_SPOT.y : P.pos.y
+  const sz = atHome ? HOME_COMPANION_SPOT.z : P.pos.z + 2
   const model = humanoid({ color: def.color, accent: '#b090d0', skin: def.skin })
-  const a = makeActor('companion', 'kira', def.name, model, 1, P.pos.x + 2, P.pos.y, P.pos.z + 2, 120)
+  const a = makeActor('companion', 'kira', def.name, model, 1, sx, sy, sz, 120)
+  if (atHome) a.yaw = HOME_COMPANION_SPOT.yaw
   a.npc = def
   a.npcId = 'kira'
   X.interactables.push({

@@ -8,7 +8,7 @@ export function siteNpc(this: B, npc: string, lx = 0, lz = 0) {
     k: 'npc',
     npc,
     x: n ? n.post[0] : this.s.x + lx,
-    y: this.s.y0,
+    y: this.s.y0 + (n?.post[2] ?? 0),
     z: n ? n.post[1] : this.s.z + lz,
   })
 }

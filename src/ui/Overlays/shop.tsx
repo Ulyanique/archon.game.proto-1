@@ -1,4 +1,6 @@
 import { engine } from '../../engine/engine'
+import { useRef } from 'react'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 import { Header } from './shop/header'
 import { Inventory } from './shop/inventory'
 import { Stock } from './shop/stock'
@@ -6,8 +8,10 @@ import { useShopController } from './shop/useShopController'
 export function ShopUI() {
   const ctx = useShopController()
   const { scarce } = ctx
+  const card = useRef<HTMLDivElement>(null)
+  useFocusTrap(card)
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center pointer-events-auto p-6">
+    <div ref={card} className="fixed inset-0 bg-black/80 flex items-center justify-center pointer-events-auto p-6" role="dialog" aria-modal="true" aria-label="магазин">
       <div className="panel w-full max-w-[1100px] h-[640px] flex flex-col p-4">
         <Header ctx={ctx} />
         <div className="text-[11px] text-stone-500 mb-2">

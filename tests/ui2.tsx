@@ -7,7 +7,7 @@ import { act } from 'react'
 import { Hud } from '../src/ui/Hud'
 import { Menu } from '../src/ui/Menu'
 import { Title } from '../src/ui/Title'
-import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI } from '../src/ui/Overlays'
+import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from '../src/ui/Overlays'
 import { useGame } from '../src/game/store'
 import { openDialogue } from '../src/game/logic'
 import { ARCHETYPES } from '../src/game/rules'
@@ -54,7 +54,16 @@ await show('dialogue gk', <DialogueUI />, () => openDialogue('gatekeeper', 'door
 await show('dialogue kira', <DialogueUI />, () => openDialogue('kira'))
 await show('shop', <ShopUI />, () => useGame.setState({ shop: { id: 'oskar', npcName: 'x' }, dialogue: null, money: 500 }))
 await show('jobs', <JobsUI />, () => useGame.setState({ jobsOpen: true }))
-for (const id of ['admin', 'church', 'archive_door', 'archive_main', 'relay', 'raider', 'gen', 'proc:1:2', 'bunkerX']) await show('term:' + id, <TerminalUI />, () => useGame.setState({ terminal: { id }, hacked: { ...useGame.getState().hacked } }))
+await show('home:sleep', <HomeUI />, () => useGame.setState({ homeUi: 'sleep', hp: 40, bleeding: true }))
+assert.ok(root.textContent?.includes('Кровать · Жилой блок, кв. 3'))
+await show('home:stash', <HomeUI />, () => useGame.setState({ homeUi: 'stash', stash: { d_water: 2 }, inventory: { ...useGame.getState().inventory, c_scrap: 3 } }))
+assert.ok(root.textContent?.includes('Личный ящик · Жилой блок, кв. 3'))
+const depositBtn = [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('сложить материалы'))!
+assert.ok(depositBtn && !depositBtn.disabled)
+await act(async () => { depositBtn.click() })
+assert.equal(useGame.getState().stash.c_scrap, 3)
+useGame.setState({ homeUi: null })
+for (const id of ['admin', 'church', 'archive_door', 'archive_main', 'relay', 'raider', 'gen', 'residential_log', 'home_order', 'proc:1:2', 'bunkerX']) await show('term:' + id, <TerminalUI />, () => useGame.setState({ terminal: { id }, hacked: { ...useGame.getState().hacked } }))
 // Маршрут появления: подсказка называет реального стражника, а не Кроува в администрации.
 assert.match(TUTORIAL.find(s => s.id === 'talk')!.text, /Боллард/)
 assert.doesNotMatch(TUTORIAL.find(s => s.id === 'talk')!.hint, /Кроув/)

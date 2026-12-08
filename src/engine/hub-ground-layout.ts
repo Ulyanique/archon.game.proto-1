@@ -5,7 +5,7 @@ export const HUB_PATHS = [
   [5,5,18,11.5,2.8],[7,-3,22,-9,2.6],
 ] as const
 const footpaths = [
-  [-14,19,-8.2,23.3,1.2],[-19.7,17.6,-19.7,21,1],[-19.7,21,-8.2,23.3,1.15],
+  [-14,19,-8.2,23.3,1.2],[-19.7,17.6,-19.7,20.2,1],[-19.7,20.2,-16.5,19.4,1.15],[-16.5,19.4,-8.2,23.3,1.15],
   [-8.2,23.3,-7.5,30,1.1],[2,26,8,25,1],[0,47,0,51,3.5],
 ] as const
 export function segmentDistance(x:number,z:number,ax:number,az:number,bx:number,bz:number) {
@@ -33,7 +33,7 @@ export function hubGroundWeights(x:number,z:number):[number,number,number,number
     packed=Math.max(packed,1-smooth(.55,1.4,d+n*.15))
     gravel=Math.max(gravel,(1-smooth(.7,1.15,d+n*.15))*.7)
   }
-  for(const [cx,cz] of [[7,35],[-9,35],[-24,29],[-28,24],[27,39]]){
+  for(const [cx,cz] of [[7,35],[-9,35],[-34,31],[-36,26],[27,39]]){
     roots=Math.max(roots,(1-smooth(.6,3.6,Math.hypot(x-cx,z-cz)+n))*.8)
   }
   roots*=1-packed*.9

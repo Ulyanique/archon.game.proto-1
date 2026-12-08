@@ -1,6 +1,7 @@
 import { buildEntrance } from './building-parts/entrance'
 import { buildPlacement } from './building-parts/placement'
 import { buildRoof } from './building-parts/roof'
+import { buildSlabs, buildStairs } from './building-parts/stairs'
 import { buildUtilities } from './building-parts/utilities'
 import { buildWalls } from './building-parts/walls'
 // Авторская логика участка использует те же сборки, что могут использовать proc-сайты.
@@ -21,6 +22,8 @@ export function upgradeBuildings(ctx: HubContext) {
       wallMat = clinic ? 'limePlaster' : shell.material
     const building = { out, original, add, box, kit, shell, b, remove, freshStart, clinic, wallMat }
     buildWalls(building)
+    buildSlabs(building)
+    buildStairs(building)
     buildRoof(building)
     buildUtilities(building)
     buildEntrance(building)

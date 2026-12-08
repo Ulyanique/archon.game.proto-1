@@ -1,17 +1,18 @@
 import { X } from '../../ctx'
-import { isWalkable } from '../../navgrid'
+import { isWalkable, navLevelAt } from '../../navgrid'
 import type { Actor } from '../actor'
 export function ActorMove(this: Actor, dx: number, dz: number, speed: number, dt: number, fly = false, precise = false): void {
   // мягкий запрет идти в непроходимую точку — только для «свободного» движения:
   // если путь уже проложен A*, доверяем ему и не мешаем (иначе обход зацикливается)
   // Точный подход к рабочей точке проверяет Rapier: грубая клетка не должна
   // отталкивать NPC от прилавка за 1.6 м до безопасного места. Бой сохраняет старый режим.
-  if (!fly && !precise && !this.path.length && (dx || dz) && !isWalkable(this.pos.x + dx * 0.9, this.pos.z + dz * 0.9)) {
+  const lvl = fly ? 0 : navLevelAt(this.pos.x, this.pos.z, this.pos.y)
+  if (!fly && !precise && !this.path.length && (dx || dz) && !isWalkable(this.pos.x + dx * 0.9, this.pos.z + dz * 0.9, lvl)) {
     const side = Math.atan2(dx, dz) + Math.PI / 2
-    if (isWalkable(this.pos.x + Math.sin(side) * 0.9, this.pos.z + Math.cos(side) * 0.9)) {
+    if (isWalkable(this.pos.x + Math.sin(side) * 0.9, this.pos.z + Math.cos(side) * 0.9, lvl)) {
       dx = Math.sin(side)
       dz = Math.cos(side)
-    } else if (isWalkable(this.pos.x - Math.sin(side) * 0.9, this.pos.z - Math.cos(side) * 0.9)) {
+    } else if (isWalkable(this.pos.x - Math.sin(side) * 0.9, this.pos.z - Math.cos(side) * 0.9, lvl)) {
       dx = -Math.sin(side)
       dz = -Math.cos(side)
     }

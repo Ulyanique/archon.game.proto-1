@@ -3,7 +3,17 @@ import './stubs'
 import * as THREE from 'three'
 import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
-import { findNavPath, isWalkable, navLineClear, navReset, NAV_CELL } from '../src/engine/navgrid'
+import { FLOOR_H } from '../src/engine/hub-layout'
+import {
+  findNavPath,
+  findNavWaypoints,
+  isOnStairFlight,
+  isWalkable,
+  navLevelAt,
+  navLineClear,
+  navReset,
+  NAV_CELL,
+} from '../src/engine/navgrid'
 import { heightAt } from '../src/engine/terrain'
 import { useGame } from '../src/game/store'
 
@@ -66,6 +76,32 @@ ok(performance.now() - t2 < 200, 'вырожденный запрос быстр
 // размер клетки разумен
 ok(NAV_CELL > 0.5 && NAV_CELL < 3, 'размер клетки навигации в разумных пределах', NAV_CELL.toFixed(2) + ' м')
 ok(Math.abs(heightAt(600, 600) - heightAt(600, 600)) < 1e-9, 'высоты детерминированы')
+
+// многоэтажная навигация жилблока: уровни, плиты перекрытий, проёмы и лестничные порталы
+ok(navLevelAt(0, 20, FLOOR_H * 2) === 0, 'вне многоэтажного здания уровень всегда 0')
+ok(navLevelAt(-22.5, 25.5, 0.1) === 0, 'жилблок: уровень 0 на первом этаже')
+ok(navLevelAt(-22.5, 25.5, FLOOR_H) === 1, 'жилблок: уровень 1 на втором этаже')
+ok(navLevelAt(-22.5, 25.5, FLOOR_H * 2) === 2, 'жилблок: уровень 2 на третьем этаже')
+ok(isWalkable(-22.5, 25.5, 1) && isWalkable(-22.5, 25.5, 2), 'комнаты 2-го и 3-го этажей проходимы')
+ok(isWalkable(-26.9, 24.0, 1) && isWalkable(-26.9, 24.0, 2), 'северные лестничные площадки проходимы')
+ok(!isWalkable(-26.9, 27.0, 1) && !isWalkable(-26.9, 27.0, 2), 'проём над лестничным стволом непроходим')
+ok(!isWalkable(0, 20, 1) && !isWalkable(-24, 33, 2), 'воздух снаружи здания непроходим на верхних уровнях')
+ok(!isWalkable(-24.0, 27.6, 1) && !isWalkable(-20.6, 22.6, 2), 'крупная мебель на верхних этажах блокирует клетки')
+ok(isOnStairFlight(-28.94, 1.6, 27.5) && isOnStairFlight(-27.5, FLOOR_H + 1.6, 27.5), 'точки на маршах распознаются')
+ok(!isOnStairFlight(-22.5, FLOOR_H, 25.5), 'комната этажа не считается маршем')
+
+const upTo2 = findNavWaypoints(0, 0, 20, -22.5, FLOOR_H, 25.5)
+const upTo3 = findNavWaypoints(0, 0, 20, -22.5, FLOOR_H * 2, 25.5)
+const toWestLane = findNavWaypoints(-22.5, FLOOR_H * 2, 25.5, -28.9, FLOOR_H * 2, 27.5)
+const downToPlaza = findNavWaypoints(-28.9, FLOOR_H * 2, 27.5, 0, 0, 20)
+const midStairDown = findNavWaypoints(-28.94, 1.6, 27.5, 0, 0, 20)
+const path3d = findNavPath(0, 20, -22.5, 25.5, 9000, 0, FLOOR_H * 2)
+ok(!!upTo2 && upTo2.length >= 6, 'многоуровневый A*: площадь → 2-й этаж', upTo2 ? `${upTo2.length} узлов` : 'none')
+ok(!!upTo3 && upTo3.length >= 8, 'многоуровневый A*: площадь → 3-й этаж', upTo3 ? `${upTo3.length} узлов` : 'none')
+ok(!!toWestLane && toWestLane.length >= 3, 'многоуровневый A*: комната 3-го этажа → западная лента')
+ok(!!downToPlaza && downToPlaza.length >= 8, 'многоуровневый A*: западная лента 3-го этажа → площадь')
+ok(!!midStairDown && midStairDown.length >= 4, 'многоуровневый A*: разворот с середины марша на площадь')
+ok(!!path3d && path3d.length === upTo3?.length, 'findNavPath с высотами возвращает проекцию многоуровневого маршрута')
 
 console.log(fails ? `\nNAV FAILS ${fails}` : '\nNAV OK')
 process.exit(fails ? 1 : 0)

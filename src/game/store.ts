@@ -5,6 +5,7 @@ export { G, useGame } from './store/state'
 export {
   type DialogueState,
   type GameState,
+  type HomeUi,
   type Note,
   type Quality,
   type QuestState,

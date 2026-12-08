@@ -1,4 +1,5 @@
 import { G } from '../../../game/store'
+import { type NpcDef } from '../../../game/story'
 import { X } from '../../ctx'
 import { NpcRoutine, routineFor } from '../../routines'
 import type { Actor } from '../actor'
@@ -22,12 +23,12 @@ export function ActorUpdateNpc(this: Actor, dt: number): void {
   }
   this.routine = undefined
 
-  let tgt: [number, number] = n.post
+  let tgt: NpcDef['post'] = n.post
   if (h >= 18 && h < 22 && n.social) tgt = n.social
   else if (h >= 22 || h < 6) tgt = n.home
   if (this.npcId === 'op4' || n.faction === 'raiders') tgt = n.post
   if (this.id.startsWith('hn:')) tgt = n.post
-  const arrived = this.walkTo(tgt[0], tgt[1], 1.9, dt, 1.3)
+  const arrived = tgt[2] !== undefined ? this.walkTo(tgt[0], tgt[1], 1.9, dt, 1.3, false, false, tgt[2]) : this.walkTo(tgt[0], tgt[1], 1.9, dt, 1.3)
   if (arrived) {
     this.idleT -= dt
     if (d < 7 && !(h >= 22 || h < 6)) this.faceTarget(P.pos, dt, 2.5)

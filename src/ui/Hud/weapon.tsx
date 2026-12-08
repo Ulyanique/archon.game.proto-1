@@ -1,9 +1,11 @@
+import { memo } from 'react'
 import { ITEMS } from '../../game/data'
-import type { HudViewState } from './useHudState'
-export function Weapon({ ctx }: { ctx: HudViewState }) {
-  const { w, cond, mag, reserve, inventory, quick, equippedWeapon } = ctx
-  if (ctx.driving || ctx.swimming) return null
-  return (
+import { hudPropsEqual, type HudViewState } from './useHudState'
+export const Weapon = memo(
+  function Weapon({ ctx }: { ctx: HudViewState }) {
+    const { w, cond, mag, reserve, inventory, quick, equippedWeapon } = ctx
+    if (ctx.driving || ctx.swimming) return null
+    return (
     <>
       <div className="absolute bottom-4 right-4 text-right">
         <div className="text-[11px] tracking-widest uppercase text-stone-400">
@@ -32,5 +34,7 @@ export function Weapon({ ctx }: { ctx: HudViewState }) {
         </div>
       </div>
     </>
-  )
-}
+    )
+  },
+  hudPropsEqual(['w', 'cond', 'mag', 'reserve', 'inventory', 'quick', 'equippedWeapon', 'driving', 'swimming']),
+)

@@ -51,6 +51,12 @@ export interface Settings {
   shadows: boolean
   /** кап суммы, которую торговец может выплатить за ваши вещи (0 — без лимита) */
   traderCash: boolean
+  /** цветокоррекция кадра для дальтоников */
+  colorblind: 'none' | 'deuteranopia' | 'protanopia' | 'tritanopia'
+  /** масштаб интерфейса: 1 = 100% */
+  uiScale: number
+  /** отключить покачивание и тряску камеры */
+  noShake: boolean
 }
 
 export interface DialogueState {
@@ -65,6 +71,8 @@ export interface ShopState {
   npcName: string
 }
 
+export type HomeUi = 'sleep' | 'stash' | null
+
 export interface GameState {
   screen: 'title' | 'create' | 'game'
   menu: TabId | null
@@ -74,6 +82,8 @@ export interface GameState {
   shop: ShopState | null
   /** открыта доска работ */
   jobsOpen: boolean
+  /** открыто окно дома игрока (сон у кровати или личный ящик) */
+  homeUi: HomeUi
   /** фон титульного экрана готов (3D-сцена собрана) */
   titleReady: boolean
   locked: boolean
@@ -88,6 +98,8 @@ export interface GameState {
   bleeding: boolean
   infection: boolean
   inventory: Record<string, number>
+  /** постоянный личный ящик дома игрока */
+  stash: Record<string, number>
   equipped: { weapon: string; armor: string | null }
   quick: (string | null)[]
   mags: Record<string, number>

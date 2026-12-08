@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { engine } from '../../engine/engine'
 import { useGame, type TabId } from '../../game/store'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 import { ArchiveTab } from './tabs/archive'
 import { CharacterTab } from './tabs/character'
 import { CompanionTab } from './tabs/companion'
@@ -20,7 +22,7 @@ export const TABS: { id: TabId; name: string; key: string }[] = [
   { id: 'quests', name: 'Задания', key: 'J' },
   { id: 'map', name: 'Карта', key: 'M' },
   { id: 'journal', name: 'Журнал', key: '' },
-  { id: 'factions', name: 'Фракции', key: 'R' },
+  { id: 'factions', name: 'Фракции', key: 'O' },
   { id: 'companion', name: 'Компаньон', key: '' },
   { id: 'archive', name: 'Архив', key: 'B' },
   { id: 'system', name: 'Настройки и система', key: '' },
@@ -30,8 +32,10 @@ export function Menu() {
   const tab = useGame((s) => s.menu)!
   const ch = useGame((s) => s.character)
   const set = useGame((s) => s.set)
+  const card = useRef<HTMLDivElement>(null)
+  useFocusTrap(card)
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-[2px] flex items-center justify-center pointer-events-auto p-6">
+    <div ref={card} className="fixed inset-0 bg-black/80 backdrop-blur-[2px] flex items-center justify-center pointer-events-auto p-6" role="dialog" aria-modal="true" aria-label="меню">
       <div className="panel w-full max-w-[1280px] h-full max-h-[780px] flex flex-col">
         <div className="flex items-center border-b border-amber-700/30 overflow-x-auto">
           <div className="px-4 text-amber-400 font-bold tracking-[.3em] text-sm">ARCHON</div>

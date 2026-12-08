@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { PNG } from 'pngjs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { drainChunkActivations } from './browser-session.mjs'
 
 const out = resolve(process.argv[2] ?? 'preview/animation')
 mkdirSync(out, { recursive: true })
@@ -47,6 +48,16 @@ try {
     engine.ready = false
     engine.newGame(G().character)
     G().set({ intro: false, paused: false, locked: true })
+    // newGame прогревает пустыню вокруг (0,0,58), а Тим — NPC хаба. Синхронный
+    // warm(0,0,1) строит 3×3 чанка хаба и через onActivate ставит его жителей
+    // в очередь активаций (как это делает routines-qa).
+    X.world.clearAll()
+    X.world.viewR = 2
+    X.world.warm(0, 0, 1)
+  })
+  await drainChunkActivations(page)
+  await page.evaluate(() => {
+    const { engine, X } = window.__archon
     for (let i = 0; i < 90; i++) engine.fixedStep(1 / 60)
     const actor = X.actors.find((a) => a.npcId === 'tim')
     if (!actor || !actor.routine) throw new Error('Нет настоящего NPC Тима с расписанием')

@@ -1,10 +1,14 @@
+import { useRef } from 'react'
 import { engine } from '../../engine/engine'
 import { SystemTab } from '../Menu'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 
 // ───────────────────────── Пауза и смерть ─────────────────────────
 export function PauseUI() {
+  const card = useRef<HTMLDivElement>(null)
+  useFocusTrap(card)
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center pointer-events-auto p-6">
+    <div ref={card} className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center pointer-events-auto p-6" role="dialog" aria-modal="true" aria-label="пауза">
       <div className="panel w-full max-w-[1100px] max-h-[760px] h-full p-5 flex flex-col">
         <div className="flex items-center gap-3 mb-3">
           <div className="text-2xl text-amber-300 tracking-[.3em]">ПАУЗА</div>

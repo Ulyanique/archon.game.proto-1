@@ -46,11 +46,13 @@ export function applyEffect(e: Eff) {
       adjustApproval(e.n)
       break
     case 'recruit':
+      if (s.flags.kira_home) setFlag('kira_home', false)
       useGame.setState({ companion: { ...s.companion, active: true, present: true, waiting: false } })
       s.note('Кира присоединилась к вам', 'good')
       bus.emit('recruit')
       break
     case 'dismiss':
+      if (s.flags.kira_home) setFlag('kira_home', false)
       useGame.setState({ companion: { ...s.companion, active: false, present: false } })
       bus.emit('companion_leave')
       break

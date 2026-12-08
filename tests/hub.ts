@@ -1,5 +1,6 @@
 import './stubs'
 import { clearBuggy, currentBuggy } from '../src/engine/vehicles/buggy'
+import { clearBoat, currentBoat } from '../src/engine/vehicles/boat/runtime'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import * as THREE from 'three'
@@ -9,15 +10,21 @@ import type { Spec } from '../src/engine/sites'
 import { siteSpecsFor } from '../src/engine/sites'
 import { terminalMesh, deviceMesh } from '../src/engine/models'
 import { kitMesh, bulbFixture, consoleAssembly, humanDoorLeaf, batchStaticAssembly, disposeAssembly } from '../src/engine/assemblies'
-import { HUB_BUILDINGS, rotateXZ } from '../src/engine/hub-layout'
+import { FLOOR_H, HUB_BUILDINGS, rotateXZ } from '../src/engine/hub-layout'
 import { kitColliders, type KitKind } from '../src/engine/kit-contract'
 import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
 import { World } from '../src/engine/world'
-import { spawnSpec, despawnChunk, updateDoors, updateSecrets } from '../src/engine/interact'
+import { spawnSpec, despawnChunk, spawnHomeFixtures, updateDoors, updateSecrets } from '../src/engine/interact'
 import { Engine } from '../src/engine/engine'
+import { damagePlayer } from '../src/engine/combat'
+import { spawnCompanion, removeCompanion } from '../src/engine/actors'
+import { deleteSave, listSaves, readSave, writeSave } from '../src/engine/saves'
 import { createPlayer, Input, stepPlayer } from '../src/engine/player'
 import { G, useGame, newCharacter } from '../src/game/store'
+import { HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_SPAWN, isPlayerInHome } from '../src/game/home'
+import { INTRO, LORE, TERMINALS } from '../src/game/story'
+import { applyEffects, bus, chooseDialogue, choiceViews, closeDialogue, openDialogue, sleepAtHome, stashDepositMaterials, stashPut, stashTake } from '../src/game/logic'
 import { withArchetype } from '../src/game/creation'
 import { findNavPath, navReset } from '../src/engine/navgrid'
 
@@ -40,10 +47,10 @@ assert.equal(dyn.length, 45)
 assert.equal(createHash('sha256').update(JSON.stringify(dyn)).digest('hex'), '461881a21bab97b03f89b46e07e6aa08e3398becfbd39681b966d1c86766c697')
 assert.equal(specs.filter((s) => s.kind === 'tree' || s.kind === 'poplar').length, 11)
 assert.equal(specs.filter((s) => s.k === 'box' && s.hidden && s.solid === false && s.x>13 && s.x<18 && s.z>20 && s.z<22).length,2,'старые клинические заглушки убраны и визуально, и физически')
-assert.equal(specs.filter((s) => s.k === 'door' && s.mode === 'hinge').length, 6)
+assert.equal(specs.filter((s) => s.k === 'door' && s.mode === 'hinge').length, 8)
 assert.ok(specs.filter((s) => s.kind === 'window').length > 15)
 assert.ok(specs.some((s) => s.k === 'box' && s.rz), 'скат — не плоская крышка')
-assert.ok(heightAt(-24, 29) > .3 && heightAt(0, 40) === 0)
+assert.ok(heightAt(-24, 36.5) > .3 && heightAt(0, 40) === 0)
 for (const b of HUB_BUILDINGS) assert.equal(heightAt(b.x, b.z), 0, 'фундамент не поднимается вместе с грунтом')
 for (const b of HUB_BUILDINGS.filter((b) => b.angle)) {
   assert.ok(specs.some((s) => s.k === 'box' && Math.abs((s.ry ?? 0) - b.angle) < .001 && Math.hypot(s.x-b.x,s.z-b.z) < 10))
@@ -119,7 +126,7 @@ X.props=[]; X.actors=[]; X.interactables=[]; X.projectiles=[]; X.noises=[]; X.pr
 const controller = X.phys.world.createCharacterController(.02)
 controller.setUp({x:0,y:1,z:0}); controller.enableAutostep(.42,.2,false); controller.enableSnapToGround(.3); controller.setMaxSlopeClimbAngle(Math.PI*.3); X.ctrl=controller
 X.world=new World(X.scene,X.phys)
-X.world.onActivate=(c) => { for (const s of c.specs) if (['door','terminal','device','secret'].includes(s.k)) spawnSpec(s,c.key) }
+X.world.onActivate=(c) => { spawnHomeFixtures(c.cx,c.cz,c.key); for (const s of c.specs) if (['door','terminal','device','secret'].includes(s.k)) spawnSpec(s,c.key) }
 X.world.onDeactivate=(c) => despawnChunk(c.key)
 createPlayer(0,1,58)
 const engine = new Engine(); engine.newGame(withArchetype(newCharacter(),'fighter'))
@@ -239,4 +246,309 @@ let carAllocated=0,carReleased=0
 car.model.group.traverse(o=>{if(o instanceof THREE.Mesh&&o.userData.ownedAssemblyGeometry){carAllocated++;o.geometry.addEventListener('dispose',()=>carReleased++)}})
 clearBuggy();assert.ok(carAllocated>0);assert.equal(carReleased,carAllocated,'сброс транспорта освобождает все его собственные буферы')
 console.log(`ok   Rapier: вход через открытую дверь (z=${openZ.toFixed(2)}), закрытая останавливает (z=${closedZ.toFixed(2)}), совпадение позы, стекло, A* и пересборка`)
+
+// Жилблок: три этажа на монолитном каркасе. Капсула идёт пешком с первого
+// на третий этаж и обратно — без прыжков, телепортации и проваливаний.
+X.world.warm(-24, 26, 2)
+for (let i = 0; i < 120; i++) X.phys.step()
+const resBlock = HUB_BUILDINGS.find((b) => b.name === 'residential')!
+assert.equal(resBlock.floors, 3)
+assert.equal(resBlock.h, FLOOR_H * 3)
+const resSpecs = specs.filter((s) => s.x > -31 && s.x < -17 && s.z > 20 && s.z < 32)
+assert.equal(resSpecs.filter((s) => s.kind === 'window').length, 24, 'окна на каждом этаже и на дворовом фасаде')
+assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s.y - (FLOOR_H - 0.12)) < 1e-6).length, 4, 'плиты первого перекрытия')
+assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s.y - (FLOOR_H * 2 - 0.12)) < 1e-6).length, 5, 'плиты второго перекрытия с проёмом под второй марш')
+assert.ok(resSpecs.some((s) => s.k === 'box' && s.rx), 'наклонная опорная поверхность марша')
+const resDoors = X.doors.filter((d) => String(d.id).startsWith('hub:entry:residential:'))
+assert.equal(resDoors.length, 2)
+assert.ok(resDoors.every((d) => d.open === 1), 'двери жилблока открыты')
+const walkTo = (x: number, z: number, max = 700) => {
+  Input.keys.add('KeyW')
+  let reached = false
+  for (let i = 0; i < max; i++) {
+    const p = X.player,
+      dx = x - p.pos.x,
+      dz = z - p.pos.z
+    if (Math.hypot(dx, dz) < 0.14) {
+      reached = true
+      break
+    }
+    p.yaw = Math.atan2(-dx, -dz)
+    stepPlayer(1 / 60)
+    X.phys.step()
+  }
+  Input.keys.clear()
+  assert.ok(reached, `жилблок: проход к (${x},${z}) заблокирован: ${X.player.pos.toArray()}`)
+}
+const floorY = (level: number) => level * FLOOR_H + 0.92
+Input.keys.clear()
+X.player.pos.set(-24, 1.05, 33)
+X.player.prev.copy(X.player.pos)
+X.player.vel.set(0, 0, 0)
+X.player.body.setTranslation(X.player.pos, true)
+for (let i = 0; i < 30; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+walkTo(-24, 29.5)
+assert.ok(Math.abs(X.player.pos.y - floorY(0)) < 0.12, `первый этаж: ${X.player.pos.y}`)
+walkTo(-26.5, 29.4)
+walkTo(-29.0, 29.2)
+walkTo(-29.0, 27.0)
+assert.ok(X.player.pos.y > floorY(0) + 0.8 && X.player.pos.y < floorY(1) - 0.8, `марш в разгаре: ${X.player.pos.y}`)
+walkTo(-29.0, 25.0)
+assert.ok(Math.abs(X.player.pos.y - floorY(1)) < 0.12, `второй этаж: ${X.player.pos.y}`)
+walkTo(-27.0, 23.0)
+walkTo(-27.5, 25.2)
+walkTo(-27.5, 27.5)
+assert.ok(X.player.pos.y > floorY(1) + 0.8 && X.player.pos.y < floorY(2) - 0.8, `второй марш в разгаре: ${X.player.pos.y}`)
+walkTo(-27.5, 29.9)
+assert.ok(Math.abs(X.player.pos.y - floorY(2)) < 0.12, `третий этаж: ${X.player.pos.y}`)
+walkTo(-24, 30.0)
+// Западная лента третьего этажа перекрыта и огорожена со стороны проёма:
+// заходим с южного конца и проходим её целиком.
+walkTo(-29.0, 30.3)
+walkTo(-29.0, 27.9)
+assert.ok(Math.abs(X.player.pos.y - floorY(2)) < 0.12, `западная лента третьего этажа: ${X.player.pos.y}`)
+walkTo(-27.5, 29.9)
+walkTo(-27.5, 25.2)
+walkTo(-29.0, 25.0)
+walkTo(-29.0, 29.2)
+walkTo(-24, 29.5)
+walkTo(-24, 33)
+assert.ok(Math.abs(X.player.pos.y - floorY(0)) < 0.15, `спуск завершён: ${X.player.pos.y}`)
+// Ограда проёма: с этажа нельзя шагнуть в лестничный колодец.
+X.player.pos.set(-25.5, floorY(1), 27.5)
+X.player.prev.copy(X.player.pos)
+X.player.vel.set(0, 0, 0)
+X.player.body.setTranslation(X.player.pos, true)
+for (let i = 0; i < 20; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.add('KeyW')
+X.player.yaw = Math.atan2(1, 0) // на запад, в проём
+for (let i = 0; i < 240; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.clear()
+assert.ok(X.player.pos.x > -27.0 && Math.abs(X.player.pos.y - floorY(1)) < 0.2, `ограда проёма держит: ${X.player.pos.toArray()}`)
+// Та же ограда со стороны западной ленты: с третьего этажа в проём не шагнуть.
+X.player.pos.set(-28.9, floorY(2), 27.5)
+X.player.prev.copy(X.player.pos)
+X.player.vel.set(0, 0, 0)
+X.player.body.setTranslation(X.player.pos, true)
+for (let i = 0; i < 20; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.add('KeyW')
+X.player.yaw = Math.atan2(-1, 0) // на восток, в проём
+for (let i = 0; i < 240; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.clear()
+assert.ok(X.player.pos.x < -28.2 && Math.abs(X.player.pos.y - floorY(2)) < 0.2, `ограда западной ленты держит: ${X.player.pos.toArray()}`)
+console.log('ok   жилблок: 3 этажа, 24 окна, плиты, два марша; капсула проходит 1→3 этаж и обратно, ограда проёма держит')
+
+// Дом игрока (этап 3): старт дома, интро, кровать/сон+автосейв, личный ящик,
+// сохранения (включая старые сейвы у ворот), возрождение дома и место компаньона.
+assert.match(INTRO[1], /третьем этаже жилого корпуса/)
+assert.doesNotMatch(INTRO[1], /обочине/)
+bus.on('homeSleep', () => { void engine.saveGame('auto') })
+engine.newGame(withArchetype(newCharacter(), 'fighter'))
+useGame.setState({ locked: true, paused: false, screen: 'game' })
+for (let i = 0; i < 30; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+assert.ok(isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'новая игра начинается дома на 3-м этаже')
+assert.ok(Math.abs(X.player.pos.x - HOME_SPAWN.x) < 0.05 && Math.abs(X.player.pos.y - floorY(2)) < 0.15, `старт под крышей на плите 3-го этажа: ${X.player.pos.toArray()}`)
+assert.equal(G().stash.d_water, 1)
+assert.equal(G().stash.f_ration, 1)
+
+// Подходим пешком от точки старта к своей кровати и спим 8 часов.
+walkTo(-21.8, 23.4)
+const bedIt = X.interactables.find((i) => i.id === 'home:bed')!
+assert.ok(bedIt && X.player.pos.distanceTo(bedIt.pos()) < 1.8, 'кровать доступна с пола квартиры')
+useGame.setState({ hp: 18, stamina: 10, rad: 30, bleeding: true, time: 22.5 })
+bedIt.act()
+assert.equal(G().homeUi, 'sleep')
+sleepAtHome(8)
+await new Promise((r) => setTimeout(r, 20))
+assert.equal(G().homeUi, null)
+assert.equal(G().time, 30.5)
+assert.ok(G().hp > 100 && !G().bleeding && G().rad === 6, 'сон восстановил силы, остановил кровь и снизил радиацию')
+const autoAfterSleep = await readSave('auto')
+assert.ok(autoAfterSleep && autoAfterSleep.data.time === 30.5, 'сон в кровати записал автосохранение')
+
+// Подходим пешком к личному ящику: коллайдер фасада, складывание/изъятие и снятие экипировки.
+walkTo(-19.6, 25.2)
+const stashIt = X.interactables.find((i) => i.id === 'home:stash')!
+assert.ok(stashIt && X.player.pos.distanceTo(stashIt.pos()) < 1.4, 'личный ящик в радиусе взаимодействия')
+const stashRay = X.phys.raycast(new THREE.Vector3(-19.5, HOME_FLOOR_Y + 0.3, 25.2), new THREE.Vector3(1, 0, 0), 1.5, X.player.body)
+assert.ok(stashRay && stashRay.owner?.kind === 'static' && stashRay.dist < 0.7, 'корпус личного ящика имеет твёрдую коллизию')
+stashIt.act()
+assert.equal(G().homeUi, 'stash')
+useGame.setState({
+  inventory: { ...G().inventory, w_pistol: 1, c_scrap: 5, q_package: 1 },
+  equipped: { weapon: 'w_pistol', armor: G().equipped.armor },
+  quick: ['w_pistol', null, null, null, null, null, null, null],
+})
+assert.equal(stashPut('q_package', 1), 0, 'сюжетный предмет остаётся у игрока')
+assert.equal(stashPut('w_pistol', 1), 1)
+assert.equal(G().equipped.weapon, 'fists', 'убранный в ящик единственный ствол снимается с рук')
+assert.equal(G().quick[0], null, 'убранный в ящик предмет очищает быстрый слот')
+assert.equal(stashDepositMaterials(), 5)
+assert.equal(G().stash.c_scrap, 7)
+assert.equal(stashTake('w_pistol', 1), 1)
+assert.equal(G().inventory.w_pistol, 1)
+useGame.setState({ homeUi: null })
+
+// Сохранение дома (не выбрасывает на крышу) и загрузка старого сейва у южных ворот.
+assert.equal(await engine.saveGame('slot1'), true)
+const metas = await listSaves()
+assert.match(metas.find((m) => m.slot === 'slot1')?.label ?? '', /Приёмная-9 · дом/)
+await writeSave(
+  'slot2',
+  {
+    v: 1,
+    character: G().character,
+    hp: 80,
+    inventory: { a_9mm: 10 },
+    pos: { x: 0, y: 0, z: 58, yaw: 0, pitch: 0 },
+  },
+  'Старые ворота',
+)
+assert.equal(await engine.loadGame('slot2'), true)
+assert.ok(Math.hypot(X.player.pos.x, X.player.pos.z - 58) < 0.2 && X.player.pos.y < 1.5, 'старый сейв загружается у южных ворот')
+assert.deepEqual(G().stash, {}, 'миграция старого сейва инициализирует пустой ящик')
+assert.equal(await engine.loadGame('slot1'), true)
+assert.ok(isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'загрузка домашнего сейва возвращает на 3-й этаж под крышу')
+assert.equal(G().stash.c_scrap, 7, 'содержимое личного ящика сохранилось после перезагрузки')
+
+// Гибель в пустоши и возрождение дома у кровати.
+X.player.invuln = 0
+X.player.pos.set(240, 2, 240)
+X.player.body.setTranslation(X.player.pos, true)
+damagePlayer(9999)
+assert.equal(G().gameOver, true)
+assert.equal(X.player.dead, true)
+engine.respawnAtHome()
+assert.equal(G().gameOver, false)
+assert.equal(X.player.dead, false)
+assert.ok(G().hp > 0 && isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'возрождение после смерти переносит домой')
+assert.equal(G().stash.c_scrap, 7, 'вещи в домашнем ящике целы после возрождения')
+
+// Место компаньона дома и щиток караула у ворот.
+const gateCall = X.interactables.find((i) => i.id === 'hub:gate:intercom')!
+assert.ok(gateCall)
+gateCall.act()
+assert.equal(G().dialogue?.npc, 'bollard', 'щиток у ворот связывает с Боллардом изнутри поселения')
+useGame.setState({ dialogue: null, companion: { id: 'kira', active: true, present: true, waiting: false, approval: 10 } })
+removeCompanion()
+X.player.pos.set(-22, 1.0, 34)
+X.player.body.setTranslation(X.player.pos, true)
+const homeKira = spawnCompanion()!
+assert.ok(homeKira && homeKira.pos.y < 1.2, `Кира появилась на улице у входа: ${homeKira?.pos.toArray()}`)
+const compSpot = X.interactables.find((i) => i.id === 'home:companion')!
+compSpot.act()
+assert.equal(G().flags.kira_home, true)
+for (let frame = 0; frame < 60 * 24; frame++) {
+  X.now += 1 / 60
+  updateDoors(1 / 60)
+  homeKira.update(1 / 60)
+  X.phys.step()
+  if (Math.abs(homeKira.pos.y - HOME_FLOOR_Y) < 0.25 && Math.hypot(homeKira.pos.x - HOME_COMPANION_SPOT.x, homeKira.pos.z - HOME_COMPANION_SPOT.z) < 0.8) break
+}
+assert.ok(
+  Math.abs(homeKira.pos.y - HOME_FLOOR_Y) < 0.25 &&
+    Math.hypot(homeKira.pos.x - HOME_COMPANION_SPOT.x, homeKira.pos.z - HOME_COMPANION_SPOT.z) < 0.85,
+  `Кира поднялась с улицы на своё домашнее место: ${homeKira.pos.toArray()}`,
+)
+X.player.pos.set(220, 2, 220)
+X.player.body.setTranslation(X.player.pos, true)
+for (let i = 0; i < 30; i++) homeKira.update(1 / 60)
+assert.ok(Math.abs(homeKira.pos.y - HOME_FLOOR_Y) < 0.3, 'оставленная дома Кира не телепортируется за игроком в пустошь')
+removeCompanion()
+await deleteSave('auto')
+await deleteSave('slot1')
+await deleteSave('slot2')
+console.log('ok   дом игрока: старт на 3-м этаже, сон+автосейв, личный ящик, сейвы/старые ворота, возрождение и место компаньона')
+
+// Этап 4: контент жилблока — убранство этажей, домовая книга, ордер №3-В, жильцы Марта и Ян и их диалоги/предыстории.
+X.world.warm(-24, 26, 2)
+const martaActor = X.actors.find((a) => a.id === 'npc:marta')!
+const yanActor = X.actors.find((a) => a.id === 'npc:yan')!
+assert.ok(martaActor && Math.abs(martaActor.pos.y) < 0.4, 'Марта Клин дежурит в холле 1-го этажа')
+assert.ok(yanActor && Math.abs(yanActor.pos.y - FLOOR_H) < 0.4, 'Ян Вебер находится в секции 2-го этажа')
+for (const name of ['res:floor-signs', 'res:f1:warden-desk', 'res:f2:bed2', 'res:f2:lockers', 'res:f3:lockers', 'res:f3:sink', 'res:f3:plant', 'res:f3:table-order']) {
+  assert.ok(X.scene.getObjectByName(name), `в сцене присутствует элемент убранства ${name}`)
+}
+
+const orderIt = X.interactables.find((i) => i.id === 'home:order')!
+const ledgerIt = X.interactables.find((i) => i.id === 'home:ledger')!
+assert.ok(orderIt && ledgerIt)
+assert.equal(TERMINALS.home_order.medium, 'paper')
+assert.equal(TERMINALS.residential_log.medium, 'paper')
+orderIt.act()
+assert.equal(G().terminal?.id, 'home_order')
+for (const e of TERMINALS.home_order.entries) applyEffects(e.eff)
+assert.equal(G().flags.read_home_order, true)
+assert.equal(G().flags.tomin_note, true)
+assert.ok(G().lore.includes('corpus2') && LORE.corpus2)
+ledgerIt.act()
+assert.equal(G().terminal?.id, 'residential_log')
+for (const e of TERMINALS.residential_log.entries) applyEffects(e.eff)
+assert.equal(G().flags.knows_deposit, true)
+useGame.setState({ terminal: null })
+
+// Проверка реакций Марты Клин на предыстории и выдачу свёртка комнаты №3.
+for (const bg of ['courier', 'technician', 'deserter', 'sleeper'] as const) {
+  useGame.setState({
+    character: { ...G().character, background: bg },
+    flags: { knows_deposit: true },
+  })
+  openDialogue('marta')
+  chooseDialogue(0) // -> origin
+  const available = choiceViews().filter((v) => !v.disabled)
+  assert.ok(available.some((v) => v.choice.next?.startsWith('bg_')), `предыстория ${bg} открывает личную реплику у Марты`)
+  closeDialogue()
+}
+useGame.setState({ flags: { marta_met: true, knows_deposit: true }, inventory: {} })
+openDialogue('marta')
+const depChoice = choiceViews().find((v) => v.choice.next === 'deposit')!
+assert.ok(depChoice && !depChoice.disabled)
+chooseDialogue(depChoice.idx)
+assert.equal(G().inventory.d_water, 1)
+assert.equal(G().inventory.m_bandage, 2)
+closeDialogue()
+
+// Диалог с соседом Яном Вебером: зацепка Томина про восточную линию.
+useGame.setState({ flags: { yan_met: true, tomin_note: true }, lore: [] })
+openDialogue('yan')
+const clueChoice = choiceViews().find((v) => v.choice.next === 'note_clue')!
+assert.ok(clueChoice && !clueChoice.disabled)
+chooseDialogue(clueChoice.idx)
+assert.ok(G().lore.includes('powerline'))
+closeDialogue()
+
+// Освобождение всех собственных геометрий убранства при выгрузке чанков.
+const persistentVehGeos = new Set<THREE.BufferGeometry>()
+currentBuggy()?.model.group.traverse((o) => { if (o instanceof THREE.Mesh) persistentVehGeos.add(o.geometry) })
+currentBoat()?.model.group.traverse((o) => { if (o instanceof THREE.Mesh) persistentVehGeos.add(o.geometry) })
+let homeOwned = 0, homeFreed = 0
+X.scene.traverse((o) => {
+  if (o instanceof THREE.Mesh && o.userData.ownedAssemblyGeometry && !persistentVehGeos.has(o.geometry)) {
+    homeOwned++
+    o.geometry.addEventListener('dispose', () => { homeFreed++ })
+  }
+})
+X.world.clearAll()
+clearBuggy()
+clearBoat()
+assert.ok(homeOwned > 0 && homeFreed === homeOwned, `освобождены все локальные буферы жилблока: ${homeFreed}/${homeOwned}`)
+console.log('ok   контент корпуса 2: жильцы Марта и Ян, убранство 1–3 этажей, ордер №3-В, домовая книга и предыстории')
 console.log('\nHUB OK')

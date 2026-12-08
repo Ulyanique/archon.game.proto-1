@@ -19,5 +19,5 @@ export function canStand(): boolean {
 
 export const uiBlocked = () => {
   const s = G()
-  return !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen || s.paused || s.gameOver || !s.locked)
+  return !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen || s.homeUi || s.paused || s.gameOver || !s.locked)
 }

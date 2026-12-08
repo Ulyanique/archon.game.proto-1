@@ -2,10 +2,13 @@ import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { HUB_ROUTINES, NpcRoutine, routineFor } from '../src/engine/routines'
+import { FLOOR_H } from '../src/engine/hub-layout'
+import { navLevelAt, navReset } from '../src/engine/navgrid'
+import { spawnCompanion, spawnNpc } from '../src/engine/actors'
 import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
 import { World } from '../src/engine/world'
-import { spawnSpec, despawnChunk, updateDoors } from '../src/engine/interact'
+import { spawnSpec, despawnChunk, spawnHomeFixtures, updateDoors } from '../src/engine/interact'
 import { createPlayer } from '../src/engine/player'
 import { useGame, G, newCharacter } from '../src/game/store'
 import { withArchetype } from '../src/game/creation'
@@ -72,4 +75,124 @@ assert.equal((nextTim.group.getObjectByName('routine-cargo') as THREE.Mesh).geom
 assert.equal(nextTim.routine?.index,0)
 X.world.clearAll()
 console.log('ok   180 секунд настоящей Rapier-симуляции: переходы, занятия, переноска, диалоговая пауза, ночь и выгрузка')
+
+// Многоэтажная навигация в Rapier: NPC и компаньон ходят по маршам жилблока.
+navReset()
+X.ctrl.setMaxSlopeClimbAngle(Math.PI * 0.3)
+X.world.warm(-24, 26, 2)
+for (let i = 0; i < 60; i++) { updateDoors(1 / 60); X.phys.step() }
+const resident = spawnNpc({ id: 'test:resident', k: 'npc', npc: 'max', generic: true, name: 'Жилец', x: -16, y: 0, z: 33 }, '0,0')!
+const floorRound = new NpcRoutine({
+  id: 'residential-floors',
+  speed: 2.0,
+  stops: [
+    { x: -22.5, z: 25.5, y: FLOOR_H, yaw: 0, seconds: 0.5, action: 'inspect' },
+    { x: -22.5, z: 25.5, y: FLOOR_H * 2, yaw: Math.PI, seconds: 0.5, action: 'wait' },
+    { x: -28.9, z: 27.5, y: FLOOR_H * 2, yaw: 0, seconds: 0.5, action: 'inspect' },
+    { x: -16, z: 33, y: 0, yaw: 0, seconds: 0.5, action: 'wait' },
+  ],
+})
+const floorVisited = new Set<number>()
+for (let frame = 0; frame < 60 * 75 && floorVisited.size < 4; frame++) {
+  X.now += 1 / 60
+  updateDoors(1 / 60)
+  floorRound.update(1 / 60, resident, false)
+  X.phys.step()
+  assert.notEqual(floorRound.phase, 'blocked', `NPC застрял на лестнице: ${resident.pos.toArray()}`)
+  if (floorRound.phase === 'activity' && !floorVisited.has(floorRound.index)) {
+    const expectedLvl = floorRound.index === 0 ? 1 : floorRound.index <= 2 ? 2 : 0
+    assert.equal(navLevelAt(resident.pos.x, resident.pos.z, resident.pos.y), expectedLvl)
+    assert.ok(Math.abs(resident.pos.y - expectedLvl * FLOOR_H) < 0.25)
+    floorVisited.add(floorRound.index)
+  }
+}
+assert.equal(floorVisited.size, 4, 'NPC прошёл улицу → 2-й этаж → 3-й этаж → западную ленту → улицу')
+
+// Разворот с середины первого марша обратно на улицу и ночной подъём домой (home с высотой).
+resident.npc = { ...resident.npc!, post: [-18, 33], home: [-22.5, 25.5, FLOOR_H * 2] }
+useGame.setState({ time: 23 })
+let climbedMid = false
+for (let frame = 0; frame < 60 * 25; frame++) {
+  X.now += 1 / 60
+  resident.update(1 / 60)
+  X.phys.step()
+  if (resident.pos.y > 1.4 && resident.pos.y < 2.2) { climbedMid = true; break }
+}
+assert.ok(climbedMid, 'ночной маршрут увёл NPC на марш')
+useGame.setState({ time: 10 })
+for (let frame = 0; frame < 60 * 25; frame++) {
+  X.now += 1 / 60
+  resident.update(1 / 60)
+  X.phys.step()
+  if (resident.pos.y < 0.3 && Math.hypot(resident.pos.x + 18, resident.pos.z - 33) < 1.3) break
+}
+assert.ok(resident.pos.y < 0.3 && Math.hypot(resident.pos.x + 18, resident.pos.z - 33) < 1.35, 'с середины марша NPC вернулся на уличный пост')
+
+// Компаньон поднимается за игроком на 3-й этаж и спускается обратно пешком, без телепорта.
+useGame.setState({ companion: { id: 'kira', active: true, present: true, waiting: false, approval: 0 } })
+X.player.pos.set(-22, 1.0, 33)
+X.player.body.setTranslation(X.player.pos, true)
+const kira = spawnCompanion()!
+assert.ok(kira)
+X.player.pos.set(-22.5, FLOOR_H * 2 + 0.92, 25.5)
+X.player.body.setTranslation(X.player.pos, true)
+for (let frame = 0; frame < 60 * 20; frame++) {
+  X.now += 1 / 60
+  kira.stuckT = 0
+  kira.update(1 / 60)
+  X.phys.step()
+  if (Math.abs(kira.pos.y - FLOOR_H * 2) < 0.25 && kira.pos.distanceTo(X.player.pos) <= 3.85) break
+}
+assert.ok(Math.abs(kira.pos.y - FLOOR_H * 2) < 0.25 && kira.pos.distanceTo(X.player.pos) <= 3.85, 'Кира поднялась на 3-й этаж пешком')
+X.player.pos.set(-16, 0.92, 34)
+X.player.body.setTranslation(X.player.pos, true)
+for (let frame = 0; frame < 60 * 20; frame++) {
+  X.now += 1 / 60
+  kira.stuckT = 0
+  kira.update(1 / 60)
+  X.phys.step()
+  if (kira.pos.y < 0.35 && kira.pos.distanceTo(X.player.pos) <= 3.85) break
+}
+assert.ok(kira.pos.y < 0.35 && kira.pos.distanceTo(X.player.pos) <= 3.85, 'Кира спустилась на улицу пешком')
+X.world.clearAll()
+
+// Жильцы Корпуса 2 (Марта и Ян): штатные расписания по этажам днём и подъём в секцию 2-го этажа ночью.
+X.world.onActivate = (c) => {
+  spawnHomeFixtures(c.cx, c.cz, c.key)
+  for (const s of c.specs) if (s.k === 'door' || s.k === 'prop') spawnSpec(s, c.key)
+}
+useGame.setState({ companion: { id: 'kira', active: false, present: false, waiting: false, approval: 0 }, time: 10 })
+X.world.warm(-24, 26, 2)
+const marta = X.actors.find((a) => a.id === 'npc:marta')!
+const yan = X.actors.find((a) => a.id === 'npc:yan')!
+assert.ok(marta && yan)
+const martaLevels = new Set<number>(), yanLevels = new Set<number>()
+for (let frame = 0; frame < 60 * 95; frame++) {
+  X.now += 1 / 60
+  updateDoors(1 / 60)
+  marta.update(1 / 60)
+  yan.update(1 / 60)
+  X.phys.step()
+  assert.notEqual(marta.routine?.phase, 'blocked', 'Марта не застревает на обходе этажей')
+  assert.notEqual(yan.routine?.phase, 'blocked', 'Ян не застревает на спуске/подъёме')
+  if (marta.routine?.phase === 'activity') martaLevels.add(navLevelAt(marta.pos.x, marta.pos.z, marta.pos.y))
+  if (yan.routine?.phase === 'activity') yanLevels.add(navLevelAt(yan.pos.x, yan.pos.z, yan.pos.y))
+  if (martaLevels.size >= 3 && yanLevels.size >= 2) break
+}
+assert.ok(martaLevels.has(0) && martaLevels.has(1) && martaLevels.has(2), `Марта обошла 1–3 этажи: ${[...martaLevels]}`)
+assert.ok(yanLevels.has(0) && yanLevels.has(1), `Ян спустился со 2-го этажа во двор/к печи и обратно: ${[...yanLevels]}`)
+
+// Ночью оба жильца поднимаются в жилую секцию 2-го этажа.
+useGame.setState({ time: 23.2 })
+for (let frame = 0; frame < 60 * 35; frame++) {
+  X.now += 1 / 60
+  updateDoors(1 / 60)
+  marta.update(1 / 60)
+  yan.update(1 / 60)
+  X.phys.step()
+  if (Math.abs(marta.pos.y - FLOOR_H) < 0.25 && Math.abs(yan.pos.y - FLOOR_H) < 0.25) break
+}
+assert.ok(Math.abs(marta.pos.y - FLOOR_H) < 0.3 && Math.abs(yan.pos.y - FLOOR_H) < 0.3, 'ночью Марта и Ян ночуют на 2-м этаже жилблока')
+X.world.clearAll()
+console.log('ok   многоэтажная навигация в Rapier: обход 1→2→3 этаж и западная лента, разворот на марше, жильцы Марта/Ян и компаньон')
 console.log('\nROUTINES OK')

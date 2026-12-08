@@ -113,9 +113,10 @@ npm run test:sim     # Rapier: ходьба, бой, гранаты, хват, �
 `vite.config.ts` подменяет пакет только на сборке. `npm run build:single` собирает всё в один HTML,
 как раньше, — удобно для офлайна и раздачи файлом.
 
-Шаблон CI для проверок и сборки на каждый push и pull request лежит в
-[`docs/ci-workflow.yml`](docs/ci-workflow.yml) — для включения скопируйте его в `.github/workflows/ci.yml`,
-если у вашего токена есть право `workflows` (у GitHub App в этой песочнице его нет).
+Конфиг CI для проверок и сборки на каждый push и pull request лежит в
+[`.github/workflows-updates/ci.yml`](.github/workflows-updates/ci.yml). Пользователь сам
+вручную переносит его в `.github/workflows/ci.yml` (см. `AGENTS.md`), поэтому в репозитории
+активный workflow отсутствует. Шаги: `typecheck`, полный `npm test`, `build`, `build:single`.
 
 ## Мир
 

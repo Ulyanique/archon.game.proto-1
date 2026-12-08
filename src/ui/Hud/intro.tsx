@@ -1,9 +1,11 @@
+import { memo } from 'react'
 import { MAX_AIR } from '../../engine/water/config'
 import { INTRO } from '../../game/story'
-import type { HudViewState } from './useHudState'
-export function Intro({ ctx }: { ctx: HudViewState }) {
-  const { intro, uiPaused, hudMsg } = ctx
-  return (
+import { hudPropsEqual, type HudViewState } from './useHudState'
+export const Intro = memo(
+  function Intro({ ctx }: { ctx: HudViewState }) {
+    const { intro, uiPaused, hudMsg } = ctx
+    return (
     <>
       {intro && !uiPaused && (
         <div className="absolute inset-0 intro-gate pointer-events-none">
@@ -40,5 +42,7 @@ export function Intro({ ctx }: { ctx: HudViewState }) {
         </div>
       )}
     </>
-  )
-}
+    )
+  },
+  hudPropsEqual(['intro', 'uiPaused', 'hudMsg', 'air', 'settings', 'driving']),
+)

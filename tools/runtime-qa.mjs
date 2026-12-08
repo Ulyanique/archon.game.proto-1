@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { drainChunkActivations } from './browser-session.mjs'
 
 const out = resolve(process.argv[2] ?? 'preview/runtime')
 mkdirSync(out, { recursive: true })
@@ -74,10 +75,11 @@ try {
   })
   assert.equal(report.crouched, true)
   assert.equal(report.stood, true)
+  // Стартовая прогрузка у ворот не обязана включать северные здания хаба.
+  await page.evaluate(() => window.__archon.X.world.warm(0, 0, 1))
+  await drainChunkActivations(page)
   report.door = await page.evaluate(() => {
     const { engine, X, G } = window.__archon
-    // Стартовая прогрузка у ворот не обязана включать северные здания хаба.
-    X.world.warm(0, 0, 1)
     const d = X.doors.find((d) => !d.spec.lock && !d.spec.gate && !d.spec.openFlag)
     if (!d) throw new Error('Не найдена обычная дверь')
     const i = X.interactables.find((i) => i.id === 'd:' + d.id)

@@ -5,6 +5,7 @@ import { buildHubChapel } from './hub-parts/chapel'
 import { buildHubClinic } from './hub-parts/clinic'
 import { buildHubEntrance } from './hub-parts/entrance'
 import { buildHubMarket } from './hub-parts/market'
+import { buildHubResidential } from './hub-parts/residential'
 import { populateHub } from './hub-parts/population'
 import { buildHubStreets } from './hub-parts/streets'
 import { buildHubTavern } from './hub-parts/tavern'
@@ -26,4 +27,6 @@ export function buildHub(b: B) {
   buildHubTower(b)
   buildHubStreets(b)
   populateHub(b)
+  // Жилблок — последним участком: старые ID спецификаций не сдвигаются.
+  buildHubResidential(b)
 }
