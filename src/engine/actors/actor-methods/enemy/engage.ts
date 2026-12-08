@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { audio } from '../../../audio'
 import { damagePlayer } from '../../../combat'
 import { X } from '../../../ctx'
-import { isWalkable } from '../../../navgrid'
+import { isOnStairFlight, isWalkable, navLevelAt } from '../../../navgrid'
 import type { Actor } from '../../actor'
 import { _c } from '../../actor-resources'
 import type { EnemyContext } from './context'
@@ -21,11 +21,17 @@ export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
     this.stateT = 0
     return
   }
+  const selfMulti = !fly && (navLevelAt(this.pos.x, this.pos.z, this.pos.y) > 0 || isOnStairFlight(this.pos.x, this.pos.y, this.pos.z))
   if (def.kind === 'turret') {
     this.faceTarget(tp, dt, 4)
     this.pivotAim(tp)
   } else if (def.weapon.melee) {
-    if (toLast) this.walkTo(toLast.x, toLast.z, speed * (dist > 12 ? 1 : 1.15), dt, 1.5)
+    if (toLast) {
+      const ty = toLast.y - 0.5
+      if (selfMulti || navLevelAt(toLast.x, toLast.z, ty) > 0)
+        this.walkTo(toLast.x, toLast.z, speed * (dist > 12 ? 1 : 1.15), dt, 1.5, false, false, ty)
+      else this.walkTo(toLast.x, toLast.z, speed * (dist > 12 ? 1 : 1.15), dt, 1.5)
+    }
     this.faceTarget(P.pos, dt, 10)
     if (dist < def.weapon.range + 0.6 && this.fireCd <= 0) {
       this.fireCd = 60 / def.weapon.rpm
@@ -51,7 +57,9 @@ export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
     const want = weapon.range * (def.kind === 'drone' ? 0.45 : 0.55)
     if (this.coverPos && human) {
       this.coverT += dt
-      const at = this.walkTo(this.coverPos.x, this.coverPos.z, speed, dt, 0.8)
+      const at = selfMulti
+        ? this.walkTo(this.coverPos.x, this.coverPos.z, speed, dt, 0.8, false, false, this.coverPos.y)
+        : this.walkTo(this.coverPos.x, this.coverPos.z, speed, dt, 0.8)
       if (at && this.coverT > 3.5) {
         this.coverPos = null
         this.coverScan = 0
@@ -60,11 +68,13 @@ export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
       }
     } else if (!this.hasLos || dist > weapon.range * 0.9) {
       const k = toLast ?? P.pos
+      const ky = k.y - 0.5
+      const kLvl = fly ? 0 : navLevelAt(k.x, k.z, ky)
       // фланг: с союзниками и на дистанции заходим сбоку (с проверкой проходимости),
       // без союзников идём кратчайшим путём — иначе толпа стягивается в одну точку
       let gx = k.x,
         gz = k.z
-      if (human && this.alliesNear() > 0 && dist > 9) {
+      if (human && this.alliesNear() > 0 && dist > 9 && kLvl === 0) {
         const side = new THREE.Vector3(k.z - this.pos.z, 0, -(k.x - this.pos.x)).normalize().multiplyScalar(this.flank * 7)
         const fx = k.x + side.x,
           fz = k.z + side.z
@@ -72,15 +82,17 @@ export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
           gx = fx
           gz = fz
         }
-      } else {
+      } else if (kLvl === 0) {
         const side = new THREE.Vector3(k.z - this.pos.z, 0, -(k.x - this.pos.x)).normalize().multiplyScalar(this.strafe * 6)
         gx = k.x + side.x * 0.5
         gz = k.z + side.z * 0.5
       }
-      this.walkTo(gx, gz, speed, dt, 3, fly)
+      if (!fly && (selfMulti || kLvl > 0)) this.walkTo(gx, gz, speed, dt, 3, fly, false, ky)
+      else this.walkTo(gx, gz, speed, dt, 3, fly)
     } else if (dist < want * 0.55 && def.kind !== 'drone') {
       const away = this.pos.clone().sub(P.pos).setY(0).normalize()
-      this.walkTo(this.pos.x + away.x * 4, this.pos.z + away.z * 4, speed * 0.8, dt, 0.5)
+      if (selfMulti) this.walkTo(this.pos.x + away.x * 4, this.pos.z + away.z * 4, speed * 0.8, dt, 0.5, false, false, this.pos.y)
+      else this.walkTo(this.pos.x + away.x * 4, this.pos.z + away.z * 4, speed * 0.8, dt, 0.5)
     } else if (def.kind === 'drone') {
       const a = Math.atan2(this.pos.x - P.pos.x, this.pos.z - P.pos.z) + this.strafe * 0.4
       this.walkTo(P.pos.x + Math.sin(a) * want, P.pos.z + Math.cos(a) * want, speed, dt, 1, true)

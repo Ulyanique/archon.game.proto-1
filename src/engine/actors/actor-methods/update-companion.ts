@@ -41,10 +41,10 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
   }
   if (tgt && !g.flags.kira_wait) {
     this.faceTarget(tgt.pos, dt, 10)
-    if (best > 22) this.walkTo(tgt.pos.x, tgt.pos.z, 4.2, dt, 18)
+    if (best > 22) this.walkTo(tgt.pos.x, tgt.pos.z, 4.2, dt, 18, false, false, tgt.pos.y)
     else if (best < 8) {
       const away = this.pos.clone().sub(tgt.pos).setY(0).normalize()
-      this.walkTo(this.pos.x + away.x * 5, this.pos.z + away.z * 5, 3.8, dt, 0.5)
+      this.walkTo(this.pos.x + away.x * 5, this.pos.z + away.z * 5, 3.8, dt, 0.5, false, false, this.pos.y)
     } else this.move(0, 0, 0, dt)
     if (this.fireCd <= 0) {
       this.fireCd = (60 / COMP_WEAPON.rpm) * 1.2
@@ -81,7 +81,8 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
     this.faceTarget(P.pos, dt, 2)
     return
   }
-  if (d > 3.8) this.walkTo(P.pos.x, P.pos.z, d > 10 ? 7 : d > 6 ? 5 : 3.6, dt, 3)
+  const playerFloorY = P.pos.y - 0.92
+  if (d > 3.8) this.walkTo(P.pos.x, P.pos.z, d > 10 ? 7 : d > 6 ? 5 : 3.6, dt, 3, false, false, playerFloorY)
   else {
     this.move(0, 0, 0, dt)
     if (d < 6) this.faceTarget(P.pos, dt, 2)

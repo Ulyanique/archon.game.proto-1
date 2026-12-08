@@ -66,6 +66,8 @@ export interface Dialogue {
   nodes: Record<string, DNode>
 }
 
+export type NpcPoint = [number, number] | [number, number, number]
+
 // ───────────────────────────── NPC ─────────────────────────────
 export interface NpcDef {
   id: string
@@ -76,9 +78,9 @@ export interface NpcDef {
   skin: string
   robot?: boolean
   bio: string
-  post: [number, number]
-  home: [number, number]
-  social?: [number, number]
+  post: NpcPoint
+  home: NpcPoint
+  social?: NpcPoint
   hp: number
   goods?: string
   loot?: [string, number][]

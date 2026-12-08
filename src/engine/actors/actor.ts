@@ -34,6 +34,7 @@ import { G } from '../../game/store'
 import { type NpcDef } from '../../game/story'
 import { AnimStateMachine } from '../anim'
 import { type ActorModel } from '../models'
+import { type NavWaypoint } from '../navgrid'
 import { RAPIER } from '../physics'
 import { NpcRoutine } from '../routines'
 
@@ -115,8 +116,8 @@ export class Actor {
   flank = 1
   /** @internal Состояние, общее для модулей поведения этого экземпляра. */
   readonly runtime = new ActorRuntime()
-  /** путь A* по навигационной сетке (мировые координаты) */
-  path: [number, number][] = []
+  /** путь A* по навигационной сетке (мировые координаты, опционально уровень и допуск узла) */
+  path: NavWaypoint[] = []
   pathIdx = 0
   pathT = 0
   pathGoal: [number, number] = [0, 0]
@@ -166,13 +167,13 @@ export class Actor {
     return ActorGroundHint.call(this)
   }
   /** Прокладывает/обновляет путь A*, если цель далеко или линия перекрыта */
-  planPath(tx: number, tz: number, force = false) {
-    return ActorPlanPath.call(this, tx, tz, force)
+  planPath(tx: number, tz: number, force = false, ty?: number) {
+    return ActorPlanPath.call(this, tx, tz, force, ty)
   }
 
   /** шагает к точке: по A*-пути, если прямой проход перекрыт, иначе напрямую */
-  walkTo(tx: number, tz: number, speed: number, dt: number, stopDist = 0.5, fly = false, precise = false): boolean {
-    return ActorWalkTo.call(this, tx, tz, speed, dt, stopDist, fly, precise)
+  walkTo(tx: number, tz: number, speed: number, dt: number, stopDist = 0.5, fly = false, precise = false, ty?: number): boolean {
+    return ActorWalkTo.call(this, tx, tz, speed, dt, stopDist, fly, precise, ty)
   }
   turnTo(yaw: number, dt: number, rate = 8) {
     return ActorTurnTo.call(this, yaw, dt, rate)

@@ -35,7 +35,8 @@ export class NpcRoutine {
     }
     const s = this.stop
     const distance = Math.hypot(s.x - a.pos.x, s.z - a.pos.z)
-    if (distance > 0.25) {
+    const dy = s.y !== undefined && a.pos.y !== undefined ? Math.abs(s.y - a.pos.y) : 0
+    if (distance > 0.25 || dy > 1.1) {
       this.phase = 'travel'
       this.elapsed = 0
       const moved = Math.hypot(a.pos.x - this.lastX, a.pos.z - this.lastZ)
@@ -48,7 +49,8 @@ export class NpcRoutine {
         a.move(0, 0, 0, dt)
         return
       }
-      a.walkTo(s.x, s.z, this.def.speed, dt, 0.22, false, true)
+      if (s.y !== undefined) a.walkTo(s.x, s.z, this.def.speed, dt, 0.22, false, true, s.y)
+      else a.walkTo(s.x, s.z, this.def.speed, dt, 0.22, false, true)
       return
     }
     this.stalled = 0

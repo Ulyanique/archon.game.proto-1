@@ -1,6 +1,6 @@
 import { CHUNK } from '../terrain'
 import { cache, chunkKey, storeChunk, type NavChunk } from './cache'
-import { rasterizeObstacles } from './obstacles'
+import { rasterizeObstacles, rasterizeUpperLevels } from './obstacles'
 import { rasterizeTerrain } from './terrain-mask'
 
 // Совместимые live exports: состояние кэша не копируется в координатор.
@@ -12,8 +12,9 @@ export function build(cx: number, cz: number): NavChunk {
   const x0 = cx * CHUNK,
     z0 = cz * CHUNK
   rasterizeTerrain(blocked, x0, z0)
-  rasterizeObstacles(blocked, cx, cz, x0, z0)
-  return storeChunk(cx, cz, blocked)
+  const specs = rasterizeObstacles(blocked, cx, cz, x0, z0)
+  const levels = rasterizeUpperLevels(specs, x0, z0)
+  return storeChunk(cx, cz, blocked, levels)
 }
 
 export function chunkAt(cx: number, cz: number): NavChunk {

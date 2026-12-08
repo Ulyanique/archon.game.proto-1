@@ -158,8 +158,12 @@
   ],
   "engine/navgrid.ts": [
     "NAV_CELL",
+    "NavWaypoint",
     "findNavPath",
+    "findNavWaypoints",
+    "isOnStairFlight",
     "isWalkable",
+    "navLevelAt",
     "navLineClear",
     "navReset",
     "navStats"
