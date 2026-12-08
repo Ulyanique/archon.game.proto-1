@@ -1,0 +1,124 @@
+import { spawnHarborSigns } from '../harbor/signs'
+import { spawnHomeFixtures } from '../home/fixtures'
+import { spawnMineWorksite } from '../subsurface/worksite'
+import * as THREE from 'three'
+import { G } from '../../game/store'
+import { X } from '../ctx'
+import type { Engine } from '../engine'
+import { DYN, MAX_LIGHTS } from '../engine-config'
+import type { Chunk } from '../world/chunk'
+import { despawnChunk, spawnSpec } from '../interact'
+import { Physics } from '../physics'
+import { VM_TUNE, createPlayer, initViewModel } from '../player'
+import { WorldRenderPipeline } from '../render-pipeline'
+import { Atmosphere, MegaManager, World } from '../world'
+function* chunkActivationTasks(c: Chunk) {
+  yield () => spawnMineWorksite(c.cx, c.cz, c.key)
+  yield () => spawnHarborSigns(c.cx, c.cz, c.key)
+  yield () => spawnHomeFixtures(c.cx, c.cz, c.key)
+  for (const spec of c.specs) if (DYN.has(spec.k)) yield () => spawnSpec(spec, c.key)
+}
+
+export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promise<void> {
+  this.canvas = canvas
+  const s = G().settings
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: s.quality !== 'low', powerPreference: 'high-performance' })
+  this.gl2 = renderer.capabilities.isWebGL2
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.15
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    this.contextLost = true
+    G().note('Потеряна графика (WebGL). Восстановление…', 'bad')
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    this.contextLost = false
+    G().note('Графика восстановлена', 'good')
+  })
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(s.fov, 1, 0.08, 6500)
+  // Вторая камера только для view-model: у мира FOV 75°, и оружие на близком плане
+  // растягивалось в «широкоугольный» клин. 54° даёт правдоподобную геометрию в руках.
+  const vmCam = new THREE.PerspectiveCamera(54, 1, 0.01, 6)
+  vmCam.rotation.order = 'YXZ'
+  vmCam.layers.disableAll()
+  vmCam.layers.enable(2)
+  X.renderer = renderer
+  X.scene = scene
+  X.camera = camera
+  X.vmCam = vmCam
+  X.props = []
+  X.actors = []
+  X.interactables = []
+  X.projectiles = []
+  X.noises = []
+  X.propMods = {}
+  X.fxLights = []
+  X.fxMeshes = []
+  X.lifts = []
+  X.doors = []
+  X.ts = 1
+  X.now = 0
+  X.raidAlarm = 0
+  X.phys = await Physics.create()
+  const k = X.phys.world.createCharacterController(0.02)
+  k.setUp({ x: 0, y: 1, z: 0 })
+  k.enableAutostep(0.42, 0.2, false)
+  k.enableSnapToGround(0.3)
+  k.setMaxSlopeClimbAngle(Math.PI * 0.3)
+  k.setMinSlopeSlideAngle(Math.PI * 0.38)
+  k.setApplyImpulsesToDynamicBodies(true)
+  k.setCharacterMass(80)
+  k.setSlideEnabled(true)
+  X.ctrl = k
+  X.atmo = new Atmosphere(scene, 1024)
+  X.world = new World(scene, X.phys)
+  X.mega = new MegaManager(scene, X.phys)
+  this.chunkActivations.clear()
+  X.world.onActivate = (c) => this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
+  X.world.onDeactivate = (c) => {
+    this.chunkActivations.cancel(c.key)
+    despawnChunk(c.key)
+  }
+  // пул источников света: количество постоянно (без перекомпиляции шейдеров)
+  for (let i = 0; i < MAX_LIGHTS; i++) {
+    const l = new THREE.PointLight(0xffaa55, 0, 30, 1.8)
+    scene.add(l)
+    this.lamps.push(l)
+  }
+  for (let i = 0; i < 3; i++) {
+    const l = new THREE.PointLight(0xffaa55, 0, 28, 1.6)
+    scene.add(l)
+    X.fxLights.push({ l, t: 0, max: 1, i: 1 })
+  }
+  this.flash = new THREE.SpotLight(0xfff0d0, 0, 45, 0.55, 0.5, 1.4)
+  camera.add(this.flash)
+  this.flash.position.set(0.1, -0.1, 0)
+  this.flash.target.position.set(0, 0, -10)
+  camera.add(this.flash.target)
+  // пыль и пепел
+  const n = 500,
+    pos = new Float32Array(n * 3)
+  for (let i = 0; i < n * 3; i++) pos[i] = (Math.random() - 0.5) * 60
+  const dg = new THREE.BufferGeometry()
+  dg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  this.dust = new THREE.Points(
+    dg,
+    new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false }),
+  )
+  this.dust.frustumCulled = false
+  scene.add(this.dust)
+  createPlayer(0, 3, 58)
+  initViewModel()
+  this.worldPipeline = new WorldRenderPipeline(renderer, scene, camera)
+  this.applyQuality()
+  this.bindEvents()
+  this.ready = true
+  ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G }
+  this.resize()
+  this.startTitleBackdrop()
+  requestAnimationFrame(this.frame)
+}

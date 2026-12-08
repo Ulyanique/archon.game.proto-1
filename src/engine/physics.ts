@@ -2,7 +2,8 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 
 export { RAPIER }
-export interface Owner { kind: 'terrain' | 'static' | 'prop' | 'actor' | 'player' | 'door' | 'lift'; ref?: any; part?: string }
+import type { FootstepSurface } from './surfaces'
+export interface Owner { kind: 'terrain' | 'static' | 'vehicle' | 'prop' | 'actor' | 'player' | 'door' | 'lift'; ref?: any; part?: string; surface?: FootstepSurface }
 
 export const STEP = 1 / 60
 
@@ -12,7 +13,10 @@ export class Physics {
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 })
 
   static async create() {
-    await RAPIER.init()
+    // В сборке этот пакет подменяется на @dimforge/rapier3d (alias в vite.config):
+    // WASM уходит отдельным файлом вместо base64 в бандле, −4 МБ к первой загрузке.
+    // У -compat нужен явный init(), у лёгкого пакета его нет — вызываем, если есть.
+    await (RAPIER as any).init?.()
     return new Physics()
   }
   constructor() {
@@ -29,8 +33,8 @@ export class Physics {
     this.world.removeRigidBody(b)
   }
 
-  staticTrimesh(verts: Float32Array, idx: Uint32Array, o: Owner) {
-    const d = RAPIER.ColliderDesc.trimesh(verts, idx).setFriction(0.9)
+  staticTrimesh(verts: Float32Array, idx: Uint32Array, o: Owner, flags?: RAPIER.TriMeshFlags) {
+    const d = RAPIER.ColliderDesc.trimesh(verts, idx, flags).setFriction(0.9)
     return this.own(this.world.createCollider(d), o)
   }
   staticBox(x: number, y: number, z: number, hx: number, hy: number, hz: number, ry: number, o: Owner, tilt?: THREE.Quaternion) {

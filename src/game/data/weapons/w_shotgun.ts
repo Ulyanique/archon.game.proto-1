@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const w_shotgun: WeaponDef = W({
+  id: 'w_shotgun',
+  name: 'Молот',
+  type: 'shotgun',
+  dmg: 18,
+  pellets: 8,
+  rpm: 70,
+  mag: 6,
+  ammo: 'a_12g',
+  spread: 4.6,
+  vel: 320,
+  ap: 4,
+  reload: 2.4,
+  range: 40,
+  zoom: 1.2,
+  auto: false,
+  recoil: 2.6,
+  noise: 85,
+  skill: 'smallArms',
+  mass: 0.004,
+  color: '#3a2e24',
+  len: 0.7,
+  tracer: '#ffb870',
+  gravity: true,
+})

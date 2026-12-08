@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const w_rifle: WeaponDef = W({
+  id: 'w_rifle',
+  name: 'Страж',
+  type: 'rifle',
+  dmg: 42,
+  pellets: 1,
+  rpm: 210,
+  mag: 10,
+  ammo: 'a_762',
+  spread: 0.5,
+  vel: 720,
+  ap: 4,
+  reload: 2.2,
+  range: 200,
+  zoom: 2,
+  auto: false,
+  recoil: 1.8,
+  noise: 90,
+  skill: 'smallArms',
+  mass: 0.012,
+  color: '#2b2e28',
+  len: 0.85,
+  tracer: '#ffe0a8',
+  gravity: true,
+})

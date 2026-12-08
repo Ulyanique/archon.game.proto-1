@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const w_sniper: WeaponDef = W({
+  id: 'w_sniper',
+  name: 'Тихая Игла',
+  type: 'sniper',
+  dmg: 120,
+  pellets: 1,
+  rpm: 48,
+  mag: 5,
+  ammo: 'a_50',
+  spread: 0.08,
+  vel: 950,
+  ap: 6,
+  reload: 3,
+  range: 500,
+  zoom: 5,
+  auto: false,
+  recoil: 3.4,
+  noise: 100,
+  skill: 'smallArms',
+  mass: 0.02,
+  color: '#1c1f22',
+  len: 1.1,
+  tracer: '#fff1cc',
+  gravity: true,
+})

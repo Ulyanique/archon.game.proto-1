@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const g_frag: WeaponDef = W({
+  id: 'g_frag',
+  name: 'Граната',
+  type: 'throw',
+  dmg: 130,
+  pellets: 1,
+  rpm: 40,
+  mag: 0,
+  ammo: null,
+  spread: 0,
+  vel: 14,
+  ap: 4,
+  reload: 0,
+  range: 30,
+  zoom: 1,
+  auto: false,
+  recoil: 0,
+  noise: 30,
+  skill: 'heavy',
+  mass: 0,
+  color: '#3b4a2c',
+  len: 0.14,
+  tracer: '#fff',
+  gravity: true,
+})

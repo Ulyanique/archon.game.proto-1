@@ -1,38 +1,98 @@
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { engine } from './engine/engine'
+import { watchReducedMotion } from './engine/motion-prefs'
 import { useGame } from './game/store'
 import { Hud } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import { Title } from './ui/Title'
-import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI } from './ui/Overlays'
+import { ErrorBoundary } from './ui/ErrorBoundary'
+import { PlayGate } from './ui/PlayGate'
+import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
 
 let started = false
+
+// Цветокоррекция кадра. Применяется к обёртке всего кадра (мир + интерфейс),
+// поэтому информацию нельзя терять только из-за цвета. Это имитация, не замена
+// полноценной палитры: по умолчанию выключена.
+const COLORBLIND = {
+  deuteranopia: '0.625 0.375 0 0 0 0.7 0.3 0 0 0 0 0.3 0.7 0 0 0 0 0 1 0',
+  protanopia: '0.567 0.433 0 0 0 0.558 0.442 0 0 0 0 0.242 0.758 0 0 0 0 0 1 0',
+  tritanopia: '0.95 0.05 0 0 0 0 0.433 0.567 0 0 0 0.475 0.525 0 0 0 0 0 1 0',
+} as const
 
 export default function App() {
   const ref = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const s = useGame()
+  // Только сессионные поля: иначе весь App перерендерился бы на каждый тик
+  // HUD (pose/radar/threat 10–20 Гц). Остальное дерево подписано само.
+  const { screen, menu, dialogue, shop, terminal, jobsOpen, homeUi, paused, gameOver } = useGame(
+    useShallow((s) => ({
+      screen: s.screen,
+      menu: s.menu,
+      dialogue: s.dialogue,
+      shop: s.shop,
+      terminal: s.terminal,
+      jobsOpen: s.jobsOpen,
+      homeUi: s.homeUi,
+      paused: s.paused,
+      gameOver: s.gameOver,
+    })),
+  )
+  const { colorblind, uiScale } = useGame(
+    useShallow((s) => ({ colorblind: s.settings.colorblind, uiScale: s.settings.uiScale })),
+  )
   useEffect(() => {
     if (!ref.current || started) return
     started = true
     engine.init(ref.current).then(() => setReady(true)).catch((e) => { console.error(e); setErr(String(e?.message ?? e)) })
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {})
   }, [])
-  const game = s.screen === 'game'
+  useEffect(() => watchReducedMotion(), [])
+  // Масштаб интерфейса: Tailwind задает размеры в rem, поэтому меняем базовый
+  // размер шрифта документа — панели и кнопки растут вместе с ним.
+  useEffect(() => {
+    const html = document.documentElement
+    const prev = html.style.fontSize
+    html.style.fontSize = `${16 * uiScale}px`
+    return () => {
+      html.style.fontSize = prev
+    }
+  }, [uiScale])
+  const game = screen === 'game'
+  const filter = colorblind === 'none' ? undefined : `url(#cb-${colorblind})`
   return (
-    <>
+    <div className="fixed inset-0" style={filter ? { filter } : undefined}>
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="cb-deuteranopia" colorInterpolationFilters="sRGB">
+            <feColorMatrix type="matrix" values={COLORBLIND.deuteranopia} />
+          </filter>
+          <filter id="cb-protanopia" colorInterpolationFilters="sRGB">
+            <feColorMatrix type="matrix" values={COLORBLIND.protanopia} />
+          </filter>
+          <filter id="cb-tritanopia" colorInterpolationFilters="sRGB">
+            <feColorMatrix type="matrix" values={COLORBLIND.tritanopia} />
+          </filter>
+        </defs>
+      </svg>
       <canvas id="game" ref={ref} />
-      {game && <div className="vignette" />}
-      {game && <Hud />}
-      {game && s.menu && <Menu />}
-      {game && s.dialogue && <DialogueUI />}
-      {game && s.shop && <ShopUI />}
-      {game && s.terminal && <TerminalUI />}
-      {game && s.paused && !s.menu && !s.dialogue && !s.terminal && !s.shop && !s.gameOver && <PauseUI />}
-      {game && s.gameOver && <DeathUI />}
-      <Title ready={ready} />
-      {err && <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center text-center p-8"><div><div className="text-red-500 text-xl mb-2">Не удалось запустить движок</div><div className="text-stone-400 text-sm">{err}</div><div className="text-stone-500 text-xs mt-3">Проверьте поддержку WebGL2 и WebAssembly в браузере.</div></div></div>}
-    </>
+      <ErrorBoundary>
+        {game && <div className="vignette" />}
+        {game && <Hud />}
+        {game && menu && <Menu />}
+        {game && dialogue && <DialogueUI />}
+        {game && shop && <ShopUI />}
+        {game && terminal && <TerminalUI />}
+        {game && jobsOpen && <JobsUI />}
+        {game && homeUi && <HomeUI />}
+        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && <PauseUI />}
+        {game && gameOver && <DeathUI />}
+        {game && <PlayGate />}
+        <Title ready={ready} />
+        {err && <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center text-center p-8"><div><div className="text-red-500 text-xl mb-2">Не удалось запустить движок</div><div className="text-stone-400 text-sm">{err}</div><div className="text-stone-500 text-xs mt-3">Проверьте поддержку WebGL2 и WebAssembly в браузере.</div></div></div>}
+      </ErrorBoundary>
+    </div>
   )
 }

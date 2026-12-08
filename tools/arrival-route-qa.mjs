@@ -1,0 +1,265 @@
+// Chromium: непрерывный маршрут от появления до генераторной без телепортации.
+// node tools/arrival-route-qa.mjs [outDir]; SHOT_URL — адрес preview.
+import puppeteer from 'puppeteer-core'
+import chromium from '@sparticuz/chromium'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+
+const out = resolve(process.argv[2] ?? 'preview/arrival-route')
+mkdirSync(out, { recursive: true })
+const libs = join(tmpdir(), 'al2023', 'lib')
+if (!existsSync(join(libs, 'libnspr4.so'))) {
+  const { inflate } = await import(new URL('./lambdafs.js', import.meta.resolve('@sparticuz/chromium')).href)
+  await inflate(join(process.cwd(), 'node_modules/@sparticuz/chromium/bin/al2023.tar.br'))
+}
+process.env.LD_LIBRARY_PATH = [libs, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')
+process.env.FONTCONFIG_PATH ??= join(tmpdir(), 'fonts')
+const browser = await puppeteer.launch({
+  args: [
+    ...chromium.args,
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-extensions',
+    '--disable-accelerated-2d-canvas',
+    '--js-flags=--max-old-space-size=768',
+    '--renderer-process-limit=1',
+  ],
+  defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
+  executablePath: await chromium.executablePath(),
+  headless: true,
+  protocolTimeout: 600_000,
+})
+const report = { errors: [], checkpoints: [], legs: [] }
+try {
+  const page = await browser.newPage()
+  page.on('pageerror', (e) => report.errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') report.errors.push(m.text())
+  })
+  await page.goto(process.env.SHOT_URL ?? 'http://127.0.0.1:4173/', {
+    waitUntil: 'networkidle2',
+    timeout: 120000,
+  })
+  await page.waitForFunction(() => window.__archon?.engine?.ready, {
+    timeout: 120000,
+  })
+  await page.evaluate(() => {
+    const { engine, G } = window.__archon
+    engine.ready = false
+    engine.newGame(G().character)
+    G().set({ intro: false, paused: false, locked: true })
+    for (let i = 0; i < 60; i++) engine.fixedStep(1 / 60)
+  })
+  const { capturePointerForQA } = await import('./browser-session.mjs')
+  await capturePointerForQA(page)
+  const shot = async (name) => {
+    const state = await page.evaluate(() => {
+      const { engine, G, X } = window.__archon
+      engine.hudT = 0
+      engine.interactT = 0
+      engine.render(1 / 60, 1, false)
+      return {
+        pos: X.player.pos.toArray(),
+        yaw: X.player.yaw,
+        pitch: X.player.pitch,
+        grounded: X.player.grounded,
+        prompt: G().interactPrompt,
+        flags: G().flags,
+        money: G().money,
+        quests: G().quests,
+        actors: X.actors.filter((a) => a.npcId).map((a) => ({ npc: a.npcId, pos: a.pos.toArray() })),
+        mega: X.mega.built.size,
+      }
+    })
+    report.checkpoints.push({ name, ...state })
+    await page.screenshot({ path: join(out, name + '.png') })
+    console.log(name, JSON.stringify(state))
+  }
+  const walk = async (x, z, stop = 0.2, expectBlocked = false) => {
+    await page.keyboard.down('KeyW')
+    let reached = false,
+      last
+    try {
+      last = await page.evaluate(
+        ({ x, z, stop }) => {
+          const { engine, G, X } = window.__archon,
+            p = X.player
+          G().set({ locked: true, paused: false })
+          const start = p.pos.toArray(),
+            trail = []
+          let reached = false,
+            stuck = false,
+            prior = Infinity
+          for (let frame = 0; frame < 2400; frame++) {
+            const dx = x - p.pos.x,
+              dz = z - p.pos.z,
+              d = Math.hypot(dx, dz)
+            if (d <= stop) {
+              reached = true
+              break
+            }
+            p.yaw = Math.atan2(-dx, -dz)
+            p.pitch = 0
+            engine.fixedStep(1 / 60)
+            if (frame % 60 === 59) {
+              trail.push(p.pos.toArray())
+              if (Math.abs(d - prior) < 0.03) {
+                stuck = true
+                break
+              }
+              prior = d
+            }
+          }
+          return {
+            goal: [x, z],
+            start,
+            end: p.pos.toArray(),
+            reached,
+            stuck,
+            trail,
+            hp: G().hp,
+          }
+        },
+        { x, z, stop },
+      )
+      reached = last.reached
+      last.expectBlocked = expectBlocked
+      report.legs.push(last)
+    } finally {
+      await page.keyboard.up('KeyW')
+    }
+    if (!reached && !expectBlocked) {
+      await shot('blocked-' + report.legs.length)
+      throw Error('Маршрут заблокирован ' + JSON.stringify(last))
+    }
+    return last
+  }
+  const use = async (id) => {
+    const result = await page.evaluate((id) => {
+      const { engine, G, X } = window.__archon,
+        p = X.player
+      const it = X.interactables.find((i) => i.id === id)
+      if (!it) throw Error('Нет взаимодействия ' + id)
+      const target = it.pos().clone(),
+        dx = target.x - p.pos.x,
+        dz = target.z - p.pos.z,
+        dy = target.y - (p.pos.y + 0.7)
+      p.yaw = Math.atan2(-dx, -dz)
+      p.pitch = Math.atan2(dy, Math.hypot(dx, dz))
+      engine.interactT = 0
+      engine.render(1, 1, false)
+      return {
+        id,
+        target: target.toArray(),
+        prompt: G().interactPrompt,
+        expected: it.prompt(),
+        pos: p.pos.toArray(),
+      }
+    }, id)
+    await shot('use-' + id.replaceAll(':', '-'))
+    assert.equal(result.prompt, '[E] ' + result.expected, JSON.stringify(result))
+    await page.keyboard.press('KeyE')
+  }
+  const click = async (text) => {
+    await page.waitForFunction(
+      (text) => [...document.querySelectorAll('button')].some((b) => b.textContent.includes(text)),
+      {},
+      text,
+    )
+    await page.evaluate((text) => {
+      const b = [...document.querySelectorAll('button')].find((b) => b.textContent.includes(text))
+      if (!b || b.disabled) throw Error('Нет активной кнопки ' + text)
+      b.click()
+    }, text)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)))
+  }
+  await shot('spawn')
+  const closed = await walk(0, 48, 0.2, true)
+  assert.ok(!closed.reached && closed.stuck && closed.end[2] > 50, 'Закрытые ворота должны останавливать капсулу')
+  await shot('gate-closed')
+  await walk(3, 54.2)
+  await use('talk:npc:bollard')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags.tut_talk), true, 'Разговор по E засчитывает обучение')
+  await click('Вот 50 кредитов за формальности.')
+  await click('Хорошо.')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags.gate_open), true)
+  await walk(0, 53)
+  await walk(0, 46)
+  await shot('inside-gate')
+  await walk(0, 32)
+  await walk(0, 10)
+  await shot('square')
+  await walk(-3, 7)
+  await walk(-8, 20.4)
+  await walk(-14, 19.4)
+  await use('talk:npc:oskar')
+  await click('Покажите товар.')
+  await page.waitForFunction(() => !!window.__archon.G().shop)
+  await shot('market-shop')
+  await click('Закрыть (Esc)')
+  await walk(-14, 21.8)
+  await walk(-8, 21.8)
+  await walk(-3, 7)
+  await walk(7, -3)
+  await walk(22, -9)
+  await shot('workshop-entry')
+  await walk(22, -12.2)
+  await use('talk:npc:talia')
+  await click('Давайте вместе посмотрим.')
+  await click('Пойду искать.')
+  await walk(21.5, -15)
+  const terminal = await page.evaluate(
+    () =>
+      window.__archon.X.interactables.find(
+        (i) => i.kind === 'terminal' && Math.hypot(i.pos().x - 19.5, i.pos().z + 17.4) < 1,
+      )?.id,
+  )
+  assert.ok(terminal, 'Нет терминала генераторной')
+  await use(terminal)
+  await page.waitForFunction(() => window.__archon.G().terminal?.id === 'gen')
+  // Tab и Space не должны перехватываться глобальными игровыми биндами.
+  const firstEntry = await page.waitForSelector('button::-p-text(Текущие параметры)')
+  await firstEntry.focus()
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), '▸ Предупреждение системы')
+  assert.equal(await page.evaluate(() => window.__archon.G().menu), null)
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__archon.G().quests.main_power?.stage === 'found')
+  const logCount = await page.evaluate(() => window.__archon.G().quests.main_power.log.length)
+  await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(() => window.__archon.G().quests.main_power.log.length), logCount, 'Чтение записи идемпотентно')
+  await shot('generator-terminal')
+  assert.equal(await page.evaluate(() => window.__archon.G().quests.main_power?.stage), 'found')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !window.__archon.G().terminal)
+  await walk(24.4, -14.4)
+  const generator = await page.evaluate(
+    () => window.__archon.X.interactables.find((i) => i.prompt() === 'Осмотреть генератор')?.id,
+  )
+  assert.ok(generator, 'Нет взаимодействия с генератором')
+  await use(generator)
+  assert.equal(await page.evaluate(() => window.__archon.G().flags.gen_checked), true)
+  await shot('generator-inspected')
+  await walk(22, -14.4)
+  await walk(22, -9)
+  await walk(22, -7)
+  await shot('workshop-exit')
+  assert.ok(
+    report.legs.every((l) => l.hp > 0),
+    'Маршрут должен проходиться живым',
+  )
+  assert.ok(
+    report.checkpoints.every((c) => c.mega === 0),
+    'В стартовой пустыне не должно быть небоскрёбов',
+  )
+  assert.deepEqual(report.errors, [])
+  console.log('ARRIVAL ROUTE OK: непрерывная ходьба, Боллард/E, ворота, площадь, Оскар/E/магазин, Талия/E, терминал/E')
+} catch (e) {
+  report.failure = String(e)
+  throw e
+} finally {
+  writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+  await browser.close()
+}

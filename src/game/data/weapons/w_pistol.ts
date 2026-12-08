@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const w_pistol: WeaponDef = W({
+  id: 'w_pistol',
+  name: 'Скарабей',
+  type: 'pistol',
+  dmg: 20,
+  pellets: 1,
+  rpm: 380,
+  mag: 12,
+  ammo: 'a_9mm',
+  spread: 1.1,
+  vel: 380,
+  ap: 3,
+  reload: 1.3,
+  range: 80,
+  zoom: 1.3,
+  auto: false,
+  recoil: 1,
+  noise: 55,
+  skill: 'smallArms',
+  mass: 0.008,
+  color: '#2a2d30',
+  len: 0.28,
+  tracer: '#ffd48a',
+  gravity: true,
+})
