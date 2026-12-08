@@ -1,3 +1,4 @@
+import { HOME_COMPANION_SPOT } from '../../../game/home'
 import { setFlag } from '../../../game/logic'
 import { derived } from '../../../game/rules'
 import { G, useGame } from '../../../game/store'
@@ -20,14 +21,16 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
     return
   }
   this.hp = Math.min(this.maxHp, this.hp + dt * 0.8)
+  const stayHome = !!g.flags.kira_home
+  const stayHere = !!g.flags.kira_wait
   const d = this.pos.distanceTo(P.pos)
-  if (d > 45 || this.pos.y < P.pos.y - 25) {
+  if (!stayHome && !stayHere && (d > 45 || this.pos.y < P.pos.y - 25)) {
     this.teleportNear()
     return
   }
   // поиск цели
   let tgt: Actor | null = null
-  let best = 38
+  let best = stayHome ? 14 : 38
   for (const a of X.actors) {
     if (a.dead || a.kind === 'companion' || !a.hostileNow() || a.disabled) continue
     const dd = a.pos.distanceTo(this.pos)
@@ -39,7 +42,7 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
       tgt = a
     }
   }
-  if (tgt && !g.flags.kira_wait) {
+  if (tgt && !stayHere && !stayHome) {
     this.faceTarget(tgt.pos, dt, 10)
     if (best > 22) this.walkTo(tgt.pos.x, tgt.pos.z, 4.2, dt, 18, false, false, tgt.pos.y)
     else if (best < 8) {
@@ -76,7 +79,24 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
       g.note('Кира: «Слышишь? За этой стеной пустота. Что-то тут не так.»', 'good')
     }
   }
-  if (g.flags.kira_wait) {
+  if (stayHome) {
+    const hd = Math.hypot(this.pos.x - HOME_COMPANION_SPOT.x, this.pos.z - HOME_COMPANION_SPOT.z)
+    if (hd > 95) {
+      this.pos.set(HOME_COMPANION_SPOT.x, HOME_COMPANION_SPOT.y, HOME_COMPANION_SPOT.z)
+      this.prev.copy(this.pos)
+      this.yaw = HOME_COMPANION_SPOT.yaw
+      this.body.setTranslation({ x: this.pos.x, y: this.pos.y + this.cOff, z: this.pos.z }, true)
+      this.path = []
+      return
+    }
+    const arrived = this.walkTo(HOME_COMPANION_SPOT.x, HOME_COMPANION_SPOT.z, 3.2, dt, 0.55, false, true, HOME_COMPANION_SPOT.y)
+    if (arrived) {
+      if (d < 6) this.faceTarget(P.pos, dt, 3)
+      else this.turnTo(HOME_COMPANION_SPOT.yaw, dt, 3)
+    }
+    return
+  }
+  if (stayHere) {
     this.move(0, 0, 0, dt)
     this.faceTarget(P.pos, dt, 2)
     return

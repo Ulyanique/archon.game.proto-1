@@ -41,7 +41,8 @@ export function EngineReset(
   // Snapshot stores feet (centre minus 0.9). A validated underground point must
   // retain its level: a ray from the sky would hit six roofs above the saved floor.
   const underground = Number.isFinite(p.y) && p.y < gy - 2 && !!mineSectionAt(p.x, p.y + 0.9, p.z)
-  P.pos.set(p.x, underground ? p.y + 0.9 : (p.y || gy) + 1.2, p.z)
+  const floorHint = Number.isFinite(p.y) && (p.y !== 0 || Math.abs(gy) < 0.5) ? p.y : gy
+  P.pos.set(p.x, underground ? p.y + 0.9 : floorHint + 1.2, p.z)
   P.prev.copy(P.pos)
   P.yaw = p.yaw
   P.pitch = p.pitch
@@ -52,14 +53,14 @@ export function EngineReset(
   P.jam = false
   P.reload = 0
   X.world.warm(p.x, p.z, 1)
-  // чтобы игрок не провалился сквозь террейн, ставим его над поверхностью
-  const hit = X.phys.raycast(
-    new THREE.Vector3(p.x, gy + 60, p.z),
-    new THREE.Vector3(0, -1, 0),
-    200,
-    undefined,
-    (c) => X.phys.owners.get(c.handle)?.kind !== 'actor',
-  )
+  // Внутри многоэтажных зданий и под крышей сначала ищем пол своего этажа локальным
+  // лучом ниже потолка, чтобы луч с неба не выбрасывал игрока на кровлю.
+  const rayFilter = (c: { handle: number }) => X.phys.owners.get(c.handle)?.kind !== 'actor'
+  const localHit = !underground
+    ? X.phys.raycast(new THREE.Vector3(p.x, floorHint + 1.8, p.z), new THREE.Vector3(0, -1, 0), 2.6, undefined, rayFilter)
+    : null
+  const hit =
+    localHit ?? X.phys.raycast(new THREE.Vector3(p.x, gy + 60, p.z), new THREE.Vector3(0, -1, 0), 200, undefined, rayFilter)
   if (hit && !underground) {
     P.pos.y = hit.point.y + 0.95
     P.prev.copy(P.pos)

@@ -17,6 +17,7 @@ import { EngineRender } from './engine-methods/render'
 import { EngineRenderViewModel } from './engine-methods/render-view-model'
 import { EngineReset } from './engine-methods/reset'
 import { EngineResize } from './engine-methods/resize'
+import { EngineRespawnAtHome } from './engine-methods/respawn-home'
 import { EngineResume } from './engine-methods/resume'
 import { EngineSaveGame } from './engine-methods/save-game'
 import { EngineSnapshot } from './engine-methods/snapshot'
@@ -136,6 +137,9 @@ export class Engine {
   }
   async loadGame(slot: string) {
     return EngineLoadGame.call(this, slot)
+  }
+  respawnAtHome() {
+    return EngineRespawnAtHome.call(this)
   }
   quitToTitle() {
     return EngineQuitToTitle.call(this)

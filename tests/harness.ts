@@ -10,6 +10,7 @@ import { spawnEnemy } from '../src/engine/actors'
 import { useGame, G } from '../src/game/store'
 import { openDialogue, chooseDialogue, choiceViews } from '../src/game/logic'
 import { ARCHETYPES } from '../src/game/rules'
+import { HOME_FLOOR_Y, isPlayerInHome } from '../src/game/home'
 import { heightAt } from '../src/engine/terrain'
 import { chunkSpecs } from '../src/engine/sites'
 
@@ -46,7 +47,7 @@ const step = (n: number) => { for (let i = 0; i < n; i++) { cam(); eng.fixedStep
 step(120)
 console.log('after settle pos', P.pos.toArray().map((v) => +v.toFixed(2)), 'grounded', P.grounded, 'ground y', heightAt(P.pos.x, P.pos.z).toFixed(2))
 check('игрок приземлился', P.grounded)
-check('игрок стоит на земле', Math.abs(P.pos.y - heightAt(P.pos.x, P.pos.z) - 0.9) < 0.6, Math.abs(P.pos.y - heightAt(P.pos.x, P.pos.z)).toFixed(2))
+check('игрок начинает дома на 3-м этаже жилблока', isPlayerInHome(P.pos.x, P.pos.y - 0.9, P.pos.z) && Math.abs(P.pos.y - (HOME_FLOOR_Y + 0.92)) < 0.2, P.pos.y.toFixed(2))
 Input.keys.add('KeyW'); P.yaw = 0
 const z0 = P.pos.z
 step(300)

@@ -13,8 +13,11 @@ export function DeathUI() {
       <div className="text-stone-400 text-sm mb-6 max-w-lg">
         Мир не заметил. Он продолжил считать. Побед: {stats.kills} · мирных решений: {stats.peaceful} · секретов: {stats.secrets}
       </div>
-      <div className="flex gap-2">
-        <button className="btn good" onClick={() => engine.loadGame('auto')}>
+      <div className="flex flex-wrap justify-center gap-2">
+        <button className="btn good" onClick={() => engine.respawnAtHome()}>
+          Очнуться дома
+        </button>
+        <button className="btn" onClick={() => engine.loadGame('auto')}>
           Загрузить автосохранение
         </button>
         <button className="btn" onClick={() => engine.loadGame('slot1')}>

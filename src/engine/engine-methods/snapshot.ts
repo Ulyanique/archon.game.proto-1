@@ -18,6 +18,7 @@ export function EngineSnapshot(this: Engine): any {
     'bleeding',
     'infection',
     'inventory',
+    'stash',
     'equipped',
     'quick',
     'mags',

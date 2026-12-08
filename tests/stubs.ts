@@ -6,4 +6,13 @@ const ctx2d = new Proxy({}, {
 ;(globalThis as any).document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d, style: {} }), addEventListener() {}, exitPointerLock() {} }
 ;(globalThis as any).window = globalThis
 try { Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [], gpu: undefined, serviceWorker: undefined, userAgent: 'node' }, configurable: true }) } catch { /* уже задан */ }
+if (typeof globalThis.localStorage === 'undefined') {
+  const mem = new Map<string, string>()
+  ;(globalThis as any).localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, String(v)) },
+    removeItem: (k: string) => { mem.delete(k) },
+    clear: () => mem.clear(),
+  }
+}
 ;(globalThis as any).addEventListener = () => {}

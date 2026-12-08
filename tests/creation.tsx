@@ -99,7 +99,7 @@ try {
   await click(btn('Вернуться в меню')); assert.equal(quits, 1)
   await act(async () => { useGame.setState({ locked: true }) })
   assert.equal(host.querySelector('.play-gate'), null); assert.ok(!worldPaused(useGame.getState()))
-  for (const overlay of [{ menu: 'map' as const }, { jobsOpen: true }, { paused: true }, { dialogue: { npc: 'test', node: 'x' } }, { terminal: { id: 'x' } }, { shop: { id: 'x', npcName: 'x' } }]) {
+  for (const overlay of [{ menu: 'map' as const }, { jobsOpen: true }, { homeUi: 'sleep' as const }, { homeUi: 'stash' as const }, { paused: true }, { dialogue: { npc: 'test', node: 'x' } }, { terminal: { id: 'x' } }, { shop: { id: 'x', npcName: 'x' } }]) {
     const state = { ...useGame.getState(), ...overlay }
     assert.ok(worldPaused(state)); assert.ok(!needsPointerCapture({ ...state, locked: false }))
   }

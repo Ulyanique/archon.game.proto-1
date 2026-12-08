@@ -5,7 +5,7 @@ import type { Engine } from '../engine'
 export function EngineLock(this: Engine): void {
   const isTouch =
     typeof window !== 'undefined' &&
-    ('ontouchstart' in window || navigator.maxTouchPoints > 0 || !this.canvas.requestPointerLock)
+    ('ontouchstart' in window || navigator.maxTouchPoints > 0 || !this.canvas?.requestPointerLock)
   if (isTouch) {
     useGame.setState({ locked: true, paused: false })
   } else {

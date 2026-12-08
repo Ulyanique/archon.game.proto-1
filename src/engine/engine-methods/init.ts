@@ -1,4 +1,5 @@
 import { spawnHarborSigns } from '../harbor/signs'
+import { spawnHomeFixtures } from '../home/fixtures'
 import { spawnMineWorksite } from '../subsurface/worksite'
 import * as THREE from 'three'
 import { G } from '../../game/store'
@@ -14,6 +15,7 @@ import { Atmosphere, MegaManager, World } from '../world'
 function* chunkActivationTasks(c: Chunk) {
   yield () => spawnMineWorksite(c.cx, c.cz, c.key)
   yield () => spawnHarborSigns(c.cx, c.cz, c.key)
+  yield () => spawnHomeFixtures(c.cx, c.cz, c.key)
   for (const spec of c.specs) if (DYN.has(spec.k)) yield () => spawnSpec(spec, c.key)
 }
 

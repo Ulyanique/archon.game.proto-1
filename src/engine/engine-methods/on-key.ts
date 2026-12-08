@@ -10,7 +10,7 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
   const s = G()
   if (s.screen !== 'game') return
   const B = s.settings.bindings
-  const uiOpen = !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen)
+  const uiOpen = !!(s.menu || s.dialogue || s.terminal || s.shop || s.jobsOpen || s.homeUi)
   // Нативную навигацию кнопок (Tab) и прокрутку (Space/стрелки) забираем себе,
   // только когда мир в фокусе. В меню/диалогах/терминале/паузе/экране смерти
   // она должна работать как обычно.

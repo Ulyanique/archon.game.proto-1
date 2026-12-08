@@ -12,7 +12,19 @@ export function EngineBindEvents(this: Engine): void {
     const locked = document.pointerLockElement === this.canvas
     const s = G()
     useGame.setState({ locked })
-    if (!locked && s.screen === 'game' && !s.menu && !s.dialogue && !s.terminal && !s.shop && !s.gameOver && !s.paused && this.running)
+    if (
+      !locked &&
+      s.screen === 'game' &&
+      !s.menu &&
+      !s.dialogue &&
+      !s.terminal &&
+      !s.shop &&
+      !s.jobsOpen &&
+      !s.homeUi &&
+      !s.gameOver &&
+      !s.paused &&
+      this.running
+    )
       useGame.setState({ paused: true })
   })
   document.addEventListener('visibilitychange', () => {
@@ -29,7 +41,7 @@ export function EngineBindEvents(this: Engine): void {
   this.canvas.addEventListener('mousedown', (e) => {
     const s = G()
     if (s.screen !== 'game') return
-    if (!s.locked && !s.menu && !s.dialogue && !s.terminal && !s.shop && !s.gameOver && !s.paused) {
+    if (!s.locked && !s.menu && !s.dialogue && !s.terminal && !s.shop && !s.jobsOpen && !s.homeUi && !s.gameOver && !s.paused) {
       this.lock()
       return
     }
@@ -77,13 +89,18 @@ export function EngineBindEvents(this: Engine): void {
   })
   bus.on('dialogueClose', () => {
     const s = G()
-    if (s.screen === 'game' && !s.gameOver && !s.menu && !s.terminal && !s.shop)
+    if (s.screen === 'game' && !s.gameOver && !s.menu && !s.terminal && !s.shop && !s.homeUi)
       setTimeout(() => {
-        if (!G().dialogue && !G().shop && !G().terminal && !G().menu) this.lock()
+        if (!G().dialogue && !G().shop && !G().terminal && !G().menu && !G().homeUi) this.lock()
       }, 30)
   })
   useGame.subscribe((s, p) => {
-    if ((s.terminal && !p.terminal) || (s.shop && !p.shop) || (s.jobsOpen && !p.jobsOpen)) document.exitPointerLock?.()
+    if ((s.terminal && !p.terminal) || (s.shop && !p.shop) || (s.jobsOpen && !p.jobsOpen) || (s.homeUi && !p.homeUi))
+      document.exitPointerLock?.()
+  })
+  bus.on('homeSleep', () => {
+    audio.sfx('ok')
+    void this.saveGame('auto')
   })
   bus.on('death', () => {
     document.exitPointerLock?.()

@@ -5,6 +5,15 @@ export { craft, recipeStatus, scrapItem } from './logic/crafting'
 export { choiceViews, chooseDialogue, closeDialogue, currentNode, nodeText, npcName, openDialogue, type ChoiceView } from './logic/dialogue'
 export { applyEffects } from './logic/effects'
 export { flag, setFlag } from './logic/flags'
+export {
+  hoursUntil,
+  setCompanionHome,
+  sleepAtHome,
+  stashDepositMaterials,
+  stashPut,
+  stashTake,
+  stashWeight,
+} from './logic/home'
 export { addItem, carryMax, count, hasItem, removeItem, weightOf } from './logic/inventory'
 export { assignQuick, dropItem, equipWeapon, useItem } from './logic/items'
 export { unlockLore } from './logic/lore'

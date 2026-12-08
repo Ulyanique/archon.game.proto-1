@@ -8,7 +8,7 @@ import { Menu } from './ui/Menu'
 import { Title } from './ui/Title'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
-import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI } from './ui/Overlays'
+import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
 
 let started = false
 
@@ -27,7 +27,7 @@ export default function App() {
   const [err, setErr] = useState<string | null>(null)
   // Только сессионные поля: иначе весь App перерендерился бы на каждый тик
   // HUD (pose/radar/threat 10–20 Гц). Остальное дерево подписано само.
-  const { screen, menu, dialogue, shop, terminal, jobsOpen, paused, gameOver } = useGame(
+  const { screen, menu, dialogue, shop, terminal, jobsOpen, homeUi, paused, gameOver } = useGame(
     useShallow((s) => ({
       screen: s.screen,
       menu: s.menu,
@@ -35,6 +35,7 @@ export default function App() {
       shop: s.shop,
       terminal: s.terminal,
       jobsOpen: s.jobsOpen,
+      homeUi: s.homeUi,
       paused: s.paused,
       gameOver: s.gameOver,
     })),
@@ -85,7 +86,8 @@ export default function App() {
         {game && shop && <ShopUI />}
         {game && terminal && <TerminalUI />}
         {game && jobsOpen && <JobsUI />}
-        {game && paused && !menu && !dialogue && !terminal && !shop && !gameOver && <PauseUI />}
+        {game && homeUi && <HomeUI />}
+        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && <PauseUI />}
         {game && gameOver && <DeathUI />}
         {game && <PlayGate />}
         <Title ready={ready} />
