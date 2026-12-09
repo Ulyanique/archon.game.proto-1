@@ -9,33 +9,50 @@ export const Input = {
   dy: 0,
   wheel: 0,
   pad: { mx: 0, mz: 0, lx: 0, ly: 0, fire: false, aim: false, jump: false, sprint: false, crouch: false },
+  touch: { mx: 0, mz: 0, fire: false, aim: false, jump: false, sprint: false, crouch: false },
+}
+
+export function resetTouchInput() {
+  const T = Input.touch
+  T.mx = T.mz = 0
+  T.fire = T.aim = T.jump = T.sprint = T.crouch = false
 }
 
 export const bind = (a: string) => G().settings.bindings[a]
 
 export const down = (a: string) => Input.keys.has(bind(a))
 
+const clampAxis = (v: number) => Math.max(-1, Math.min(1, v))
+
 export function pollGamepad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : []
   const p = pads.find((x) => x && x.connected)
   const dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : v)
   const I = Input.pad
+  const T = Input.touch
   if (!p) {
-    I.mx = I.mz = I.lx = I.ly = 0
-    I.fire = I.aim = I.jump = I.sprint = I.crouch = false
+    I.mx = clampAxis(T.mx)
+    I.mz = clampAxis(T.mz)
+    I.lx = I.ly = 0
+    I.fire = T.fire
+    I.aim = T.aim
+    I.jump = T.jump
+    I.sprint = T.sprint
+    I.crouch = T.crouch
     return
   }
-  I.mx = dz(p.axes[0])
-  I.mz = dz(p.axes[1])
+  const prevFire = I.fire
+  const padFire = (p.buttons[7]?.value ?? 0) > 0.4
+  I.mx = clampAxis(dz(p.axes[0]) + T.mx)
+  I.mz = clampAxis(dz(p.axes[1]) + T.mz)
   I.lx = dz(p.axes[2])
   I.ly = dz(p.axes[3])
-  const prevFire = I.fire
-  I.fire = (p.buttons[7]?.value ?? 0) > 0.4
-  I.aim = (p.buttons[6]?.value ?? 0) > 0.4
-  I.jump = !!p.buttons[0]?.pressed
-  I.crouch = !!p.buttons[1]?.pressed
-  I.sprint = !!p.buttons[10]?.pressed
-  if (I.fire && !prevFire) gpEdge.fire = true
+  I.fire = padFire || T.fire
+  I.aim = (p.buttons[6]?.value ?? 0) > 0.4 || T.aim
+  I.jump = !!p.buttons[0]?.pressed || T.jump
+  I.crouch = !!p.buttons[1]?.pressed || T.crouch
+  I.sprint = !!p.buttons[10]?.pressed || T.sprint
+  if (padFire && !prevFire) gpEdge.fire = true
   if (p.buttons[2]?.pressed) {
     if (!gpEdge.use) {
       gpEdge.use = true

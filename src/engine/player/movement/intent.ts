@@ -35,7 +35,7 @@ export function movementIntent(
     P.prev.y += 0.3
   }
   P.aiming = !blocked && (Input.mouse.has(2) || pad.aim) && !P.held
-  const wantSprint = !blocked && down('sprint') && fw > 0 && !P.crouch && !P.aiming && s.stamina > 3 && !P.held
+  const wantSprint = !blocked && (down('sprint') || pad.sprint) && fw > 0 && !P.crouch && !P.aiming && s.stamina > 3 && !P.held
   P.sprint = wantSprint
   P.breath = !blocked && P.aiming && down('sprint')
   let speed = P.crouch ? 2.0 : P.sprint ? 6.6 : 3.9

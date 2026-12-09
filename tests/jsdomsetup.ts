@@ -1,7 +1,14 @@
 import { JSDOM } from 'jsdom'
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
 const w: any = dom.window
-const ctx2d = new Proxy({}, { get: (_t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true })
+const ctx2d = new Proxy(
+  {},
+  {
+    get: (_t, k) =>
+      k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {},
+    set: () => true,
+  },
+)
 w.HTMLCanvasElement.prototype.getContext = () => ctx2d
 const g: any = globalThis
 g.window = w; g.document = w.document; g.HTMLElement = w.HTMLElement; g.localStorage = w.localStorage
