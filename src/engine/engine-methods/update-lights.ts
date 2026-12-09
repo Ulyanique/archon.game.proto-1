@@ -11,7 +11,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
   const s = G()
   const P = X.player
   const mineEnabled = minePower().enabled
-  const circuits = { [MINE_SURVEY.circuit]: mineEnabled }
+  const circuits = { [MINE_SURVEY.circuit]: mineEnabled, 'home:lights': !s.flags.home_lights_off }
   updateMineLampMaterial(mineEnabled)
   const power = Math.max(0, Math.min(1, (s.flags.power ?? 0.35) as number))
   const flick =
@@ -22,6 +22,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
   this.lightT -= dt
   if (this.lightT <= 0) {
     this.lightT = 0.25
+    X.world.setCircuitEnabled?.('home:lights', circuits['home:lights'])
     const lamps = X.world.lampsNear(P.pos.x, P.pos.z, 80, P.pos.y)
     // Приоритет локального рабочего света. Полной окклюзии у пула нет:
     // расстояние и признак помещения лишь снижают влияние внешних фонарей.

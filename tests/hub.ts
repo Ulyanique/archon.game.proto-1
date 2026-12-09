@@ -538,6 +538,19 @@ assert.ok(yanActor && Math.abs(yanActor.pos.y - FLOOR_H) < 0.4, 'Ян Вебер
 for (const name of [
   'res:floor-signs',
   'res:f1:warden-desk',
+  'res:f1:main-switchboard',
+  'res:f1:lobby-finish',
+  'res:f1:warden-parcel',
+  'res:f2:curtains',
+  'res:f2:jan-workbench',
+  'res:f2:marta-bed-details',
+  'res:f3:tomin-listening-shelf',
+  'res:f3:window-odds',
+  'res:exterior:porch',
+  'res:exterior:house-sign',
+  'res:exterior:input-cabinet',
+  'res:exterior:yard-bench',
+  'res:exterior:yard-urn',
   'res:f2:bed2',
   'res:f2:lockers',
   'res:f3:landing-meter',
@@ -554,6 +567,36 @@ for (const name of [
 ]) {
   assert.ok(X.scene.getObjectByName(name), `в сцене присутствует элемент убранства ${name}`)
 }
+
+const homeSwitch = X.interactables.find((i) => i.id === 'home:switch')!
+const homeRadio = X.interactables.find((i) => i.id === 'home:radio')!
+assert.ok(homeSwitch && homeRadio, 'выключатель и радио зарегистрированы как отдельные бытовые интеракции')
+const circuitPanels = [...X.world.chunks.values()].flatMap((c) => {
+  const found: THREE.Mesh[] = []
+  c.group.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (m.isMesh && (Array.isArray(m.material) ? m.material : [m.material]).some((material) => material.userData.circuit === 'home:lights')) found.push(m)
+  })
+  return found
+})
+assert.ok(circuitPanels.length > 0, 'потолочные панели квартиры имеют выделенную управляемую цепь')
+useGame.setState({ flags: { ...G().flags, home_lights_off: false, 'home:radio': 0, power: 0 } })
+homeSwitch.act()
+assert.equal(G().flags.home_lights_off, true)
+assert.ok(circuitPanels.every((mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).every((material) => (material as THREE.MeshStandardMaterial).emissiveIntensity === 0)), 'выключатель гасит светящиеся панели только квартиры')
+homeSwitch.act()
+assert.equal(G().flags.home_lights_off, false)
+assert.ok(circuitPanels.every((mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).every((material) => (material as THREE.MeshStandardMaterial).emissiveIntensity > 0)), 'выключатель возвращает панели в исходное состояние')
+homeRadio.act()
+assert.equal(G().flags['home:radio'], 1)
+assert.equal(X.scene.getObjectByName('res:f3:radio-glow')?.visible, true)
+assert.equal((X.scene.getObjectByName('res:f3:radio-glow') as THREE.PointLight).intensity, 0, 'Маяк гаснет при отключённом основном питании')
+homeRadio.act()
+homeRadio.act()
+assert.equal(G().flags['home:radio'], 3)
+assert.ok((X.scene.getObjectByName('res:f3:radio-glow') as THREE.PointLight).intensity > 0, 'восточная несущая работает автономно от сети')
+homeRadio.act()
+assert.equal(G().flags['home:radio'], 0)
 
 const orderIt = X.interactables.find((i) => i.id === 'home:order')!
 const ledgerIt = X.interactables.find((i) => i.id === 'home:ledger')!

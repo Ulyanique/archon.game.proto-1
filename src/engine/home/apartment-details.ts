@@ -177,6 +177,13 @@ export function buildApartmentUtilities() {
   addSocket(wX + 0.008, 0.42, 27.62, 1)
   addSocket(-18.23, 0.38, 29.52, -1)
 
+  // Шнур настольной лампы по столешнице/ножке и полу до западной розетки у северного края стола.
+  p.beam('table-lamp-cord-on-table', dark, [-22.28, 7.35, 27.05], [-22.42, 7.28, 27.22], 0.006)
+  p.beam('table-lamp-cord-drop', dark, [-22.42, 7.28, 27.22], [-22.42, 6.49, 27.22], 0.006)
+  p.beam('table-lamp-cord-floor-a', dark, [-22.42, 6.49, 27.22], [-23.2, 6.49, 27.22], 0.006)
+  p.beam('table-lamp-cord-floor-b', dark, [-23.2, 6.49, 27.22], [-24.08, 6.49, 27.62], 0.006)
+  p.beam('table-lamp-cord-to-socket', dark, [-24.08, 6.49, 27.62], [-24.08, 6.82, 27.62], 0.006)
+
   // 4) Круглые настенные часы со стрелками на 09:30 над простенком у санузла (x = -22.28, z = 24.13)
   const cx = -22.28
   const cy = 2.22
@@ -193,6 +200,90 @@ export function buildApartmentUtilities() {
   p.box('clock-min-hand', dark, [0.01, 0.115, 0.008], [cx, cy - 0.05, cz + 0.028])
   p.cylinder('clock-pin', mat('orange'), 0.012, 0.012, [cx, cy, cz + 0.028], [Math.PI / 2, 0, 0])
 
+  batchStaticAssembly(p.g)
+  return p.g
+}
+
+/** Yan's fitter/electrician bench accessories, grouped in the same orientation as the second-floor table. */
+export function buildJanBenchDetails() {
+  const p = new Parts()
+  const steel = mat('metal')
+  const dark = mat('dark')
+  // Two threaded riser couplings, a pipe wrench, multimeter and porcelain fuses on the tabletop.
+  for (const x of [-0.48, 0.48]) {
+    p.cylinder('riser-union', steel, 0.052, 0.13, [x, 0.86, -0.22], [Math.PI / 2, 0, 0])
+    p.ring('union-thread', dark, 0.047, [x, 0.86, -0.15], [Math.PI / 2, 0, 0])
+  }
+  p.beam('pipe-wrench-handle', dark, [-0.34, 0.84, 0.12], [0.2, 0.84, 0.12], 0.018)
+  p.box('pipe-wrench-jaw', steel, [0.16, 0.05, 0.045], [0.24, 0.86, 0.12], [0, 0, -0.3])
+  p.round('multimeter-body', dark, [0.19, 0.12, 0.13], [-0.28, 0.86, 0.2], 0.012)
+  p.box('multimeter-screen', mat('green'), [0.11, 0.045, 0.008], [-0.28, 0.88, 0.27])
+  for (let i = 0; i < 3; i++) p.cylinder('porcelain-fuse', enamel, 0.03, 0.13, [0.02 + i * 0.12, 0.85, -0.26], [Math.PI / 2, 0, 0])
+  p.box('riser-diagram', linen, [0.42, 0.012, 0.28], [0.42, 0.84, 0.2], [0, 0.06, 0])
+  p.beam('diagram-line-a', mat('orange'), [0.28, 0.853, 0.18], [0.48, 0.853, 0.18], 0.004)
+  p.beam('diagram-line-b', mat('green'), [0.38, 0.853, 0.08], [0.38, 0.853, 0.32], 0.004)
+  batchStaticAssembly(p.g)
+  return p.g
+}
+
+/** A lived-in bed for Marta: pillow, folded wool blanket and a small tea/book ledge. */
+export function buildMartaBedDetails() {
+  const p = new Parts()
+  const wood = mat('wood')
+  p.round('marta-pillow', linen, [0.64, 0.1, 0.38], [0, 0.66, -0.68], 0.035)
+  p.round('marta-quilt', mat('rust'), [0.78, 0.065, 0.92], [0, 0.68, 0.33], 0.025)
+  p.box('marta-bedside-ledge', wood, [0.48, 0.035, 0.2], [0.78, 0.78, -0.28])
+  p.cylinder('marta-tea-glass', enamel, 0.035, 0.09, [0.68, 0.84, -0.28])
+  p.box('marta-folded-papers', mat('green'), [0.16, 0.025, 0.12], [0.88, 0.81, -0.28], [0, -0.12, 0])
+  batchStaticAssembly(p.g)
+  return p.g
+}
+
+/** Soft chair pads with ties, carved back slats and a casually draped work shirt. */
+export function buildDiningChairDress() {
+  const p = new Parts()
+  const cloth = mat('cloth')
+  const wood = mat('wood')
+  p.round('chair-seat-cushion', cloth, [0.4, 0.055, 0.39], [0, 0.504, 0], 0.035)
+  for (const x of [-0.16, 0.16]) {
+    p.beam('cushion-tie', mat('rust'), [x, 0.49, -0.16], [x, 0.43, -0.25], 0.008)
+    p.box('chair-back-wood-inlay', wood, [0.38, 0.055, 0.032], [0, 0.76, -0.17])
+  }
+  p.round('draped-home-shirt', mat('green'), [0.31, 0.16, 0.055], [0.15, 0.58, -0.2], 0.02)
+  p.box('shirt-sleeve', mat('green'), [0.18, 0.055, 0.065], [0.31, 0.53, -0.17], [0, 0, -0.22])
+  batchStaticAssembly(p.g)
+  return p.g
+}
+
+/** Ilya Tomin's hand-made listening screwdriver and a frequency card beside the north-east heating riser. */
+export function buildTominListeningShelf() {
+  const p = new Parts()
+  const wood = mat('wood')
+  const steel = mat('metal')
+  p.box('tomin-shelf', wood, [0.58, 0.04, 0.22], [-18.52, 1.05, 27.56])
+  p.beam('listening-screwdriver-shaft', steel, [-18.68, 1.1, 27.56], [-18.4, 1.1, 27.56], 0.009)
+  p.cylinder('listening-screwdriver-handle', mat('rust'), 0.034, 0.11, [-18.73, 1.1, 27.56], [0, 0, Math.PI / 2])
+  p.box('frequency-card', linen, [0.22, 0.14, 0.006], [-18.38, 1.13, 27.57], [0, 0, -0.08])
+  p.box('frequency-ink-line', mat('orange'), [0.15, 0.008, 0.008], [-18.38, 1.14, 27.575], [0, 0, -0.08])
+  batchStaticAssembly(p.g)
+  return p.g
+}
+
+
+/** Small domestic traces at the north window: a watering can and an outdoor spirit thermometer. */
+export function buildApartmentWindowOdds() {
+  const p = new Parts()
+  const steel = mat('metal')
+  const dark = mat('dark')
+  p.round('watering-can-body', enamel, [0.22, 0.2, 0.34], [-20.42, 6.53, 21.93], 0.025)
+  p.cylinder('watering-can-neck', steel, 0.055, 0.11, [-20.42, 6.67, 21.78], [Math.PI / 2, 0, 0])
+  p.beam('watering-can-spout', steel, [-20.42, 6.66, 21.78], [-20.55, 6.73, 21.62], 0.022)
+  p.ring('watering-can-handle', steel, 0.085, [-20.42, 6.69, 22.08], [Math.PI / 2, 0, 0])
+  // Mounted on the inside of the north window jamb; the red alcohol column remains visible in silhouette.
+  p.box('spirit-thermometer-back', mat('wood'), [0.07, 0.46, 0.026], [-20.84, 7.56, 21.31])
+  p.box('spirit-thermometer-glass', mat('glass'), [0.034, 0.38, 0.018], [-20.84, 7.56, 21.33])
+  p.box('spirit-thermometer-fluid', mat('orange'), [0.008, 0.17, 0.01], [-20.84, 7.46, 21.343])
+  for (let i = 0; i < 5; i++) p.box('thermometer-tick', dark, [0.018, 0.006, 0.006], [-20.84, 7.42 + i * 0.07, 21.347])
   batchStaticAssembly(p.g)
   return p.g
 }

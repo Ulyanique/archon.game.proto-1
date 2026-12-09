@@ -267,6 +267,40 @@ export function buildResidentialApartments(ctx: BuildingContext) {
   addStairDado(f2Y, RESIDENTIAL_F2_DOOR.z, RESIDENTIAL_F2_DOOR.w + 0.12)
   addStairDado(f3Y, HOME_APT_DOOR.z, HOME_APT_DOOR.w + 0.12)
 
+  // Отделка жилой секции второго этажа: штукатурка поверх бетона с вырезами под четыре окна.
+  const f2WinBottom = 1.05
+  const f2WinTop = 2.35
+  const f2WinW = 1.5
+  const f2WallWithWindows = (alongX: boolean, fixed: number, from: number, to: number, centers: number[], inward: number) => {
+    let cursor = from
+    for (const wc of [...centers].sort((a, b) => a - b)) {
+      const a = wc - f2WinW / 2, c = wc + f2WinW / 2
+      const panel = (lo: number, hi: number, y: number, h: number) => {
+        if (hi - lo < 0.02) return
+        box(alongX ? (lo + hi) / 2 : fixed, f2Y + y, alongX ? fixed : (lo + hi) / 2,
+          alongX ? hi - lo : 0.018, h, alongX ? 0.018 : hi - lo, 'limePlaster', { solid: false, tile: 1.6 })
+      }
+      panel(cursor, a, f2ClearH / 2, f2ClearH)
+      panel(a, c, f2WinBottom / 2, f2WinBottom)
+      panel(a, c, (f2WinTop + f2ClearH) / 2, f2ClearH - f2WinTop)
+      box(alongX ? wc : fixed + inward * 0.06, f2Y + f2WinBottom - 0.018, alongX ? fixed + inward * 0.06 : wc,
+        alongX ? f2WinW + 0.14 : 0.14, 0.034, alongX ? 0.14 : f2WinW + 0.14, 'wood', { solid: false })
+      cursor = c
+    }
+    if (to - cursor > 0.02) {
+      box(alongX ? (cursor + to) / 2 : fixed, f2Y + f2ClearH / 2, alongX ? fixed : (cursor + to) / 2,
+        alongX ? to - cursor : 0.018, f2ClearH, alongX ? 0.018 : to - cursor, 'limePlaster', { solid: false, tile: 1.6 })
+    }
+  }
+  f2WallWithWindows(true, zMin + 0.012, xAptMin, xEast, [-20.88], 1)
+  f2WallWithWindows(true, zMax - 0.012, xAptMin, xEast, [-21.4], -1)
+  f2WallWithWindows(false, xEast - 0.012, zMin, zMax, [23.4, 28.6], -1)
+  box((xAptMin + xEast) / 2, f2Y + f2ClearH - 0.015, (zMin + zMax) / 2, xEast - xAptMin - 0.02, 0.024, zMax - zMin - 0.02, 'limePlaster', { solid: false, tile: 2 })
+  const f2BaseY = f2Y + 0.055
+  box((xAptMin + xEast) / 2, f2BaseY, zMin + 0.028, xEast - xAptMin, 0.09, 0.024, 'wood', { solid: false })
+  box((xAptMin + xEast) / 2, f2BaseY, zMax - 0.028, xEast - xAptMin, 0.09, 0.024, 'wood', { solid: false })
+  box(xEast - 0.028, f2BaseY, (zMin + zMax) / 2, 0.024, 0.09, zMax - zMin, 'wood', { solid: false })
+
   // 3) Внутренняя тёплая штукатурка трёх наружных стен квартиры с вырезами под окна + деревянные подоконники
   const winBottom = 1.05
   const winTop = 2.35

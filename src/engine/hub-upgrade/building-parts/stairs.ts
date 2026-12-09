@@ -98,23 +98,53 @@ export function buildStairs(ctx: BuildingContext) {
       'concrete2',
       { rx: dir * tilt, hidden: true },
     )
-    // Поручень между лентами и стойки.
-    box(p.midX, base + p.rise / 2 + 0.95, midZ, 0.07, 0.07, slope, 'metal', { rx: dir * tilt, solid: false })
-    for (let i = 0; i <= 4; i++) {
-      const t = i / 4
-      box(p.midX, base + t * p.rise + 0.45, foot - dir * t * p.run, 0.06, 0.9, 0.06, 'metal', { solid: false })
+    // Центральный поручень марша: наклонный стальной профиль, частые стойки и деревянная накладка.
+    box(p.midX, base + p.rise / 2 + 0.98, midZ, 0.055, 0.055, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(p.midX, base + p.rise / 2 + 1.015, midZ, 0.105, 0.035, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const z = foot - dir * t * p.run
+      const y = base + t * p.rise + 0.52
+      box(p.midX, y, z, 0.035, 1.0, 0.035, 'metal', { solid: false })
+      if (i < steps) {
+        const nz = foot - dir * (i + 1) * tread
+        const ny = base + (i + 1) * riser - 0.012
+        // Противоскользящий стальной уголок на передней кромке каждой ступени.
+        box(cx, ny, nz + dir * 0.018, p.width - 0.06, 0.028, 0.036, 'metal', { solid: false })
+      }
+    }
+    // Пристенный поручень западной стены марша, также с профилированной деревянной накладкой.
+    const wallRailX = west ? p.x0 + 0.055 : p.midX + 0.055
+    box(wallRailX, base + p.rise / 2 + 0.98, midZ, 0.045, 0.045, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(wallRailX + 0.008, base + p.rise / 2 + 1.015, midZ, 0.085, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8
+      box(wallRailX, base + t * p.rise + 0.55, foot - dir * t * p.run, 0.035, 0.9, 0.035, 'metal', { solid: false })
     }
   }
   // Ограждение проёма со стороны этажа: дыра в плите не должна становиться
   // ловушкой. Посадка на марш остаётся свободной — ограда начинается за шагом.
   for (let level = 1; level <= p.flights; level++) {
     const y = level * FLOOR_H
-    box(p.x1, y + 0.55, (p.zHigh + 0.25 + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh - 0.5, 'metal')
+    box(p.x1, y + 0.55, (p.zHigh + 0.25 + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh - 0.5, 'metal', { hidden: true })
+    const railZ0 = p.zHigh + 0.25
+    const railZ1 = p.zLow - 0.25
+    for (const rz of [railZ0, railZ1]) box(p.x1, y + 0.55, rz, 0.045, 0.045, railZ1 - railZ0, 'metal', { solid: false })
+    box(p.x1, y + 1.08, (railZ0 + railZ1) / 2, 0.13, 0.06, railZ1 - railZ0, 'wood', { solid: false })
+    for (let j = 0; j <= 15; j++) box(p.x1, y + 0.55, railZ0 + (railZ1 - railZ0) * j / 15, 0.035, 1.0, 0.035, 'metal', { solid: false })
     if (level >= 2) {
-      box((p.midX + p.x1) / 2, y + 0.55, p.zHigh + 0.12, p.width, 1.1, 0.08, 'metal')
+      box((p.midX + p.x1) / 2, y + 0.55, p.zHigh + 0.12, p.width, 1.1, 0.08, 'metal', { hidden: true })
+      for (const rx of [p.midX + 0.08, p.x1 - 0.08]) box(rx, y + 0.55, p.zHigh + 0.12, 0.045, 0.045, p.width - 0.16, 'metal', { solid: false })
+      box((p.midX + p.x1) / 2, y + 1.08, p.zHigh + 0.12, p.width - 0.08, 0.06, 0.13, 'wood', { solid: false })
+      for (let j = 0; j <= 5; j++) box(p.midX + 0.08 + (p.width - 0.16) * j / 5, y + 0.55, p.zHigh + 0.12, 0.035, 1.0, 0.035, 'metal', { solid: false })
       // Западная лента перекрыта, но она идёт вдоль проёма: без ограды
       // с этажа можно шагнуть в колодец.
-      box(p.midX, y + 0.55, (p.zHigh + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh, 'metal')
+      box(p.midX, y + 0.55, (p.zHigh + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh, 'metal', { hidden: true })
+      const midZ0 = p.zHigh + 0.04
+      const midZ1 = p.zLow - 0.04
+      for (const rz of [midZ0, midZ1]) box(p.midX, y + 0.55, rz, 0.045, 0.045, midZ1 - midZ0, 'metal', { solid: false })
+      box(p.midX, y + 1.08, (midZ0 + midZ1) / 2, 0.13, 0.06, midZ1 - midZ0, 'wood', { solid: false })
+      for (let j = 0; j <= 15; j++) box(p.midX, y + 0.55, midZ0 + (midZ1 - midZ0) * j / 15, 0.035, 1.0, 0.035, 'metal', { solid: false })
     }
   }
 }

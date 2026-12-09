@@ -33,7 +33,7 @@ export function buildHubResidential(b: B) {
   b.furn('table', -22.05, 26.55, y3, Math.PI / 2)
   b.furn('chair', -22.05, 25.56, y3, 0)
   b.furn('chair', -22.05, 27.54, y3, Math.PI)
-  b.ceilLamp(-20.2, 25.6, y3 + FLOOR_H - 0.28, 'amber')
-  b.ceilLamp(-22.9, 28.2, y3 + FLOOR_H - 0.28, 'amber')
+  b.ceilLamp(-20.2, 25.6, y3 + FLOOR_H - 0.28, 'amber', 'home:lights')
+  b.ceilLamp(-22.9, 28.2, y3 + FLOOR_H - 0.28, 'amber', 'home:lights')
   b.ceilLamp(-25.5, 29.6, y3 + FLOOR_H - 0.28, 'hub')
 }

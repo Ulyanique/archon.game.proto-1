@@ -22,14 +22,14 @@ export type BuildState = {
   byMat: Map<string, THREE.BufferGeometry[]>
   furnMats: Map<string, THREE.Material>
   fireSpots: { x: number; y: number; z: number }[]
-  lampGeos: Record<LampKind | 'indoorHub', THREE.BufferGeometry[]>
+  lampGeos: Record<string, THREE.BufferGeometry[]>
   stage: 'terrain' | 'roads' | 'water' | 'subsurface' | 'specs' | 'merge' | 'lamps' | 'fire'
   nextSpec: number
   materials?: [string, THREE.BufferGeometry[]][]
   nextMaterial: number
   materialOffset: number
   nextFire: number
-  lampKinds?: (LampKind | 'indoorHub')[]
+  lampKinds?: string[]
   nextLamp: number
 }
 
@@ -144,7 +144,14 @@ export function mergeOneLamp(c: Chunk, state: BuildState) {
     false,
   )
   if (merged) {
-    c.group.add(new THREE.Mesh(merged, kind === 'indoorHub' ? indoorHubMat : lampMats[kind]))
+    const split = kind.split(':'), circuit = split.length > 1 ? split.slice(0, -1).join(':') : undefined, lampKind = split[split.length - 1]
+    const material = circuit ? (lampKind === 'indoorHub' ? indoorHubMat : lampMats[lampKind as LampKind]).clone() : (kind === 'indoorHub' ? indoorHubMat : lampMats[kind as LampKind])
+    if (circuit) {
+      material.userData.circuit = circuit
+      material.userData.circuitIntensity = material.emissiveIntensity
+      c.materials.push(material)
+    }
+    c.group.add(new THREE.Mesh(merged, material))
     c.geos.push(merged)
   }
 }

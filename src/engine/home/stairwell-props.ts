@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { HOME_STAIRWELL_WALL_X } from '../../game/home'
 import { FLOOR_H } from '../hub-layout'
 import { Parts, batchStaticAssembly } from '../assemblies'
@@ -144,5 +145,100 @@ export function buildSecondFloorDetails() {
   p.cylinder('yan-hardhat', mat('orange'), 0.12, 0.1, [-23.84, fy + 1.96, 28.25])
 
   batchStaticAssembly(p.g)
+  return p.g
+}
+
+/** One communal electrical riser connects the main panel on floor one to the upper landings. */
+export function buildResidentialRiser() {
+  const p = new Parts()
+  const steel = mat('metal')
+  const dark = mat('dark')
+  // Main switchboard on the north wall, labelled for the building supply.
+  p.round('main-switchboard-body', enamel, [0.72, 0.98, 0.2], [0, 1.55, 0.04], 0.025)
+  p.box('main-switchboard-door', steel, [0.66, 0.88, 0.025], [0, 1.55, 0.15])
+  p.box('main-switchboard-title', label('ВРУ · КОРПУС 2'), [0.56, 0.11, 0.01], [0, 1.91, 0.169])
+  p.box('main-switchboard-schematic', mat('dark'), [0.25, 0.28, 0.014], [-0.17, 1.54, 0.17])
+  for (const x of [-0.19, -0.06, 0.07, 0.2]) p.box('main-breaker', enamel, [0.07, 0.13, 0.03], [x, 1.32, 0.18])
+  p.cylinder('main-meter', mat('glass'), 0.075, 0.025, [0.19, 1.62, 0.18], [Math.PI / 2, 0, 0])
+  p.box('main-switchboard-lock', dark, [0.024, 0.12, 0.024], [0.27, 1.53, 0.18])
+  // Rigid conduit is continuous through floors, with a branch box at each landing.
+  p.beam('residential-power-riser', steel, [0.47, 0.08, 0.025], [0.47, 9.35, 0.025], 0.035)
+  for (const y of [3.18, 6.38, 9.24]) {
+    p.box('riser-junction-box', enamel, [0.2, 0.18, 0.11], [0.47, y, 0.025])
+    p.beam('riser-branch', steel, [0.47, y - 0.25, 0.025], [0.18, y - 0.25, 0.025], 0.018)
+  }
+  batchStaticAssembly(p.g)
+  p.g.position.set(-26.55, 0, 21.32)
+  p.g.name = 'res:f1:main-switchboard'
+  return p.g
+}
+
+/** Reusable wall bulkhead fixture with wired wall plate and a warm diffuser. */
+export function buildStairwellBulkhead() {
+  const p = new Parts()
+  const dark = mat('dark')
+  p.box('bulkhead-wall-plate', dark, [0.22, 0.28, 0.045], [0, 0, 0])
+  p.round('bulkhead-cage', metal, [0.25, 0.19, 0.1], [0.055, 0.04, 0.08], 0.018)
+  p.box('bulkhead-diffuser', enamel, [0.17, 0.12, 0.055], [0.06, 0.04, 0.13])
+  batchStaticAssembly(p.g)
+  return p.g
+}
+
+/** Unclaimed parcel tagged for apartment three, tucked below Marta's watch desk. */
+export function buildWardenParcel() {
+  const p = new Parts()
+  const string = mat('rust')
+  p.round('unclaimed-parcel', mat('cloth'), [0.48, 0.24, 0.34], [0, 0.15, 0], 0.025)
+  p.beam('parcel-twine-a', string, [-0.22, 0.15, 0], [0.22, 0.15, 0], 0.012)
+  p.beam('parcel-twine-b', string, [0, 0.03, -0.16], [0, 0.27, 0.16], 0.012)
+  p.box('parcel-address-tag', linen, [0.15, 0.09, 0.012], [0.05, 0.28, 0.1], [0, 0, -0.12])
+  p.box('parcel-address-text', label('КВ. 3'), [0.1, 0.04, 0.006], [0.05, 0.28, 0.109])
+  // Resident card file, with labelled dividers and three drawer pulls.
+  p.box('resident-card-cabinet', mat('wood'), [0.44, 0.42, 0.34], [0.56, 0.22, 0])
+  for (let y = 0.1; y <= 0.34; y += 0.12) {
+    p.box('resident-card-drawer-line', mat('dark'), [0.4, 0.014, 0.018], [0.56, y, 0.18])
+    p.box('resident-card-tab', enamel, [0.12, 0.045, 0.012], [0.56, y + 0.045, 0.19])
+  }
+  batchStaticAssembly(p.g)
+  return p.g
+}
+
+/** Freshly plastered and panelled communal vestibule details, first-floor ceiling and sill caps. */
+export function buildLobbyFinish() {
+  const p = new Parts()
+  const dado = mat('castConcrete')
+  const plaster = mat('limePlaster')
+  const wood = mat('wood')
+  const dark = mat('dark')
+  const ceiling = plaster.clone() as THREE.MeshStandardMaterial
+  ceiling.color.set('#eee9d8')
+  ceiling.emissive.set('#756f5a')
+  ceiling.emissiveIntensity = 0.18
+  ceiling.userData.ownedAssemblyMaterial = true
+  // Painted boot-height dado on the exposed vestibule walls; narrow dark cap strip.
+  const addFinishedWall = (x: number, z: number, sx: number, sz: number) => {
+    p.box('lobby-plaster-top', plaster, [sx, 1.78, sz], [x, 2.05, z])
+    p.box('lobby-washable-dado', dado, [sx + 0.008, 1.12, sz + 0.008], [x, 0.58, z])
+    p.box('lobby-dado-cap', dark, [sx + 0.016, 0.025, sz + 0.016], [x, 1.16, z])
+    p.box('lobby-baseboard', wood, [sx + 0.02, 0.09, sz + 0.02], [x, 0.06, z])
+  }
+  addFinishedWall(-18.235, 26, 0.018, 8.8)
+  addFinishedWall(-24, 21.225, 5.5, 0.018)
+  // Keep the south-facing entrance clear: panelled returns sit beside the doorway and plaster only fills its transom.
+  addFinishedWall((-26.75 - 25.3) / 2, 30.775, 1.45, 0.018)
+  addFinishedWall((-22.7 - 21.25) / 2, 30.775, 1.45, 0.018)
+  p.box('lobby-entry-transom', plaster, [2.6, 0.2, 0.018], [-24, 2.83, 30.775])
+  // The underside of the first floor slab is at 2.96 m; keep the white ceiling flush below it.
+  p.box('lobby-white-ceiling', ceiling, [5.6, 0.025, 8.9], [-24, 2.94, 26])
+  // Timber sill boards on the ground-floor street-facing windows.
+  for (const x of [-26.6, -21.4]) p.box('lobby-window-sill', wood, [1.62, 0.05, 0.2], [x, 1.06, 30.82])
+  batchStaticAssembly(p.g)
+  p.g.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (mesh.isMesh && mesh.material === ceiling) {
+      mesh.castShadow = false
+      mesh.receiveShadow = false
+    }
+  })
   return p.g
 }

@@ -199,6 +199,14 @@ try {
   })
   await shot('home-bedroom')
 
+  // Проверка квартирного выключателя: он гасит обе потолочные лампы именно этой квартиры.
+  await walk(-23.0, 28.85)
+  await use('home:switch')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags.home_lights_off), true, 'выключатель квартиры гасит верхний свет')
+  await shot('home-lights-off')
+  await use('home:switch')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags.home_lights_off), false, 'выключатель возвращает свет')
+
   // Взгляд в упор на диван, схему сектора, радиоприёмник с наушниками и уголок напарника.
   await walk(-21.2, 28.4)
   await page.evaluate(() => {
@@ -207,6 +215,16 @@ try {
     p.pitch = -0.08
   })
   await shot('home-sofa')
+  // Радиоприёмник циклически переключает четыре рабочих режима; оставить видимым огонёк шкалы.
+  await walk(-19.35, 29.55)
+  await use('home:radio')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags['home:radio']), 1, 'радио включается на Маяк «Приёмной-9»')
+  await shot('home-radio')
+  await use('home:radio')
+  await use('home:radio')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags['home:radio']), 3, 'радио переключает метеосводку и восточную несущую')
+  await use('home:radio')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags['home:radio']), 0, 'радио выключается четвёртым нажатием')
 
   const waitDoorAnim = async (frames = 85) => {
     await page.evaluate((frames) => {
@@ -277,17 +295,22 @@ try {
   await walk(-27.5, 24.8)
   await walk(-29.0, 25.0)
   await walk(-29.0, 29.2)
-  await walk(-23.2, 27.6)
+  await walk(-22.4, 26.1)
   await page.evaluate(() => {
     const p = window.__archon.X.player
-    p.yaw = -Math.PI / 2 - 0.36
-    p.pitch = -0.02
+    p.yaw = -2.3
+    p.pitch = -0.04
   })
   await shot('f1-lobby')
   await walk(-24.0, 29.5)
   await walk(-24.0, 33.2)
   const groundY = await page.evaluate(() => window.__archon.X.player.pos.y)
   assert.ok(groundY < 1.5, `Спуск из жилблока во двор завершён: y=${groundY}`)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -0.38
+    p.pitch = -0.04
+  })
   await shot('residential-exit')
 
   // Подход изнутри к южным воротам: закрытые створки останавливают капсулу.

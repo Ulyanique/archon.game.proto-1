@@ -66,6 +66,7 @@ export class World {
     if (c.phys || c.cols.length) this.deactivatePhys(c)
     this.scene.remove(c.group)
     for (const g of c.geos) g.dispose()
+    for (const m of c.materials) m.dispose()
     for (const f of c.fires ?? []) (f.sparks.material as THREE.PointsMaterial).dispose()
   }
 
@@ -195,6 +196,14 @@ export class World {
     this.preparations.clear()
     for (const c of [...this.chunks.values()]) this.dispose(c)
     this.chunks.clear()
+  }
+
+  setCircuitEnabled(circuit: string, enabled: boolean) {
+    for (const c of this.chunks.values())
+      for (const material of c.materials) if (material.userData.circuit === circuit) {
+        const emissive = material as THREE.MeshStandardMaterial
+        emissive.emissiveIntensity = enabled ? material.userData.circuitIntensity : 0
+      }
   }
 
   lampsNear(x: number, z: number, maxD = 90, y?: number): (LampInfo & { d: number })[] {
