@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { engine } from './engine/engine'
 import { watchReducedMotion } from './engine/motion-prefs'
 import { useGame } from './game/store'
+import { registerServiceWorker, type SwUpdateHandle } from './sw-client'
 import { Hud } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import { Title } from './ui/Title'
@@ -25,6 +26,7 @@ export default function App() {
   const ref = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [swUpdate, setSwUpdate] = useState<SwUpdateHandle | null>(null)
   // Только сессионные поля: иначе весь App перерендерился бы на каждый тик
   // HUD (pose/radar/threat 10–20 Гц). Остальное дерево подписано само.
   const { screen, menu, dialogue, shop, terminal, jobsOpen, homeUi, paused, gameOver } = useGame(
@@ -47,7 +49,10 @@ export default function App() {
     if (!ref.current || started) return
     started = true
     engine.init(ref.current).then(() => setReady(true)).catch((e) => { console.error(e); setErr(String(e?.message ?? e)) })
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {})
+    registerServiceWorker((handle) => {
+      setSwUpdate(handle)
+      useGame.getState().note('Доступна новая версия игры — обновите при удобном случае', 'warn')
+    })
   }, [])
   useEffect(() => watchReducedMotion(), [])
   // Масштаб интерфейса: Tailwind задает размеры в rem, поэтому меняем базовый
@@ -91,6 +96,25 @@ export default function App() {
         {game && gameOver && <DeathUI />}
         {game && <PlayGate />}
         <Title ready={ready} />
+        {swUpdate && (
+          <div
+            role="status"
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 panel px-3 py-2 flex items-center gap-3 text-xs pointer-events-auto"
+          >
+            <span className="text-amber-200">Доступна обновлённая сборка ARCHON</span>
+            <button type="button" className="btn good px-2.5 py-1" onClick={() => swUpdate.applyUpdate()}>
+              Обновить
+            </button>
+            <button
+              type="button"
+              className="btn px-2 py-1"
+              aria-label="Скрыть уведомление об обновлении"
+              onClick={() => setSwUpdate(null)}
+            >
+              Позже
+            </button>
+          </div>
+        )}
         {err && <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center text-center p-8"><div><div className="text-red-500 text-xl mb-2">Не удалось запустить движок</div><div className="text-stone-400 text-sm">{err}</div><div className="text-stone-500 text-xs mt-3">Проверьте поддержку WebGL2 и WebAssembly в браузере.</div></div></div>}
       </ErrorBoundary>
     </div>

@@ -57,15 +57,6 @@ export function GraphicsAudio({ ctx }: { ctx: SettingsControllerState }) {
         onChange={(v) => upd({ volAmb: v })}
         fmt={(v) => Math.round(v * 100) + '%'}
       />
-      <Slider
-        label="Голос"
-        value={st.volVoice}
-        min={0}
-        max={1}
-        step={0.05}
-        onChange={(v) => upd({ volVoice: v })}
-        fmt={(v) => Math.round(v * 100) + '%'}
-      />
     </div>
   )
 }
