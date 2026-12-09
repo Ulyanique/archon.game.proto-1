@@ -198,11 +198,74 @@ export function buildResidentialApartments(ctx: BuildingContext) {
     { solid: false, tile: 1.2 },
   )
 
-  // 2) Светлый побелённый потолок квартиры
+  // 2) Светлый побелённый потолок квартиры и потолочный карниз (закрывает внутренний выступ фасадного пояса)
   box((xAptMin + xEast) / 2, f3Y + f3ClearH - 0.012, (zMin + zMax) / 2, xEast - xAptMin - 0.02, 0.02, zMax - zMin - 0.02, 'limePlaster', {
     solid: false,
     tile: 2,
   })
+  const corniceH = 0.22
+  const corniceY = f3Y + f3ClearH - 0.21
+  box((bathClearX + xEast) / 2, corniceY, zMin + 0.038, xEast - bathClearX, corniceH, 0.076, 'limePlaster', { solid: false })
+  box((xAptMin + xEast) / 2, corniceY, zMax - 0.038, xEast - xAptMin, corniceH, 0.076, 'limePlaster', { solid: false })
+  box(xEast - 0.038, corniceY, (zMin + zMax) / 2, 0.076, corniceH, zMax - zMin, 'limePlaster', { solid: false })
+
+  // Кафельный фартук и чистая штукатурка внутри санузла (скрывает фасадный пояс на северной стене)
+  const bathInX0 = xAptMin
+  const bathInX1 = bathEastX - partT / 2
+  const bathInZ0 = zMin + 0.056
+  const bathInZ1 = bathSouthZ - partT / 2
+  const tileH = 1.92
+  // Северная стена санузла: кафель внизу + штукатурка вверху + разделительный бордюр
+  box((bathInX0 + bathInX1) / 2, f3Y + tileH / 2, bathInZ0, bathInX1 - bathInX0, tileH, 0.024, 'castConcrete', {
+    solid: false,
+    tile: 0.9,
+  })
+  box(
+    (bathInX0 + bathInX1) / 2,
+    f3Y + tileH + (f3ClearH - tileH) / 2,
+    bathInZ0,
+    bathInX1 - bathInX0,
+    f3ClearH - tileH,
+    0.024,
+    'limePlaster',
+    { solid: false, tile: 1.4 },
+  )
+  box((bathInX0 + bathInX1) / 2, f3Y + tileH + 0.012, bathInZ0 + 0.014, bathInX1 - bathInX0, 0.028, 0.012, 'dark', {
+    solid: false,
+  })
+  // Восточная и западная стены санузла: кафельная панель до 1.92 м с бордюром
+  box(bathInX1 - 0.01, f3Y + tileH / 2, (bathInZ0 + bathInZ1) / 2, 0.018, tileH, bathInZ1 - bathInZ0, 'castConcrete', {
+    solid: false,
+    tile: 0.9,
+  })
+  box(bathInX1 - 0.018, f3Y + tileH + 0.012, (bathInZ0 + bathInZ1) / 2, 0.012, 0.028, bathInZ1 - bathInZ0, 'dark', {
+    solid: false,
+  })
+  box(bathInX0 + 0.01, f3Y + tileH / 2, (bathInZ0 + bathInZ1) / 2, 0.018, tileH, bathInZ1 - bathInZ0, 'castConcrete', {
+    solid: false,
+    tile: 0.9,
+  })
+  box(bathInX0 + 0.018, f3Y + tileH + 0.012, (bathInZ0 + bathInZ1) / 2, 0.012, 0.028, bathInZ1 - bathInZ0, 'dark', {
+    solid: false,
+  })
+
+  // Панель лестничной площадки («сапожок») со стороны подъезда на 2-м и 3-м этажах
+  const dadoH = 1.12
+  const addStairDado = (y0: number, doorZ: number, doorGapW: number) => {
+    const g0 = doorZ - doorGapW / 2
+    const g1 = doorZ + doorGapW / 2
+    const faceX = wallX - wallT / 2 - 0.01
+    if (g0 - zMin > 0.04) {
+      box(faceX, y0 + dadoH / 2, (zMin + g0) / 2, 0.016, dadoH, g0 - zMin, 'castConcrete', { solid: false, tile: 1.4 })
+      box(faceX - 0.006, y0 + dadoH + 0.012, (zMin + g0) / 2, 0.012, 0.024, g0 - zMin, 'dark', { solid: false })
+    }
+    if (zMax - g1 > 0.04) {
+      box(faceX, y0 + dadoH / 2, (g1 + zMax) / 2, 0.016, dadoH, zMax - g1, 'castConcrete', { solid: false, tile: 1.4 })
+      box(faceX - 0.006, y0 + dadoH + 0.012, (g1 + zMax) / 2, 0.012, 0.024, zMax - g1, 'dark', { solid: false })
+    }
+  }
+  addStairDado(f2Y, RESIDENTIAL_F2_DOOR.z, RESIDENTIAL_F2_DOOR.w + 0.12)
+  addStairDado(f3Y, HOME_APT_DOOR.z, HOME_APT_DOOR.w + 0.12)
 
   // 3) Внутренняя тёплая штукатурка трёх наружных стен квартиры с вырезами под окна + деревянные подоконники
   const winBottom = 1.05

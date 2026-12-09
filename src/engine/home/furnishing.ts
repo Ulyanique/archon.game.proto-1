@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { HOME_FLOOR_Y, HOME_STAIRWELL_WALL_X, RESIDENTIAL_UPPER_OBSTACLES } from '../../game/home'
+import { HOME_BED, HOME_FLOOR_Y, HOME_STAIRWELL_WALL_X, RESIDENTIAL_UPPER_OBSTACLES } from '../../game/home'
 import { useGame } from '../../game/store'
 import { spawnNpc } from '../actors'
 import { Parts, batchStaticAssembly, kitMesh } from '../assemblies'
@@ -12,6 +12,12 @@ import { addInteract, objs } from '../interact/registry'
 import { mat } from '../materials'
 import { furnitureMesh } from '../models'
 import {
+  buildApartmentUtilities,
+  buildBedDetails,
+  buildBedroomStorageDetails,
+  buildStoveDetails,
+} from './apartment-details'
+import {
   buildBathroomFixtures,
   buildEntryMirrorAndSwitch,
   buildEntrywayUnit,
@@ -21,6 +27,12 @@ import {
   buildTableOrderProps,
   buildWindowCurtains,
 } from './apartment-props'
+import {
+  buildHearthFuelSet,
+  buildLobbyMailboxes,
+  buildSecondFloorDetails,
+  buildWardenNoticeBoard,
+} from './stairwell-props'
 
 function buildWardenDesk() {
   const p = new Parts()
@@ -89,8 +101,12 @@ export function spawnResidentialContent(key: string) {
   // Навигационные таблички этажей в подъезде у выхода с лестниц
   addObj(buildFloorSigns(), 0, 0, 0, 0, 'res:floor-signs')
 
-  // 1-й этаж: конторка коменданта с Домовой книгой у восточной стены вестибюля
+  // 1-й этаж: конторка коменданта с Домовой книгой, почтовые ящики и доска объявлений на глухих простенках, дровница у печи
   addObj(buildWardenDesk(), -18.82, 0, 29.75, -Math.PI / 2, 'res:f1:warden-desk')
+  addObj(buildLobbyMailboxes(), -19.72, 0, 30.76, Math.PI, 'res:f1:mailboxes')
+  addObj(buildWardenNoticeBoard(), -18.23, 0, 26.0, -Math.PI / 2, 'res:f1:notice-board')
+  addObj(buildHearthFuelSet(), -23.6, 0, 21.52, 0, 'res:f1:hearth-fuel')
+  addObj(buildFloorRug(1.9, 1.1, 'dark'), -24.0, 0.004, 29.95, 0, 'res:f1:entry-mat')
   O.cols.push(
     X.phys.staticBox(-18.82, 0.5, 29.75, 0.53, 0.5, 0.26, -Math.PI / 2, {
       kind: 'static',
@@ -110,7 +126,7 @@ export function spawnResidentialContent(key: string) {
     },
   })
 
-  // 2-й этаж: жилая секция соседей за входной дверью «СЕКЦИЯ 2»
+  // 2-й этаж: жилая секция соседей за входной дверью «СЕКЦИЯ 2» + щиток и огнетушитель на площадке
   const f2Floor = FLOOR_H + 0.012
   const bed2 = furnitureMesh('bed')
   if (bed2) addObj(bed2, -19.25, f2Floor, 23.65, -Math.PI / 2, 'res:f2:bed2')
@@ -119,6 +135,8 @@ export function spawnResidentialContent(key: string) {
   addObj(kitMesh('partsBin', 1), -18.62, f2Floor, 26.75, -Math.PI / 2, 'res:f2:parts')
   addObj(kitMesh('sink', 0), -23.1, f2Floor, 30.35, Math.PI, 'res:f2:sink')
   addObj(buildFloorRug(2.1, 1.4, 'rust'), -21.0, FLOOR_H + 0.015, 24.8, 0, 'res:f2:rug')
+  addObj(buildFloorRug(0.68, 0.96, 'dark'), HOME_STAIRWELL_WALL_X - 0.5, FLOOR_H + 0.004, 24.0, 0, 'res:f2:landing-mat')
+  addObj(buildSecondFloorDetails(), 0, 0, 0, 0, 'res:f2:details')
 
   // 3-й этаж: Квартира №3 игрока (прихожая, кухня, санузел, спальня и гостиная) + щиток в подъезде
   const f3Floor = HOME_FLOOR_Y + 0.012
@@ -132,18 +150,22 @@ export function spawnResidentialContent(key: string) {
   addObj(buildEntryMirrorAndSwitch(), HOME_STAIRWELL_WALL_X + 0.11, f3Floor, 28.45, Math.PI / 2, 'res:f3:entry-mirror')
   addObj(buildFloorRug(0.76, 1.08, 'rust'), -23.55, HOME_FLOOR_Y + 0.015, 29.8, 0, 'res:f3:entry-mat')
 
-  // Кухня-столовая: холодильник, тумба-мойка, навесной шкафчик, вытяжка над плитой и Ордер №3-В на столе
+  // Кухня-столовая: холодильник, тумба-мойка, навесной шкафчик, вытяжка, детализация плиты и Ордер №3-В на столе
   addObj(buildKitchenUnit(), -23.82, f3Floor, 25.68, Math.PI / 2, 'res:f3:kitchen')
+  addObj(buildStoveDetails(), -23.76, HOME_FLOOR_Y, 26.86, Math.PI / 2, 'res:f3:stove-details')
   addObj(buildTableOrderProps(), -22.05, f3Floor, 26.55, Math.PI / 2, 'res:f3:table-order')
 
-  // Санузел за межкомнатной дверью: стояк с вентилями, унитаз, душ со шторкой, умывальник, зеркало и плафон
+  // Санузел за межкомнатной дверью: стояк и разводка труб, унитаз, душ, умывальник, зеркало и плафон
   addObj(buildBathroomFixtures(), -23.07, HOME_FLOOR_Y + 0.014, 22.6, 0, 'res:f3:bathroom')
   addObj(kitMesh('sink', 1), -22.28, HOME_FLOOR_Y + 0.014, 23.18, -Math.PI / 2, 'res:f3:sink')
   addObj(kitMesh('bulkhead', 0), -23.07, HOME_FLOOR_Y + 3.08, 22.65, 0, 'res:f3:bath-light')
 
-  // Спальня и гостиная: платяной шкаф, цветок у окна, ковёр, диван с радиоприёмником и шторы на окнах
+  // Спальня, гостиная и инженерные сети: платяной шкаф, стеллаж, постель, цветок, ковёр, диван, стояки отопления и часы
   const lockers3 = furnitureMesh('lockerbank')
   if (lockers3) addObj(lockers3, -21.58, f3Floor, 22.55, Math.PI / 2, 'res:f3:lockers')
+  addObj(buildBedDetails(), HOME_BED.x, HOME_FLOOR_Y, HOME_BED.z, HOME_BED.ry, 'res:f3:bed-details')
+  addObj(buildBedroomStorageDetails(), 0, HOME_FLOOR_Y, 0, 0, 'res:f3:storage-details')
+  addObj(buildApartmentUtilities(), 0, HOME_FLOOR_Y, 0, 0, 'res:f3:utilities')
   addObj(buildWindowPlant(), -20.22, f3Floor, 21.58, 0, 'res:f3:plant')
   addObj(buildFloorRug(2.3, 3.0, 'orange'), -20.55, HOME_FLOOR_Y + 0.015, 27.35, 0, 'res:f3:rug')
   addObj(buildLivingSofaAndTable(), -19.32, f3Floor, 30.32, Math.PI, 'res:f3:sofa')

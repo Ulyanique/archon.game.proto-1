@@ -190,6 +190,24 @@ try {
   })
   await shot('home-living')
 
+  // Взгляд на спальную зону: кровать с изголовьем, бра, будильник, рундук, стеллаж и шкаф с чемоданом.
+  await walk(-21.6, 27.6)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -0.58
+    p.pitch = -0.05
+  })
+  await shot('home-bedroom')
+
+  // Взгляд в упор на диван, схему сектора, радиоприёмник с наушниками и уголок напарника.
+  await walk(-21.2, 28.4)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = Math.PI + 0.52
+    p.pitch = -0.08
+  })
+  await shot('home-sofa')
+
   const waitDoorAnim = async (frames = 85) => {
     await page.evaluate((frames) => {
       const { engine } = window.__archon
@@ -249,8 +267,23 @@ try {
   await walk(-27.5, 25.2)
   const floor2Y = await page.evaluate(() => window.__archon.X.player.pos.y)
   assert.ok(floor2Y > 3.8 && floor2Y < 4.5, `Промежуточный 2-й этаж на спуске: y=${floor2Y}`)
+  await walk(-25.8, 24.4)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -Math.PI / 2 - 0.15
+    p.pitch = -0.04
+  })
+  await shot('f2-landing')
+  await walk(-27.5, 24.8)
   await walk(-29.0, 25.0)
   await walk(-29.0, 29.2)
+  await walk(-23.2, 27.6)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -Math.PI / 2 - 0.36
+    p.pitch = -0.02
+  })
+  await shot('f1-lobby')
   await walk(-24.0, 29.5)
   await walk(-24.0, 33.2)
   const groundY = await page.evaluate(() => window.__archon.X.player.pos.y)
@@ -280,7 +313,7 @@ try {
   await shot('square')
   await walk(-3, 7)
   await walk(-8, 20.4)
-  await walk(-14, 19.4)
+  await walk(-14.2, 18.2)
   await use('talk:npc:oskar')
   await click('Покажите товар.')
   await page.waitForFunction(() => !!window.__archon.G().shop)
