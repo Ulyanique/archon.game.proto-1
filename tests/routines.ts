@@ -86,8 +86,8 @@ const floorRound = new NpcRoutine({
   id: 'residential-floors',
   speed: 2.0,
   stops: [
-    { x: -22.5, z: 25.5, y: FLOOR_H, yaw: 0, seconds: 0.5, action: 'inspect' },
-    { x: -22.5, z: 25.5, y: FLOOR_H * 2, yaw: Math.PI, seconds: 0.5, action: 'wait' },
+    { x: -21.0, z: 24.5, y: FLOOR_H, yaw: 0, seconds: 0.5, action: 'inspect' },
+    { x: -25.35, z: 28.7, y: FLOOR_H * 2, yaw: -Math.PI / 2, seconds: 0.5, action: 'wait' },
     { x: -28.9, z: 27.5, y: FLOOR_H * 2, yaw: 0, seconds: 0.5, action: 'inspect' },
     { x: -16, z: 33, y: 0, yaw: 0, seconds: 0.5, action: 'wait' },
   ],
@@ -109,7 +109,7 @@ for (let frame = 0; frame < 60 * 75 && floorVisited.size < 4; frame++) {
 assert.equal(floorVisited.size, 4, 'NPC прошёл улицу → 2-й этаж → 3-й этаж → западную ленту → улицу')
 
 // Разворот с середины первого марша обратно на улицу и ночной подъём домой (home с высотой).
-resident.npc = { ...resident.npc!, post: [-18, 33], home: [-22.5, 25.5, FLOOR_H * 2] }
+resident.npc = { ...resident.npc!, post: [-18, 33], home: [-21.2, 24.5, FLOOR_H] }
 useGame.setState({ time: 23 })
 let climbedMid = false
 for (let frame = 0; frame < 60 * 25; frame++) {
@@ -128,26 +128,28 @@ for (let frame = 0; frame < 60 * 25; frame++) {
 }
 assert.ok(resident.pos.y < 0.3 && Math.hypot(resident.pos.x + 18, resident.pos.z - 33) < 1.35, 'с середины марша NPC вернулся на уличный пост')
 
-// Компаньон поднимается за игроком на 3-й этаж и спускается обратно пешком, без телепорта.
+// Компаньон поднимается за игроком на 3-й этаж (открывая дверь квартиры №3) и спускается обратно пешком, без телепорта.
 useGame.setState({ companion: { id: 'kira', active: true, present: true, waiting: false, approval: 0 } })
 X.player.pos.set(-22, 1.0, 33)
 X.player.body.setTranslation(X.player.pos, true)
 const kira = spawnCompanion()!
 assert.ok(kira)
-X.player.pos.set(-22.5, FLOOR_H * 2 + 0.92, 25.5)
+X.player.pos.set(-20.8, FLOOR_H * 2 + 0.92, 27.4)
 X.player.body.setTranslation(X.player.pos, true)
-for (let frame = 0; frame < 60 * 20; frame++) {
+for (let frame = 0; frame < 60 * 24; frame++) {
   X.now += 1 / 60
+  updateDoors(1 / 60)
   kira.stuckT = 0
   kira.update(1 / 60)
   X.phys.step()
   if (Math.abs(kira.pos.y - FLOOR_H * 2) < 0.25 && kira.pos.distanceTo(X.player.pos) <= 3.85) break
 }
-assert.ok(Math.abs(kira.pos.y - FLOOR_H * 2) < 0.25 && kira.pos.distanceTo(X.player.pos) <= 3.85, 'Кира поднялась на 3-й этаж пешком')
+assert.ok(Math.abs(kira.pos.y - FLOOR_H * 2) < 0.25 && kira.pos.distanceTo(X.player.pos) <= 3.85, 'Кира поднялась на 3-й этаж в квартиру пешком')
 X.player.pos.set(-16, 0.92, 34)
 X.player.body.setTranslation(X.player.pos, true)
-for (let frame = 0; frame < 60 * 20; frame++) {
+for (let frame = 0; frame < 60 * 24; frame++) {
   X.now += 1 / 60
+  updateDoors(1 / 60)
   kira.stuckT = 0
   kira.update(1 / 60)
   X.phys.step()

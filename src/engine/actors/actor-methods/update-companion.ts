@@ -4,9 +4,21 @@ import { derived } from '../../../game/rules'
 import { G, useGame } from '../../../game/store'
 import { audio } from '../../audio'
 import { X } from '../../ctx'
+import { doorOpen } from '../../interact/doors'
 import type { Actor } from '../actor'
 import { _a, _b } from '../actor-resources'
 import { COMP_LINES, COMP_WEAPON } from '../shared'
+
+function openUnlockedDoorAhead(actor: Actor) {
+  for (const d of X.doors) {
+    const s = d.spec
+    if (s.mode !== 'hinge' || s.lock || s.gate || s.openFlag || doorOpen(s)) continue
+    if (Math.abs(actor.pos.y - s.y) < 1.35 && Math.hypot(actor.pos.x - s.x, actor.pos.z - s.z) < 1.55) {
+      setFlag('door:' + d.id, true)
+    }
+  }
+}
+
 export function ActorUpdateCompanion(this: Actor, dt: number): void {
   const P = X.player
   const g = G()
@@ -89,6 +101,7 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
       this.path = []
       return
     }
+    openUnlockedDoorAhead(this)
     const arrived = this.walkTo(HOME_COMPANION_SPOT.x, HOME_COMPANION_SPOT.z, 3.2, dt, 0.55, false, true, HOME_COMPANION_SPOT.y)
     if (arrived) {
       if (d < 6) this.faceTarget(P.pos, dt, 3)
@@ -102,8 +115,10 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
     return
   }
   const playerFloorY = P.pos.y - 0.92
-  if (d > 3.8) this.walkTo(P.pos.x, P.pos.z, d > 10 ? 7 : d > 6 ? 5 : 3.6, dt, 3, false, false, playerFloorY)
-  else {
+  if (d > 3.8) {
+    openUnlockedDoorAhead(this)
+    this.walkTo(P.pos.x, P.pos.z, d > 10 ? 7 : d > 6 ? 5 : 3.6, dt, 3, false, false, playerFloorY)
+  } else {
     this.move(0, 0, 0, dt)
     if (d < 6) this.faceTarget(P.pos, dt, 2)
   }

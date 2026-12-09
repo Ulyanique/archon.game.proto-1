@@ -181,13 +181,68 @@ try {
   const spawnY = await page.evaluate(() => window.__archon.X.player.pos.y)
   assert.ok(spawnY > 7.0, `Старт новой игры должен быть на 3-м этаже дома игрока: y=${spawnY}`)
 
-  // Осмотр ордера постоя №3-В на столе квартиры по E и закрытие по Escape.
-  await walk(-24.2, 28.6)
+  // Панорамный взгляд из центра комнаты на диван, прихожую, входную дверь и личный ящик.
+  await walk(-20.8, 25.0)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = Math.PI - 0.35
+    p.pitch = -0.06
+  })
+  await shot('home-living')
+
+  const waitDoorAnim = async (frames = 85) => {
+    await page.evaluate((frames) => {
+      const { engine } = window.__archon
+      for (let i = 0; i < frames; i++) engine.fixedStep(1 / 60)
+    }, frames)
+  }
+
+  // Осмотр ордера постоя №3-В на обеденном столе квартиры по E и закрытие по Escape.
+  await walk(-21.05, 26.4)
   await use('home:order')
   await page.waitForFunction(() => window.__archon.G().terminal?.id === 'home_order')
   await shot('home-order')
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !window.__archon.G().terminal)
+
+  // Открытие межкомнатной двери санузла по E и визуальная проверка интерьера санузла.
+  await walk(-20.9, 24.9)
+  await walk(-23.08, 24.9)
+  await use('d:hub:entry:residential:apt3-bath')
+  await waitDoorAnim()
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = 0.08
+    p.pitch = -0.1
+  })
+  await shot('home-bathroom')
+
+  // Переход в прихожую и выход через входную дверь Квартиры №3 на лестничную площадку подъезда.
+  await walk(-20.9, 24.9)
+  await walk(-20.9, 28.4)
+  await walk(-23.15, 29.8)
+  const closedAptDoor = await walk(-25.4, 29.8, 0.2, true)
+  assert.ok(!closedAptDoor.reached && closedAptDoor.stuck && closedAptDoor.end[0] > -24.1, 'Закрытая входная дверь квартиры должна удерживать капсулу')
+  await walk(-23.25, 29.8)
+  await use('d:hub:entry:residential:apt3')
+  await waitDoorAnim()
+  await walk(-25.65, 29.65)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -Math.PI / 2 + 0.14
+    p.pitch = -0.04
+  })
+  await shot('home-doorway')
+  // Закрываем за собой входную дверь квартиры и проверяем вид подъездной площадки снаружи.
+  await use('d:hub:entry:residential:apt3')
+  await waitDoorAnim()
+  await walk(-26.15, 28.85)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -Math.PI / 2 - 0.24
+    p.pitch = -0.03
+  })
+  await shot('home-door-closed')
 
   // Спуск пешком с 3-го этажа по обоим маршам и выход из жилблока во двор.
   await walk(-27.5, 29.9)

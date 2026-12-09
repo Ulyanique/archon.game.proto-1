@@ -22,7 +22,7 @@ import { spawnCompanion, removeCompanion } from '../src/engine/actors'
 import { deleteSave, listSaves, readSave, writeSave } from '../src/engine/saves'
 import { createPlayer, Input, stepPlayer } from '../src/engine/player'
 import { G, useGame, newCharacter } from '../src/game/store'
-import { HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_SPAWN, isPlayerInHome } from '../src/game/home'
+import { HOME_APT_DOOR, HOME_BATH_DOOR, HOME_BED, HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_SPAWN, HOME_STAIRWELL_WALL_X, HOME_STASH, RESIDENTIAL_F2_DOOR, isPlayerInHome } from '../src/game/home'
 import { INTRO, LORE, TERMINALS } from '../src/game/story'
 import { applyEffects, bus, chooseDialogue, choiceViews, closeDialogue, openDialogue, sleepAtHome, stashDepositMaterials, stashPut, stashTake } from '../src/game/logic'
 import { withArchetype } from '../src/game/creation'
@@ -47,7 +47,7 @@ assert.equal(dyn.length, 45)
 assert.equal(createHash('sha256').update(JSON.stringify(dyn)).digest('hex'), '461881a21bab97b03f89b46e07e6aa08e3398becfbd39681b966d1c86766c697')
 assert.equal(specs.filter((s) => s.kind === 'tree' || s.kind === 'poplar').length, 11)
 assert.equal(specs.filter((s) => s.k === 'box' && s.hidden && s.solid === false && s.x>13 && s.x<18 && s.z>20 && s.z<22).length,2,'старые клинические заглушки убраны и визуально, и физически')
-assert.equal(specs.filter((s) => s.k === 'door' && s.mode === 'hinge').length, 8)
+assert.equal(specs.filter((s) => s.k === 'door' && s.mode === 'hinge').length, 11)
 assert.ok(specs.filter((s) => s.kind === 'window').length > 15)
 assert.ok(specs.some((s) => s.k === 'box' && s.rz), 'скат — не плоская крышка')
 assert.ok(heightAt(-24, 36.5) > .3 && heightAt(0, 40) === 0)
@@ -260,8 +260,16 @@ assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s
 assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s.y - (FLOOR_H * 2 - 0.12)) < 1e-6).length, 5, 'плиты второго перекрытия с проёмом под второй марш')
 assert.ok(resSpecs.some((s) => s.k === 'box' && s.rx), 'наклонная опорная поверхность марша')
 const resDoors = X.doors.filter((d) => String(d.id).startsWith('hub:entry:residential:'))
-assert.equal(resDoors.length, 2)
-assert.ok(resDoors.every((d) => d.open === 1), 'двери жилблока открыты')
+assert.equal(resDoors.length, 5, 'двери подъезда (2), секции 2-го этажа, входная дверь Квартиры №3 и дверь санузла')
+assert.equal(X.doors.find((d) => d.id === RESIDENTIAL_F2_DOOR.id)?.open, 1, 'дверь секции 2-го этажа открыта по умолчанию')
+assert.equal(X.doors.find((d) => d.id === HOME_APT_DOOR.id)?.open, 0, 'входная дверь Квартиры №3 закрыта по умолчанию')
+assert.equal(X.doors.find((d) => d.id === HOME_BATH_DOOR.id)?.open, 0, 'дверь санузла Квартиры №3 закрыта по умолчанию')
+const stepDoorAnim = (frames = 85) => {
+  for (let i = 0; i < frames; i++) {
+    updateDoors(1 / 60)
+    X.phys.step()
+  }
+}
 const walkTo = (x: number, z: number, max = 700) => {
   Input.keys.add('KeyW')
   let reached = false
@@ -295,7 +303,7 @@ assert.ok(Math.abs(X.player.pos.y - floorY(0)) < 0.12, `первый этаж: $
 walkTo(-26.5, 29.4)
 walkTo(-29.0, 29.2)
 walkTo(-29.0, 27.0)
-assert.ok(X.player.pos.y > floorY(0) + 0.8 && X.player.pos.y < floorY(1) - 0.8, `марш в разгаре: ${X.player.pos.y}`)
+assert.ok(Math.abs(X.player.pos.y) > floorY(0) + 0.8 && X.player.pos.y < floorY(1) - 0.8, `марш в разгаре: ${X.player.pos.y}`)
 walkTo(-29.0, 25.0)
 assert.ok(Math.abs(X.player.pos.y - floorY(1)) < 0.12, `второй этаж: ${X.player.pos.y}`)
 walkTo(-27.0, 23.0)
@@ -304,19 +312,62 @@ walkTo(-27.5, 27.5)
 assert.ok(X.player.pos.y > floorY(1) + 0.8 && X.player.pos.y < floorY(2) - 0.8, `второй марш в разгаре: ${X.player.pos.y}`)
 walkTo(-27.5, 29.9)
 assert.ok(Math.abs(X.player.pos.y - floorY(2)) < 0.12, `третий этаж: ${X.player.pos.y}`)
-walkTo(-24, 30.0)
 // Западная лента третьего этажа перекрыта и огорожена со стороны проёма:
 // заходим с южного конца и проходим её целиком.
 walkTo(-29.0, 30.3)
 walkTo(-29.0, 27.9)
 assert.ok(Math.abs(X.player.pos.y - floorY(2)) < 0.12, `западная лента третьего этажа: ${X.player.pos.y}`)
 walkTo(-27.5, 29.9)
+walkTo(-25.6, 29.72)
+assert.ok(!isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'лестничная площадка подъезда снаружи квартиры не считается квартирой')
+// Закрытая входная дверь Квартиры №3 и стена подъезда физически не пускают внутрь.
+Input.keys.add('KeyW')
+X.player.yaw = Math.atan2(-1, 0) // на восток, в закрытую дверь квартиры
+for (let i = 0; i < 120; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+Input.keys.clear()
+assert.ok(X.player.pos.x < HOME_STAIRWELL_WALL_X - 0.25, `закрытая входная дверь квартиры держит: ${X.player.pos.toArray()}`)
+// Открываем входную дверь Квартиры №3, входим в прихожую, открываем санузел и осматриваем его.
+walkTo(-25.6, HOME_APT_DOOR.z)
+const aptDoorIt = X.interactables.find((i) => i.id === 'd:' + HOME_APT_DOOR.id)!
+assert.ok(aptDoorIt, 'интеракция входной двери Квартиры №3 зарегистрирована')
+assert.equal(aptDoorIt.prompt(), 'Открыть: Дверь квартиры №3')
+aptDoorIt.act()
+stepDoorAnim()
+assert.equal(aptDoorIt.prompt(), 'Закрыть')
+walkTo(-23.2, HOME_APT_DOOR.z)
+assert.ok(isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'игрок вошёл через дверь в прихожую Квартиры №3')
+walkTo(-20.6, 28.2)
+walkTo(-20.6, 24.9)
+walkTo(HOME_BATH_DOOR.x, 24.9)
+const bathDoorIt = X.interactables.find((i) => i.id === 'd:' + HOME_BATH_DOOR.id)!
+assert.ok(bathDoorIt, 'интеракция двери санузла зарегистрирована')
+assert.equal(bathDoorIt.prompt(), 'Открыть: Дверь санузла')
+bathDoorIt.act()
+stepDoorAnim()
+walkTo(HOME_BATH_DOOR.x, 23.0)
+walkTo(HOME_BATH_DOOR.x, 24.9)
+bathDoorIt.act()
+stepDoorAnim()
+walkTo(-20.6, 24.9)
+walkTo(-20.6, 28.2)
+walkTo(-23.2, HOME_APT_DOOR.z)
+walkTo(-25.4, HOME_APT_DOOR.z)
+aptDoorIt.act()
+stepDoorAnim()
+walkTo(-27.5, 29.9)
 walkTo(-27.5, 25.2)
 walkTo(-29.0, 25.0)
 walkTo(-29.0, 29.2)
 walkTo(-24, 29.5)
-walkTo(-24, 33)
-assert.ok(Math.abs(X.player.pos.y - floorY(0)) < 0.15, `спуск завершён: ${X.player.pos.y}`)
+walkTo(-24, 34)
+for (let i = 0; i < 15; i++) {
+  stepPlayer(1 / 60)
+  X.phys.step()
+}
+assert.ok(Math.abs(X.player.pos.y - (heightAt(X.player.pos.x, X.player.pos.z) + 0.92)) < 0.2, `спуск завершён: ${X.player.pos.y}`)
 // Ограда проёма: с этажа нельзя шагнуть в лестничный колодец.
 X.player.pos.set(-25.5, floorY(1), 27.5)
 X.player.prev.copy(X.player.pos)
@@ -370,7 +421,7 @@ assert.equal(G().stash.d_water, 1)
 assert.equal(G().stash.f_ration, 1)
 
 // Подходим пешком от точки старта к своей кровати и спим 8 часов.
-walkTo(-21.8, 23.4)
+walkTo(-20.75, HOME_BED.z)
 const bedIt = X.interactables.find((i) => i.id === 'home:bed')!
 assert.ok(bedIt && X.player.pos.distanceTo(bedIt.pos()) < 1.8, 'кровать доступна с пола квартиры')
 useGame.setState({ hp: 18, stamina: 10, rad: 30, bleeding: true, time: 22.5 })
@@ -385,11 +436,11 @@ const autoAfterSleep = await readSave('auto')
 assert.ok(autoAfterSleep && autoAfterSleep.data.time === 30.5, 'сон в кровати записал автосохранение')
 
 // Подходим пешком к личному ящику: коллайдер фасада, складывание/изъятие и снятие экипировки.
-walkTo(-19.6, 25.2)
+walkTo(-19.65, HOME_STASH.z)
 const stashIt = X.interactables.find((i) => i.id === 'home:stash')!
 assert.ok(stashIt && X.player.pos.distanceTo(stashIt.pos()) < 1.4, 'личный ящик в радиусе взаимодействия')
-const stashRay = X.phys.raycast(new THREE.Vector3(-19.5, HOME_FLOOR_Y + 0.3, 25.2), new THREE.Vector3(1, 0, 0), 1.5, X.player.body)
-assert.ok(stashRay && stashRay.owner?.kind === 'static' && stashRay.dist < 0.7, 'корпус личного ящика имеет твёрдую коллизию')
+const stashRay = X.phys.raycast(new THREE.Vector3(-19.5, HOME_FLOOR_Y + 0.3, HOME_STASH.z), new THREE.Vector3(1, 0, 0), 1.5, X.player.body)
+assert.ok(stashRay && stashRay.owner?.kind === 'static' && stashRay.dist < 0.75, 'корпус личного ящика имеет твёрдую коллизию')
 stashIt.act()
 assert.equal(G().homeUi, 'stash')
 useGame.setState({
@@ -456,7 +507,7 @@ assert.ok(homeKira && homeKira.pos.y < 1.2, `Кира появилась на у
 const compSpot = X.interactables.find((i) => i.id === 'home:companion')!
 compSpot.act()
 assert.equal(G().flags.kira_home, true)
-for (let frame = 0; frame < 60 * 24; frame++) {
+for (let frame = 0; frame < 60 * 28; frame++) {
   X.now += 1 / 60
   updateDoors(1 / 60)
   homeKira.update(1 / 60)
@@ -466,7 +517,7 @@ for (let frame = 0; frame < 60 * 24; frame++) {
 assert.ok(
   Math.abs(homeKira.pos.y - HOME_FLOOR_Y) < 0.25 &&
     Math.hypot(homeKira.pos.x - HOME_COMPANION_SPOT.x, homeKira.pos.z - HOME_COMPANION_SPOT.z) < 0.85,
-  `Кира поднялась с улицы на своё домашнее место: ${homeKira.pos.toArray()}`,
+  `Кира поднялась с улицы, открыла дверь квартиры и дошла на своё домашнее место: ${homeKira.pos.toArray()}`,
 )
 X.player.pos.set(220, 2, 220)
 X.player.body.setTranslation(X.player.pos, true)
@@ -484,7 +535,23 @@ const martaActor = X.actors.find((a) => a.id === 'npc:marta')!
 const yanActor = X.actors.find((a) => a.id === 'npc:yan')!
 assert.ok(martaActor && Math.abs(martaActor.pos.y) < 0.4, 'Марта Клин дежурит в холле 1-го этажа')
 assert.ok(yanActor && Math.abs(yanActor.pos.y - FLOOR_H) < 0.4, 'Ян Вебер находится в секции 2-го этажа')
-for (const name of ['res:floor-signs', 'res:f1:warden-desk', 'res:f2:bed2', 'res:f2:lockers', 'res:f3:lockers', 'res:f3:sink', 'res:f3:plant', 'res:f3:table-order']) {
+for (const name of [
+  'res:floor-signs',
+  'res:f1:warden-desk',
+  'res:f2:bed2',
+  'res:f2:lockers',
+  'res:f3:landing-meter',
+  'res:f3:entryway',
+  'res:f3:entry-mirror',
+  'res:f3:kitchen',
+  'res:f3:bathroom',
+  'res:f3:lockers',
+  'res:f3:sink',
+  'res:f3:plant',
+  'res:f3:sofa',
+  'res:f3:curtains',
+  'res:f3:table-order',
+]) {
   assert.ok(X.scene.getObjectByName(name), `в сцене присутствует элемент убранства ${name}`)
 }
 

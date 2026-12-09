@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { HOME_BED, HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_STASH } from '../../game/home'
+import { HOME_BED, HOME_FLOOR_Y, HOME_STASH } from '../../game/home'
 import { openDialogue, setCompanionHome } from '../../game/logic'
 import { G, useGame } from '../../game/store'
 import { Parts, batchStaticAssembly } from '../assemblies'
@@ -47,15 +47,14 @@ function buildPersonalStashBox() {
 
 function buildCompanionCorner() {
   const p = new Parts()
-  const cloth = mat('fabric')
+  const cloth = mat('cloth')
   const dark = mat('dark')
   const steel = mat('metal')
-  p.box('sleeping-mat', dark, [0.72, 0.03, 1.55], [0, 0.015, 0])
-  p.cylinder('bedroll', cloth, 0.13, 0.66, [0, 0.14, -0.54], [0, 0, Math.PI / 2])
-  p.box('courier-pack', mat('rust'), [0.38, 0.44, 0.24], [-0.14, 0.24, 0.48], [0.08, 0.25, 0])
-  p.box('pack-strap-l', dark, [0.04, 0.38, 0.26], [-0.23, 0.24, 0.48], [0.08, 0.25, 0])
-  p.box('pack-strap-r', dark, [0.04, 0.38, 0.26], [-0.05, 0.24, 0.48], [0.08, 0.25, 0])
-  p.cylinder('canteen', steel, 0.055, 0.17, [0.18, 0.1, 0.44])
+  p.cylinder('bedroll', cloth, 0.12, 0.58, [0, 0.12, -0.18], [0, 0, Math.PI / 2])
+  p.box('courier-pack', mat('rust'), [0.38, 0.44, 0.24], [-0.08, 0.24, 0.18], [0.08, 0.25, 0])
+  p.box('pack-strap-l', dark, [0.04, 0.38, 0.26], [-0.17, 0.24, 0.18], [0.08, 0.25, 0])
+  p.box('pack-strap-r', dark, [0.04, 0.38, 0.26], [0.01, 0.24, 0.18], [0.08, 0.25, 0])
+  p.cylinder('canteen', steel, 0.055, 0.17, [0.22, 0.09, 0.16])
   batchStaticAssembly(p.g)
   return p.g
 }
@@ -79,17 +78,19 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
   if (cx === resCx && cz === resCz && !X.interactables.some((i) => i.id === 'home:bed')) {
     const O = objs(key)
 
+    // Прикроватная полка на глухой восточной стене прямо над изголовьем кровати игрока
     const shelf = buildHeadboardShelf()
-    shelf.position.set(HOME_BED.x, HOME_FLOOR_Y + 1.2, 21.48)
+    shelf.position.set(-18.25, HOME_FLOOR_Y + 1.18, HOME_BED.z)
+    shelf.rotation.y = -Math.PI / 2
     shelf.name = 'home:headboard-shelf'
     X.scene.add(shelf)
     O.meshes.push(shelf)
 
-    const bedPos = new THREE.Vector3(HOME_BED.x, HOME_FLOOR_Y + 0.72, HOME_BED.z + 0.2)
+    const bedPos = new THREE.Vector3(HOME_BED.x - 0.15, HOME_FLOOR_Y + 0.72, HOME_BED.z)
     addInteract(key, {
       id: 'home:bed',
       kind: 'device',
-      radius: 1.25,
+      radius: 1.35,
       pos: () => bedPos,
       prompt: () => 'Лечь спать (отдых и сохранение)',
       act: () => {
@@ -107,7 +108,7 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
     })
 
     const stash = buildPersonalStashBox()
-    stash.position.set(HOME_STASH.x, HOME_STASH.y, HOME_STASH.z)
+    stash.position.set(HOME_STASH.x, HOME_STASH.y + 0.012, HOME_STASH.z)
     stash.rotation.y = HOME_STASH.ry
     stash.name = 'home:personal-stash'
     X.scene.add(stash)
@@ -123,7 +124,7 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
     addInteract(key, {
       id: 'home:stash',
       kind: 'container',
-      radius: 1.15,
+      radius: 1.2,
       pos: () => stashFocus,
       prompt: () => {
         let total = 0
@@ -136,17 +137,19 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
       },
     })
 
+    // Походное снаряжение и место отдыха напарника рядом с диваном в гостиной
     const corner = buildCompanionCorner()
-    corner.position.set(HOME_COMPANION_SPOT.x - 0.55, HOME_FLOOR_Y, HOME_COMPANION_SPOT.z)
+    corner.position.set(-20.42, HOME_FLOOR_Y + 0.015, 30.25)
+    corner.rotation.y = Math.PI
     corner.name = 'home:companion-corner'
     X.scene.add(corner)
     O.meshes.push(corner)
 
-    const compFocus = new THREE.Vector3(HOME_COMPANION_SPOT.x - 0.45, HOME_FLOOR_Y + 0.45, HOME_COMPANION_SPOT.z)
+    const compFocus = new THREE.Vector3(-20.45, HOME_FLOOR_Y + 0.42, 29.85)
     addInteract(key, {
       id: 'home:companion',
       kind: 'device',
-      radius: 1.05,
+      radius: 1.35,
       pos: () => compFocus,
       prompt: () => {
         const s = G()
@@ -156,7 +159,7 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
       act: () => {
         const s = G()
         if (!s.companion.active) {
-          s.note('Свободное спальное место — здесь может отдыхать и ждать ваш напарник', 'info')
+          s.note('Свободное место в гостиной — здесь может отдыхать и ждать ваш напарник', 'info')
           audio.sfx('click')
           return
         }
@@ -164,7 +167,7 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
         setCompanionHome(nextHome)
         audio.sfx('ok')
         s.note(
-          nextHome ? 'Кира останется ждать вас дома на третьем этаже' : 'Кира собирает снаряжение и снова идёт за вами',
+          nextHome ? 'Кира останется ждать вас дома в квартире №3' : 'Кира собирает снаряжение и снова идёт за вами',
           nextHome ? 'info' : 'good',
         )
       },
