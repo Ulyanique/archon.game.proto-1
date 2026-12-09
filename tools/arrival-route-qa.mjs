@@ -52,7 +52,8 @@ try {
     G().set({ intro: false, paused: false, locked: true })
     for (let i = 0; i < 60; i++) engine.fixedStep(1 / 60)
   })
-  const { capturePointerForQA } = await import('./browser-session.mjs')
+  const { capturePointerForQA, drainChunkActivations } = await import('./browser-session.mjs')
+  await drainChunkActivations(page)
   await capturePointerForQA(page)
   const shot = async (name) => {
     const state = await page.evaluate(() => {
@@ -103,6 +104,7 @@ try {
             p.yaw = Math.atan2(-dx, -dz)
             p.pitch = 0
             engine.fixedStep(1 / 60)
+            engine.chunkActivations.update(4)
             if (frame % 60 === 59) {
               trail.push(p.pos.toArray())
               if (Math.abs(d - prior) < 0.03) {
@@ -176,15 +178,45 @@ try {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)))
   }
   await shot('spawn')
-  const closed = await walk(0, 48, 0.2, true)
-  assert.ok(!closed.reached && closed.stuck && closed.end[2] > 50, 'Закрытые ворота должны останавливать капсулу')
+  const spawnY = await page.evaluate(() => window.__archon.X.player.pos.y)
+  assert.ok(spawnY > 7.0, `Старт новой игры должен быть на 3-м этаже дома игрока: y=${spawnY}`)
+
+  // Осмотр ордера постоя №3-В на столе квартиры по E и закрытие по Escape.
+  await walk(-24.2, 28.6)
+  await use('home:order')
+  await page.waitForFunction(() => window.__archon.G().terminal?.id === 'home_order')
+  await shot('home-order')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !window.__archon.G().terminal)
+
+  // Спуск пешком с 3-го этажа по обоим маршам и выход из жилблока во двор.
+  await walk(-27.5, 29.9)
+  await walk(-27.5, 25.2)
+  const floor2Y = await page.evaluate(() => window.__archon.X.player.pos.y)
+  assert.ok(floor2Y > 3.8 && floor2Y < 4.5, `Промежуточный 2-й этаж на спуске: y=${floor2Y}`)
+  await walk(-29.0, 25.0)
+  await walk(-29.0, 29.2)
+  await walk(-24.0, 29.5)
+  await walk(-24.0, 33.2)
+  const groundY = await page.evaluate(() => window.__archon.X.player.pos.y)
+  assert.ok(groundY < 1.5, `Спуск из жилблока во двор завершён: y=${groundY}`)
+  await shot('residential-exit')
+
+  // Подход изнутри к южным воротам: закрытые створки останавливают капсулу.
+  await walk(-10, 35)
+  await walk(0, 46)
+  const closed = await walk(0, 52, 0.2, true)
+  assert.ok(!closed.reached && closed.stuck && closed.end[2] < 50, 'Закрытые ворота должны останавливать капсулу изнутри')
   await shot('gate-closed')
-  await walk(3, 54.2)
-  await use('talk:npc:bollard')
+
+  // Вызов сержанта Болларда по переговорному щитку у ворот по E и открытие створок.
+  await walk(4.8, 48.5)
+  await use('hub:gate:intercom')
   assert.equal(await page.evaluate(() => window.__archon.G().flags.tut_talk), true, 'Разговор по E засчитывает обучение')
   await click('Вот 50 кредитов за формальности.')
   await click('Хорошо.')
   assert.equal(await page.evaluate(() => window.__archon.G().flags.gate_open), true)
+  await walk(0, 47)
   await walk(0, 53)
   await walk(0, 46)
   await shot('inside-gate')

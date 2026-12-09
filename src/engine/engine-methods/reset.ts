@@ -21,6 +21,7 @@ export function EngineReset(
   clearBoat()
   clearBuggy()
   // очистка мира
+  this.chunkActivations.clear()
   X.world.clearAll()
   for (const a of [...X.actors]) a.dispose()
   X.actors = []
@@ -53,6 +54,7 @@ export function EngineReset(
   P.jam = false
   P.reload = 0
   X.world.warm(p.x, p.z, 1)
+  for (let i = 0; i < 256 && this.chunkActivations.size > 0; i++) this.chunkActivations.update(64)
   // Внутри многоэтажных зданий и под крышей сначала ищем пол своего этажа локальным
   // лучом ниже потолка, чтобы луч с неба не выбрасывал игрока на кровлю.
   const rayFilter = (c: { handle: number }) => X.phys.owners.get(c.handle)?.kind !== 'actor'
