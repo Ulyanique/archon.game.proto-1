@@ -99,13 +99,13 @@ export function buildStairs(ctx: BuildingContext) {
       { rx: dir * tilt, hidden: true },
     )
     // Центральный поручень марша: наклонный стальной профиль, частые стойки и деревянная накладка.
-    box(p.midX, base + p.rise / 2 + 0.98, midZ, 0.055, 0.055, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
-    box(p.midX, base + p.rise / 2 + 1.015, midZ, 0.105, 0.035, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    box(p.midX, base + p.rise / 2 + 1.05, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(p.midX, base + p.rise / 2 + 1.09, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
       const z = foot - dir * t * p.run
-      const y = base + t * p.rise + 0.52
-      box(p.midX, y, z, 0.035, 1.0, 0.035, 'metal', { solid: false })
+      const y = base + t * p.rise + 0.55
+      if (i % 2 === 0) box(p.midX, y, z, 0.03, 1.1, 0.03, 'metal', { solid: false })
       if (i < steps) {
         const nz = foot - dir * (i + 1) * tread
         const ny = base + (i + 1) * riser - 0.012
@@ -113,13 +113,21 @@ export function buildStairs(ctx: BuildingContext) {
         box(cx, ny, nz + dir * 0.018, p.width - 0.06, 0.028, 0.036, 'metal', { solid: false })
       }
     }
-    // Пристенный поручень западной стены марша, также с профилированной деревянной накладкой.
-    const wallRailX = west ? p.x0 + 0.055 : p.midX + 0.055
-    box(wallRailX, base + p.rise / 2 + 0.98, midZ, 0.045, 0.045, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
-    box(wallRailX + 0.008, base + p.rise / 2 + 1.015, midZ, 0.085, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    // Второй поручень на внешней стороне каждой ленты; на восточном марше он
+    // отнесён к стене жилой секции, а не дублирует центральный поручень.
+    const wallAnchorX = west ? p.x0 + 0.06 : p.x1 - 0.06
+    const wallRailX = west ? p.x0 + 0.28 : p.x1 - 0.28
+    box(wallRailX, base + p.rise / 2 + 1.05, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(wallRailX + 0.008, base + p.rise / 2 + 1.09, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
     for (let i = 0; i <= 8; i++) {
       const t = i / 8
-      box(wallRailX, base + t * p.rise + 0.55, foot - dir * t * p.run, 0.035, 0.9, 0.035, 'metal', { solid: false })
+      const z = foot - dir * t * p.run
+      const postY = base + t * p.rise + 0.55
+      box(wallRailX, postY, z, 0.03, 1.1, 0.03, 'metal', { solid: false })
+      // Short brackets attach to solid wall sections, never over the west-facade windows.
+      const inWestWindow = west && ((z > 27.85 && z < 29.35) || (z > 22.65 && z < 24.15))
+      const bracketWidth = Math.abs(wallRailX - wallAnchorX)
+      if (!inWestWindow) box((wallAnchorX + wallRailX) / 2, postY + 0.31, z, bracketWidth, 0.035, 0.035, 'metal', { solid: false })
     }
   }
   // Ограждение проёма со стороны этажа: дыра в плите не должна становиться
@@ -129,22 +137,23 @@ export function buildStairs(ctx: BuildingContext) {
     box(p.x1, y + 0.55, (p.zHigh + 0.25 + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh - 0.5, 'metal', { hidden: true })
     const railZ0 = p.zHigh + 0.25
     const railZ1 = p.zLow - 0.25
-    for (const rz of [railZ0, railZ1]) box(p.x1, y + 0.55, rz, 0.045, 0.045, railZ1 - railZ0, 'metal', { solid: false })
-    box(p.x1, y + 1.08, (railZ0 + railZ1) / 2, 0.13, 0.06, railZ1 - railZ0, 'wood', { solid: false })
-    for (let j = 0; j <= 15; j++) box(p.x1, y + 0.55, railZ0 + (railZ1 - railZ0) * j / 15, 0.035, 1.0, 0.035, 'metal', { solid: false })
+    for (const rz of [railZ0, railZ1]) box(p.x1, y + 0.55, rz, 0.04, 0.04, railZ1 - railZ0, 'metal', { solid: false })
+    box(p.x1, y + 1.09, (railZ0 + railZ1) / 2, 0.085, 0.035, railZ1 - railZ0, 'wood', { solid: false })
+    // Match the landing's baluster cadence to the stair-run supports (~0.5 m).
+    for (let j = 0; j <= 8; j++) box(p.x1, y + 0.55, railZ0 + (railZ1 - railZ0) * j / 8, 0.03, 1.0, 0.03, 'metal', { solid: false })
     if (level >= 2) {
       box((p.midX + p.x1) / 2, y + 0.55, p.zHigh + 0.12, p.width, 1.1, 0.08, 'metal', { hidden: true })
-      for (const rx of [p.midX + 0.08, p.x1 - 0.08]) box(rx, y + 0.55, p.zHigh + 0.12, 0.045, 0.045, p.width - 0.16, 'metal', { solid: false })
-      box((p.midX + p.x1) / 2, y + 1.08, p.zHigh + 0.12, p.width - 0.08, 0.06, 0.13, 'wood', { solid: false })
-      for (let j = 0; j <= 5; j++) box(p.midX + 0.08 + (p.width - 0.16) * j / 5, y + 0.55, p.zHigh + 0.12, 0.035, 1.0, 0.035, 'metal', { solid: false })
+      for (const rx of [p.midX + 0.08, p.x1 - 0.08]) box(rx, y + 0.55, p.zHigh + 0.25, 0.04, 0.04, p.width - 0.16, 'metal', { solid: false })
+      box((p.midX + p.x1) / 2, y + 1.09, p.zHigh + 0.25, p.width - 0.04, 0.035, 0.085, 'wood', { solid: false })
+      for (let j = 0; j <= 5; j++) box(p.midX + 0.08 + (p.width - 0.16) * j / 5, y + 0.55, p.zHigh + 0.25, 0.03, 1.0, 0.03, 'metal', { solid: false })
       // Западная лента перекрыта, но она идёт вдоль проёма: без ограды
       // с этажа можно шагнуть в колодец.
       box(p.midX, y + 0.55, (p.zHigh + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh, 'metal', { hidden: true })
       const midZ0 = p.zHigh + 0.04
       const midZ1 = p.zLow - 0.04
-      for (const rz of [midZ0, midZ1]) box(p.midX, y + 0.55, rz, 0.045, 0.045, midZ1 - midZ0, 'metal', { solid: false })
-      box(p.midX, y + 1.08, (midZ0 + midZ1) / 2, 0.13, 0.06, midZ1 - midZ0, 'wood', { solid: false })
-      for (let j = 0; j <= 15; j++) box(p.midX, y + 0.55, midZ0 + (midZ1 - midZ0) * j / 15, 0.035, 1.0, 0.035, 'metal', { solid: false })
+      for (const rz of [midZ0, midZ1]) box(p.midX, y + 0.55, rz, 0.04, 0.04, midZ1 - midZ0, 'metal', { solid: false })
+      box(p.midX, y + 1.09, (midZ0 + midZ1) / 2, 0.085, 0.035, midZ1 - midZ0, 'wood', { solid: false })
+      for (let j = 0; j <= 8; j++) box(p.midX, y + 0.55, midZ0 + (midZ1 - midZ0) * j / 8, 0.03, 1.0, 0.03, 'metal', { solid: false })
     }
   }
 }

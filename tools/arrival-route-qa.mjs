@@ -279,6 +279,14 @@ try {
     p.pitch = -0.03
   })
   await shot('home-door-closed')
+  // Stair-rail QA: inspect the rebuilt balustrade joints from the third-floor edge of the opening.
+  await walk(-26.12, 27.6)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = Math.PI / 2
+    p.pitch = -0.62
+  })
+  await shot('stairwell-overlook')
 
   // Спуск пешком с 3-го этажа по обоим маршам и выход из жилблока во двор.
   await walk(-27.5, 29.9)
