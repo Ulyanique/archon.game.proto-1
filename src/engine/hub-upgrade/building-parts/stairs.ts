@@ -132,9 +132,12 @@ export function buildStairs(ctx: BuildingContext) {
       box(wallRailX + 0.008, y, z, 0.062, 0.035, 0.035, 'wood', { rx: dir * tilt, solid: false })
     }
     // По две тонкие балясины на ступень: основания опираются на проступь, верхушки примыкают к наклонной накладке.
-    const addFlightBalusters = (x: number) => {
+    const addFlightBalusters = (x: number, isCenterRail = false) => {
       const intervals = steps * 2
       for (let j = 0; j <= intervals; j++) {
+        // At a switchback, replace the coincident end balusters with one proper newel post.
+        const atJoint = (j === 0 && flight > 0) || (j === intervals && flight < p.flights - 1)
+        if (isCenterRail && atJoint) continue
         const t = j / intervals
         const stepTop = base + Math.ceil(t * steps) * riser
         const topY = base + t * p.rise + handrailHeight
@@ -143,7 +146,7 @@ export function buildStairs(ctx: BuildingContext) {
         box(x, stepTop + height / 2, z, 0.03, height, 0.03, 'metal', { solid: false })
       }
     }
-    addFlightBalusters(p.midX)
+    addFlightBalusters(p.midX, true)
     addFlightBalusters(wallRailX)
     for (let i = 0; i <= 8; i++) {
       const t = i / 8
@@ -155,9 +158,11 @@ export function buildStairs(ctx: BuildingContext) {
       if (!inWestWindow) box((wallAnchorX + wallRailX) / 2, postY + 0.31, z, bracketWidth, 0.035, 0.035, 'metal', { solid: false })
     }
     if (flight < p.flights - 1) {
-      // Короткая горизонтальная вставка мягко соединяет центральный поручень на развороте.
+      // Один квадратный опорный столб держит горизонтальный стык и заменяет совпадающие стойки на развороте.
       const landingZ = west ? p.zHigh : p.zLow
-      box(p.midX, base + p.rise + handrailHeight, landingZ, 0.06, 0.035, 0.16, 'wood', { solid: false })
+      const landingY = base + p.rise
+      box(p.midX, landingY + postCenter, landingZ, 0.05, postHeight, 0.05, 'metal', { solid: false })
+      box(p.midX, landingY + handrailHeight, landingZ, 0.06, 0.035, 0.16, 'wood', { solid: false })
     }
   }
   // Ограждение проёма со стороны этажа: дыра в плите не должна становиться
