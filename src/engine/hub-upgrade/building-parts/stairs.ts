@@ -161,10 +161,9 @@ export function buildStairs(ctx: BuildingContext) {
     // Match the landing's baluster cadence to the stair-run supports (~0.5 m).
     for (let j = 0; j <= 8; j++) box(p.x1, y + 0.55, railZ0 + (railZ1 - railZ0) * j / 8, 0.03, 1.08, 0.03, 'metal', { solid: false })
     if (level >= 2) {
+      // Keep the safety collider at the stair head, but do not draw a crosswise
+      // balustrade here: it visually seals the only walk-in opening to the flight.
       box((p.midX + p.x1) / 2, y + 0.55, p.zHigh + 0.12, p.width, 1.1, 0.08, 'metal', { hidden: true })
-      for (const rx of [p.midX + 0.08, p.x1 - 0.08]) box(rx, y + 0.55, p.zHigh + 0.25, 0.04, 0.04, p.width - 0.16, 'metal', { solid: false })
-      box((p.midX + p.x1) / 2, y + 1.09, p.zHigh + 0.25, p.width - 0.04, 0.035, 0.085, 'wood', { solid: false })
-      for (let j = 0; j <= 5; j++) box(p.midX + 0.08 + (p.width - 0.16) * j / 5, y + 0.55, p.zHigh + 0.25, 0.03, 1.0, 0.03, 'metal', { solid: false })
       // Западная лента перекрыта, но она идёт вдоль проёма: без ограды
       // с этажа можно шагнуть в колодец.
       box(p.midX, y + 0.55, (p.zHigh + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh, 'metal', { hidden: true })
