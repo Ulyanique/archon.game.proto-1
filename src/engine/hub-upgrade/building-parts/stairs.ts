@@ -156,7 +156,6 @@ export function buildStairs(ctx: BuildingContext) {
     box(p.x1, y + 0.55, (p.zHigh + 0.25 + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh - 0.5, 'metal', { hidden: true })
     const railZ0 = p.zHigh + 0.25
     const railZ1 = p.zLow - 0.25
-    for (const rz of [railZ0, railZ1]) box(p.x1, y + 0.55, rz, 0.04, 0.04, railZ1 - railZ0, 'metal', { solid: false })
     box(p.x1, y + 1.09, (railZ0 + railZ1) / 2, 0.085, 0.035, railZ1 - railZ0, 'wood', { solid: false })
     // Match the landing's baluster cadence to the stair-run supports (~0.5 m).
     for (let j = 0; j <= 8; j++) box(p.x1, y + 0.55, railZ0 + (railZ1 - railZ0) * j / 8, 0.03, 1.08, 0.03, 'metal', { solid: false })
@@ -169,7 +168,6 @@ export function buildStairs(ctx: BuildingContext) {
       box(p.midX, y + 0.55, (p.zHigh + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh, 'metal', { hidden: true })
       const midZ0 = p.zHigh + 0.04
       const midZ1 = p.zLow - 0.04
-      for (const rz of [midZ0, midZ1]) box(p.midX, y + 0.55, rz, 0.04, 0.04, midZ1 - midZ0, 'metal', { solid: false })
       box(p.midX, y + 1.09, (midZ0 + midZ1) / 2, 0.085, 0.035, midZ1 - midZ0, 'wood', { solid: false })
       for (let j = 0; j <= 8; j++) box(p.midX, y + 0.55, midZ0 + (midZ1 - midZ0) * j / 8, 0.03, 1.08, 0.03, 'metal', { solid: false })
     }
