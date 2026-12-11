@@ -75,6 +75,10 @@ export function buildStairs(ctx: BuildingContext) {
     tread = p.run / steps
   const slope = Math.hypot(p.run, p.rise),
     tilt = Math.atan2(p.rise, p.run)
+  // Реалистичные пропорции жилого ограждения: поручень на высоте 95 см, стойки плотно подведены к накладке.
+  const handrailHeight = 0.95,
+    postHeight = 0.96,
+    postCenter = postHeight / 2
   for (let flight = 0; flight < p.flights; flight++) {
     const base = flight * FLOOR_H,
       west = flight % 2 === 0,
@@ -99,54 +103,61 @@ export function buildStairs(ctx: BuildingContext) {
       { rx: dir * tilt, hidden: true },
     )
     // Центральный поручень марша: наклонный стальной профиль, частые стойки и деревянная накладка.
-    const railY = base + p.rise / 2 + 1.09
-    const railEndExtension = 0.05 // the wood cap slightly overhangs the last tread
-    box(p.midX, railY - 0.04, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
-    box(p.midX, railY, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
-    // Close both exposed ends with small end-grain pieces; keep the sloping run intact.
+    const railY = base + p.rise / 2 + handrailHeight
+    const railEndExtension = 0.05 // небольшой вылет накладки за крайние ступени
+    box(p.midX, railY - 0.035, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(p.midX, railY, midZ, 0.06, 0.035, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    // Торцевые деревянные заглушки закрывают открытые срезы, не утолщая сам поручень.
     for (const end of [-1, 1]) {
       const z = midZ + end * Math.cos(tilt) * (slope / 2 + railEndExtension)
       const y = railY - end * dir * Math.sin(tilt) * (slope / 2 + railEndExtension)
-      box(p.midX, y, z, 0.072, 0.032, 0.04, 'wood', { rx: dir * tilt, solid: false })
+      box(p.midX, y, z, 0.062, 0.035, 0.035, 'wood', { rx: dir * tilt, solid: false })
     }
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps
-      const z = foot - dir * t * p.run
-      const y = base + t * p.rise + 0.55
-      if (i % 2 === 0) box(p.midX, y, z, 0.03, 1.1, 0.03, 'metal', { solid: false })
-      if (i < steps) {
-        const nz = foot - dir * (i + 1) * tread
-        const ny = base + (i + 1) * riser - 0.012
-        // Противоскользящий стальной уголок на передней кромке каждой ступени.
-        box(cx, ny, nz + dir * 0.018, p.width - 0.06, 0.028, 0.036, 'metal', { solid: false })
-      }
+    for (let i = 0; i < steps; i++) {
+      const nz = foot - dir * (i + 1) * tread
+      const ny = base + (i + 1) * riser - 0.012
+      // Противоскользящий стальной уголок на передней кромке каждой ступени.
+      box(cx, ny, nz + dir * 0.018, p.width - 0.06, 0.028, 0.036, 'metal', { solid: false })
     }
     // Второй поручень на внешней стороне каждой ленты; на восточном марше он
     // отнесён к стене жилой секции, а не дублирует центральный поручень.
     const wallAnchorX = west ? p.x0 + 0.06 : p.x1 - 0.06
     const wallRailX = west ? p.x0 + 0.28 : p.x1 - 0.28
-    const outerRailY = base + p.rise / 2 + 1.09
-    box(wallRailX, outerRailY - 0.04, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
-    box(wallRailX + 0.008, outerRailY, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    const outerRailY = base + p.rise / 2 + handrailHeight
+    box(wallRailX, outerRailY - 0.035, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(wallRailX + 0.008, outerRailY, midZ, 0.06, 0.035, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
     for (const end of [-1, 1]) {
       const z = midZ + end * Math.cos(tilt) * (slope / 2 + railEndExtension)
       const y = outerRailY - end * dir * Math.sin(tilt) * (slope / 2 + railEndExtension)
-      box(wallRailX + 0.008, y, z, 0.072, 0.032, 0.04, 'wood', { rx: dir * tilt, solid: false })
+      box(wallRailX + 0.008, y, z, 0.062, 0.035, 0.035, 'wood', { rx: dir * tilt, solid: false })
     }
+    // По две тонкие балясины на ступень: основания опираются на проступь, верхушки примыкают к наклонной накладке.
+    const addFlightBalusters = (x: number) => {
+      const intervals = steps * 2
+      for (let j = 0; j <= intervals; j++) {
+        const t = j / intervals
+        const stepTop = base + Math.ceil(t * steps) * riser
+        const topY = base + t * p.rise + handrailHeight
+        const height = topY - stepTop
+        const z = foot - dir * t * p.run
+        box(x, stepTop + height / 2, z, 0.03, height, 0.03, 'metal', { solid: false })
+      }
+    }
+    addFlightBalusters(p.midX)
+    addFlightBalusters(wallRailX)
     for (let i = 0; i <= 8; i++) {
       const t = i / 8
       const z = foot - dir * t * p.run
-      const postY = base + t * p.rise + 0.55
-      box(wallRailX, postY, z, 0.03, 1.1, 0.03, 'metal', { solid: false })
-      // Short brackets attach to solid wall sections, never over the west-facade windows.
+      const postY = base + t * p.rise + postCenter
+      // Короткие кронштейны крепятся к глухим участкам стены, не перед окнами западного фасада.
       const inWestWindow = west && ((z > 27.85 && z < 29.35) || (z > 22.65 && z < 24.15))
       const bracketWidth = Math.abs(wallRailX - wallAnchorX)
       if (!inWestWindow) box((wallAnchorX + wallRailX) / 2, postY + 0.31, z, bracketWidth, 0.035, 0.035, 'metal', { solid: false })
     }
     if (flight < p.flights - 1) {
-      // A short level splice softens the center-rail handoff at the switchback.
+      // Короткая горизонтальная вставка мягко соединяет центральный поручень на развороте.
       const landingZ = west ? p.zHigh : p.zLow
-      box(p.midX, base + p.rise + 1.09, landingZ, 0.07, 0.03, 0.16, 'wood', { solid: false })
+      box(p.midX, base + p.rise + handrailHeight, landingZ, 0.06, 0.035, 0.16, 'wood', { solid: false })
     }
   }
   // Ограждение проёма со стороны этажа: дыра в плите не должна становиться
@@ -156,9 +167,14 @@ export function buildStairs(ctx: BuildingContext) {
     box(p.x1, y + 0.55, (p.zHigh + 0.25 + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh - 0.5, 'metal', { hidden: true })
     const railZ0 = p.zHigh + 0.25
     const railZ1 = p.zLow - 0.25
-    box(p.x1, y + 1.09, (railZ0 + railZ1) / 2, 0.085, 0.035, railZ1 - railZ0, 'wood', { solid: false })
-    // Match the landing's baluster cadence to the stair-run supports (~0.5 m).
-    for (let j = 0; j <= 8; j++) box(p.x1, y + 0.55, railZ0 + (railZ1 - railZ0) * j / 8, 0.03, 1.08, 0.03, 'metal', { solid: false })
+    box(p.x1, y + handrailHeight, (railZ0 + railZ1) / 2, 0.06, 0.035, railZ1 - railZ0, 'wood', { solid: false })
+    for (const endZ of [railZ0, railZ1]) box(p.x1, y + handrailHeight, endZ, 0.062, 0.035, 0.035, 'wood', { solid: false })
+    // Keep clear gaps below 12 cm so the landing balustrade reads as real infill.
+    const landingPostIntervals = Math.ceil((railZ1 - railZ0) / 0.14)
+    for (let j = 0; j <= landingPostIntervals; j++) {
+      const z = railZ0 + (railZ1 - railZ0) * j / landingPostIntervals
+      box(p.x1, y + postCenter, z, 0.03, postHeight, 0.03, 'metal', { solid: false })
+    }
     if (level >= 2) {
       // Keep the safety collider at the stair head, but do not draw a crosswise
       // balustrade here: it visually seals the only walk-in opening to the flight.
@@ -168,8 +184,13 @@ export function buildStairs(ctx: BuildingContext) {
       box(p.midX, y + 0.55, (p.zHigh + p.zLow) / 2, 0.08, 1.1, p.zLow - p.zHigh, 'metal', { hidden: true })
       const midZ0 = p.zHigh + 0.04
       const midZ1 = p.zLow - 0.04
-      box(p.midX, y + 1.09, (midZ0 + midZ1) / 2, 0.085, 0.035, midZ1 - midZ0, 'wood', { solid: false })
-      for (let j = 0; j <= 8; j++) box(p.midX, y + 0.55, midZ0 + (midZ1 - midZ0) * j / 8, 0.03, 1.08, 0.03, 'metal', { solid: false })
+      box(p.midX, y + handrailHeight, (midZ0 + midZ1) / 2, 0.06, 0.035, midZ1 - midZ0, 'wood', { solid: false })
+      for (const endZ of [midZ0, midZ1]) box(p.midX, y + handrailHeight, endZ, 0.062, 0.035, 0.035, 'wood', { solid: false })
+      const midRailIntervals = Math.ceil((midZ1 - midZ0) / 0.14)
+      for (let j = 0; j <= midRailIntervals; j++) {
+        const z = midZ0 + (midZ1 - midZ0) * j / midRailIntervals
+        box(p.midX, y + postCenter, z, 0.03, postHeight, 0.03, 'metal', { solid: false })
+      }
     }
   }
 }
