@@ -43,8 +43,8 @@ export const HUB_ROUTINES: Readonly<Record<string, RoutineDef>> = {
     speed: 1.25,
     stops: [
       { x: -20.6, z: 29.4, y: 0, yaw: Math.PI / 2, seconds: 16, action: 'sort' },
-      { x: -22.2, z: 25.8, y: FLOOR_H, yaw: Math.PI, seconds: 8, action: 'inspect' },
-      { x: -22.5, z: 28.8, y: FLOOR_H * 2, yaw: Math.PI, seconds: 7, action: 'inspect' },
+      { x: -21.0, z: 24.5, y: FLOOR_H, yaw: Math.PI, seconds: 8, action: 'inspect' },
+      { x: -25.35, z: 28.7, y: FLOOR_H * 2, yaw: -Math.PI / 2, seconds: 7, action: 'inspect' },
       { x: -22.0, z: 33.4, y: 0, yaw: 0, seconds: 8, action: 'wait' },
     ],
   },
@@ -55,7 +55,7 @@ export const HUB_ROUTINES: Readonly<Record<string, RoutineDef>> = {
       { x: -20.6, z: 27.8, y: FLOOR_H, yaw: Math.PI / 2, seconds: 6, action: 'inspect' },
       { x: -23.4, z: 25.6, y: 0, yaw: Math.PI, seconds: 9, action: 'wait' },
       { x: -20.5, z: 34.5, y: 0, yaw: 0, seconds: 9, action: 'wait' },
-      { x: -22.4, z: 25.2, y: FLOOR_H, yaw: 0, seconds: 10, action: 'wait' },
+      { x: -21.2, z: 25.2, y: FLOOR_H, yaw: 0, seconds: 10, action: 'wait' },
     ],
   },
 }

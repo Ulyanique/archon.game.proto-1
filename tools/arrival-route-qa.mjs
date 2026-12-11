@@ -52,7 +52,8 @@ try {
     G().set({ intro: false, paused: false, locked: true })
     for (let i = 0; i < 60; i++) engine.fixedStep(1 / 60)
   })
-  const { capturePointerForQA } = await import('./browser-session.mjs')
+  const { capturePointerForQA, drainChunkActivations } = await import('./browser-session.mjs')
+  await drainChunkActivations(page)
   await capturePointerForQA(page)
   const shot = async (name) => {
     const state = await page.evaluate(() => {
@@ -103,6 +104,7 @@ try {
             p.yaw = Math.atan2(-dx, -dz)
             p.pitch = 0
             engine.fixedStep(1 / 60)
+            engine.chunkActivations.update(4)
             if (frame % 60 === 59) {
               trail.push(p.pos.toArray())
               if (Math.abs(d - prior) < 0.03) {
@@ -176,15 +178,164 @@ try {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)))
   }
   await shot('spawn')
-  const closed = await walk(0, 48, 0.2, true)
-  assert.ok(!closed.reached && closed.stuck && closed.end[2] > 50, 'Закрытые ворота должны останавливать капсулу')
+  const spawnY = await page.evaluate(() => window.__archon.X.player.pos.y)
+  assert.ok(spawnY > 7.0, `Старт новой игры должен быть на 3-м этаже дома игрока: y=${spawnY}`)
+
+  // Панорамный взгляд из центра комнаты на диван, прихожую, входную дверь и личный ящик.
+  await walk(-20.8, 25.0)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = Math.PI - 0.35
+    p.pitch = -0.06
+  })
+  await shot('home-living')
+
+  // Взгляд на спальную зону: кровать с изголовьем, бра, будильник, рундук, стеллаж и шкаф с чемоданом.
+  await walk(-21.6, 27.6)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -0.58
+    p.pitch = -0.05
+  })
+  await shot('home-bedroom')
+
+  // Проверка квартирного выключателя: он гасит обе потолочные лампы именно этой квартиры.
+  await walk(-23.0, 28.85)
+  await use('home:switch')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags.home_lights_off), true, 'выключатель квартиры гасит верхний свет')
+  await shot('home-lights-off')
+  await use('home:switch')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags.home_lights_off), false, 'выключатель возвращает свет')
+
+  // Взгляд в упор на диван, схему сектора, радиоприёмник с наушниками и уголок напарника.
+  await walk(-21.2, 28.4)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = Math.PI + 0.52
+    p.pitch = -0.08
+  })
+  await shot('home-sofa')
+  // Радиоприёмник циклически переключает четыре рабочих режима; оставить видимым огонёк шкалы.
+  await walk(-19.35, 29.55)
+  await use('home:radio')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags['home:radio']), 1, 'радио включается на Маяк «Приёмной-9»')
+  await shot('home-radio')
+  await use('home:radio')
+  await use('home:radio')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags['home:radio']), 3, 'радио переключает метеосводку и восточную несущую')
+  await use('home:radio')
+  assert.equal(await page.evaluate(() => window.__archon.G().flags['home:radio']), 0, 'радио выключается четвёртым нажатием')
+
+  const waitDoorAnim = async (frames = 85) => {
+    await page.evaluate((frames) => {
+      const { engine } = window.__archon
+      for (let i = 0; i < frames; i++) engine.fixedStep(1 / 60)
+    }, frames)
+  }
+
+  // Осмотр ордера постоя №3-В на обеденном столе квартиры по E и закрытие по Escape.
+  await walk(-21.05, 26.4)
+  await use('home:order')
+  await page.waitForFunction(() => window.__archon.G().terminal?.id === 'home_order')
+  await shot('home-order')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !window.__archon.G().terminal)
+
+  // Открытие межкомнатной двери санузла по E и визуальная проверка интерьера санузла.
+  await walk(-20.9, 24.9)
+  await walk(-23.08, 24.9)
+  await use('d:hub:entry:residential:apt3-bath')
+  await waitDoorAnim()
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = 0.08
+    p.pitch = -0.1
+  })
+  await shot('home-bathroom')
+
+  // Переход в прихожую и выход через входную дверь Квартиры №3 на лестничную площадку подъезда.
+  await walk(-20.9, 24.9)
+  await walk(-20.9, 28.4)
+  await walk(-23.15, 29.8)
+  const closedAptDoor = await walk(-25.4, 29.8, 0.2, true)
+  assert.ok(!closedAptDoor.reached && closedAptDoor.stuck && closedAptDoor.end[0] > -24.1, 'Закрытая входная дверь квартиры должна удерживать капсулу')
+  await walk(-23.25, 29.8)
+  await use('d:hub:entry:residential:apt3')
+  await waitDoorAnim()
+  await walk(-25.65, 29.65)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -Math.PI / 2 + 0.14
+    p.pitch = -0.04
+  })
+  await shot('home-doorway')
+  // Закрываем за собой входную дверь квартиры и проверяем вид подъездной площадки снаружи.
+  await use('d:hub:entry:residential:apt3')
+  await waitDoorAnim()
+  await walk(-26.15, 28.85)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -Math.PI / 2 - 0.24
+    p.pitch = -0.03
+  })
+  await shot('home-door-closed')
+  // Stair-rail QA: inspect the rebuilt balustrade joints from the third-floor edge of the opening.
+  await walk(-26.12, 27.6)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = Math.PI / 2
+    p.pitch = -0.62
+  })
+  await shot('stairwell-overlook')
+
+  // Спуск пешком с 3-го этажа по обоим маршам и выход из жилблока во двор.
+  await walk(-27.5, 29.9)
+  await walk(-27.5, 25.2)
+  const floor2Y = await page.evaluate(() => window.__archon.X.player.pos.y)
+  assert.ok(floor2Y > 3.8 && floor2Y < 4.5, `Промежуточный 2-й этаж на спуске: y=${floor2Y}`)
+  await walk(-25.8, 24.4)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -Math.PI / 2 - 0.15
+    p.pitch = -0.04
+  })
+  await shot('f2-landing')
+  await walk(-27.5, 24.8)
+  await walk(-29.0, 25.0)
+  await walk(-29.0, 29.2)
+  await walk(-22.4, 26.1)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -2.3
+    p.pitch = -0.04
+  })
+  await shot('f1-lobby')
+  await walk(-24.0, 29.5)
+  await walk(-24.0, 33.2)
+  const groundY = await page.evaluate(() => window.__archon.X.player.pos.y)
+  assert.ok(groundY < 1.5, `Спуск из жилблока во двор завершён: y=${groundY}`)
+  await page.evaluate(() => {
+    const p = window.__archon.X.player
+    p.yaw = -0.38
+    p.pitch = -0.04
+  })
+  await shot('residential-exit')
+
+  // Подход изнутри к южным воротам: закрытые створки останавливают капсулу.
+  await walk(-10, 35)
+  await walk(0, 46)
+  const closed = await walk(0, 52, 0.2, true)
+  assert.ok(!closed.reached && closed.stuck && closed.end[2] < 50, 'Закрытые ворота должны останавливать капсулу изнутри')
   await shot('gate-closed')
-  await walk(3, 54.2)
-  await use('talk:npc:bollard')
+
+  // Вызов сержанта Болларда по переговорному щитку у ворот по E и открытие створок.
+  await walk(4.8, 48.5)
+  await use('hub:gate:intercom')
   assert.equal(await page.evaluate(() => window.__archon.G().flags.tut_talk), true, 'Разговор по E засчитывает обучение')
   await click('Вот 50 кредитов за формальности.')
   await click('Хорошо.')
   assert.equal(await page.evaluate(() => window.__archon.G().flags.gate_open), true)
+  await walk(0, 47)
   await walk(0, 53)
   await walk(0, 46)
   await shot('inside-gate')
@@ -193,7 +344,7 @@ try {
   await shot('square')
   await walk(-3, 7)
   await walk(-8, 20.4)
-  await walk(-14, 19.4)
+  await walk(-14.2, 18.2)
   await use('talk:npc:oskar')
   await click('Покажите товар.')
   await page.waitForFunction(() => !!window.__archon.G().shop)

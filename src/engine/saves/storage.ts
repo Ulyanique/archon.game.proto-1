@@ -1,59 +1,172 @@
 export const DB = 'archon',
   ST = 'saves'
 
+export class SaveQuotaError extends Error {
+  constructor(message = 'Превышена квота хранилища сохранений') {
+    super(message)
+    this.name = 'SaveQuotaError'
+  }
+}
+
+export function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const e = err as { name?: string; code?: number; message?: string }
+  return (
+    e.name === 'QuotaExceededError' ||
+    e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    e.code === 22 ||
+    e.code === 1014 ||
+    /quota/i.test(e.message ?? '')
+  )
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null
+
+export function resetDbConnection() {
+  const prev = dbPromise
+  dbPromise = null
+  if (prev) {
+    prev.then((db) => db.close()).catch(() => {})
+  }
+}
+
 export function open(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
-    if (typeof indexedDB === 'undefined') return rej(new Error('no idb'))
-    const r = indexedDB.open(DB, 1)
-    r.onupgradeneeded = () => {
-      r.result.createObjectStore(ST, { keyPath: 'slot' })
+  if (dbPromise) return dbPromise
+  dbPromise = new Promise<IDBDatabase>((res, rej) => {
+    if (typeof indexedDB === 'undefined') {
+      dbPromise = null
+      return rej(new Error('no idb'))
     }
-    r.onsuccess = () => res(r.result)
-    r.onerror = () => rej(r.error)
+    let r: IDBOpenDBRequest
+    try {
+      r = indexedDB.open(DB, 1)
+    } catch (err) {
+      dbPromise = null
+      return rej(err)
+    }
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains(ST)) {
+        r.result.createObjectStore(ST, { keyPath: 'slot' })
+      }
+    }
+    r.onsuccess = () => {
+      const db = r.result
+      db.onversionchange = () => {
+        db.close()
+        if (dbPromise) dbPromise = null
+      }
+      db.onclose = () => {
+        dbPromise = null
+      }
+      res(db)
+    }
+    r.onerror = () => {
+      dbPromise = null
+      rej(r.error ?? new Error('idb open error'))
+    }
+    r.onblocked = () => {
+      dbPromise = null
+    }
   })
+  return dbPromise
+}
+
+async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  let db = await open()
+  try {
+    return await run(db)
+  } catch (err: any) {
+    if (err?.name === 'InvalidStateError') {
+      dbPromise = null
+      db = await open()
+      return await run(db)
+    }
+    throw err
+  }
 }
 
 export async function rawGet(slot: string): Promise<any | null> {
   try {
-    const db = await open()
-    return await new Promise((res, rej) => {
-      const q = db.transaction(ST).objectStore(ST).get(slot)
-      q.onsuccess = () => res(q.result ?? null)
-      q.onerror = () => rej(q.error)
-    })
+    return await withDb(
+      (db) =>
+        new Promise((res, rej) => {
+          const q = db.transaction(ST).objectStore(ST).get(slot)
+          q.onsuccess = () => res(q.result ?? null)
+          q.onerror = () => rej(q.error)
+        }),
+    )
   } catch {
     const v = localStorage.getItem('archon.save.' + slot)
     return v ? JSON.parse(v) : null
   }
 }
 
-export async function rawPut(rec: any) {
+function writeTx(db: IDBDatabase, rec: any): Promise<void> {
+  return new Promise<void>((res, rej) => {
+    const tx = db.transaction(ST, 'readwrite')
+    tx.objectStore(ST).put(rec)
+    tx.oncomplete = () => res()
+    tx.onerror = () => rej(tx.error ?? new Error('idb write error'))
+    tx.onabort = () => rej(tx.error ?? new Error('idb write aborted'))
+  })
+}
+
+function delTx(db: IDBDatabase, slot: string): Promise<void> {
+  return new Promise<void>((res, rej) => {
+    const tx = db.transaction(ST, 'readwrite')
+    tx.objectStore(ST).delete(slot)
+    tx.oncomplete = () => res()
+    tx.onerror = () => rej(tx.error ?? new Error('idb delete error'))
+    tx.onabort = () => rej(tx.error ?? new Error('idb delete aborted'))
+  })
+}
+
+export async function rawPut(rec: any): Promise<void> {
   try {
-    const db = await open()
-    await new Promise<void>((res, rej) => {
-      const tx = db.transaction(ST, 'readwrite')
-      tx.objectStore(ST).put(rec)
-      tx.oncomplete = () => res()
-      tx.onerror = () => rej(tx.error)
+    await withDb(async (db) => {
+      try {
+        await writeTx(db, rec)
+      } catch (err) {
+        // Если не хватило квоты на основной слот — освобождаем старую резервную копию этого слота и повторяем
+        if (isQuotaError(err) && typeof rec?.slot === 'string' && !rec.slot.endsWith('_bak')) {
+          await delTx(db, rec.slot + '_bak').catch(() => {})
+          await writeTx(db, rec)
+          return
+        }
+        throw err
+      }
     })
-  } catch {
+  } catch (idbErr) {
+    if (isQuotaError(idbErr)) {
+      // Пробуем резервный localStorage, но при переполнении явно сигнализируем SaveQuotaError
+      try {
+        if (typeof rec?.slot === 'string' && !rec.slot.endsWith('_bak')) {
+          localStorage.removeItem('archon.save.' + rec.slot + '_bak')
+        }
+        localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
+        return
+      } catch {
+        throw new SaveQuotaError()
+      }
+    }
     try {
       localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
-    } catch {
-      /* переполнено */
+    } catch (lsErr) {
+      if (isQuotaError(lsErr)) throw new SaveQuotaError()
+      throw lsErr
     }
   }
 }
 
-export async function rawDel(slot: string) {
+export async function rawDel(slot: string): Promise<void> {
   try {
-    const db = await open()
-    await new Promise<void>((res) => {
-      const tx = db.transaction(ST, 'readwrite')
-      tx.objectStore(ST).delete(slot)
-      tx.oncomplete = () => res()
-    })
+    await withDb((db) => delTx(db, slot))
   } catch {
+    /* fallback below */
+  }
+  try {
     localStorage.removeItem('archon.save.' + slot)
+  } catch {
+    /* ignore */
   }
 }

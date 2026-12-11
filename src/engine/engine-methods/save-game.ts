@@ -4,6 +4,7 @@ import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { writeSave } from '../saves'
+import { SaveQuotaError } from '../saves/storage'
 import { siteAt } from '../terrain'
 export async function EngineSaveGame(this: Engine, slot: string): Promise<boolean> {
   const s = G()
@@ -23,8 +24,12 @@ export async function EngineSaveGame(this: Engine, slot: string): Promise<boolea
     await writeSave(slot, this.snapshot(), label)
     if (slot !== 'auto') s.note('Игра сохранена', 'good')
     return true
-  } catch {
-    s.note('Ошибка сохранения', 'bad')
+  } catch (err) {
+    if (err instanceof SaveQuotaError) {
+      s.note('Хранилище переполнено — удалите старые сохранения', 'bad')
+    } else {
+      s.note('Ошибка сохранения', 'bad')
+    }
     return false
   }
 }

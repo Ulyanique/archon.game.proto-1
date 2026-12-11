@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: '.nvmrc'
           cache: npm
       - name: Зависимости
         run: npm ci
@@ -29,10 +29,9 @@ jobs:
       - name: Типы (src + tests)
         run: npm run typecheck
 
-      # Все группы npm test: эталонные трассы, каталоги, баланс, UI, симуляция,
-      # навигация, анимация, звук, транспорт и т.д. См. package.json.
-      - name: Тесты (все группы)
-        run: npm test
+      # Все группы из scripts.test без остановки на первом падении (полная сводка в конце шага).
+      - name: Тесты (все группы со сводкой)
+        run: node tools/test-ci.mjs --skip-typecheck
 
       - name: Прод-сборка
         run: npm run build

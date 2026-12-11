@@ -25,6 +25,7 @@ export class Chunk {
   terrainUv: Float32Array | null = null
   active: any[] = []
   geos: THREE.BufferGeometry[] = []
+  materials: THREE.Material[] = []
   verts: Float32Array | null = null
   idx: Uint32Array | null = null
   constructor(

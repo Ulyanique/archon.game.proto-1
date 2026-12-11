@@ -9,6 +9,8 @@
 // воспроизводит прежние 29 хешей один в один; DOM отличается только у settings:*.
 // После этого shop:* и terminal:* пересняты: их контейнеры получили
 // role="dialog" aria-modal="true" aria-label (фокус-граница §3).
+// В P2 §5 удалён неиспользуемый слайдер «Голос» из вкладки настроек звука:
+// обновлены только 5 DOM-хешей settings:*, все остальные 24 состояния неизменны.
 import './jsdomsetup'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'

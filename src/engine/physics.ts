@@ -15,8 +15,9 @@ export class Physics {
   static async create() {
     // В сборке этот пакет подменяется на @dimforge/rapier3d (alias в vite.config):
     // WASM уходит отдельным файлом вместо base64 в бандле, −4 МБ к первой загрузке.
-    // У -compat нужен явный init(), у лёгкого пакета его нет — вызываем, если есть.
-    await (RAPIER as any).init?.()
+    // У -compat нужен явный init(), у лёгкого пакета его нет — читаем динамически без ворнинга Rollup.
+    const maybeInit = Reflect.get(RAPIER as object, 'init')
+    if (typeof maybeInit === 'function') await maybeInit.call(RAPIER)
     return new Physics()
   }
   constructor() {

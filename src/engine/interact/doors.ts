@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { batchStaticAssembly, humanDoorLeaf } from '../assemblies'
+import { apartmentDoorLeaf, interiorDoorLeaf } from '../assemblies/apartment-door'
 import { X } from '../ctx'
 import { doorMesh } from '../models'
 import { liftGateMesh } from '../models/props/lift-gate'
@@ -13,7 +14,16 @@ export { poseDoor, updateDoors } from './door-parts/motion'
 export { doorOpen } from './door-parts/state'
 
 export function spawnDoor(s: Spec, key: string) {
-  const mesh = s.mode === 'hinge' ? humanDoorLeaf(s.w, s.h) : s.gate && s.mode === 'up' ? liftGateMesh(s.w, s.h) : doorMesh(s.w, s.h)
+  const mesh =
+    s.mode === 'hinge'
+      ? s.variant === 'apartment'
+        ? apartmentDoorLeaf(s.w, s.h, s.aptLabel)
+        : s.variant === 'interior'
+          ? interiorDoorLeaf(s.w, s.h)
+          : humanDoorLeaf(s.w, s.h)
+      : s.gate && s.mode === 'up'
+        ? liftGateMesh(s.w, s.h)
+        : doorMesh(s.w, s.h)
   if (s.mode === 'hinge') batchStaticAssembly(mesh)
   mesh.position.set(s.x, s.y, s.z)
   mesh.rotation.y = s.ry

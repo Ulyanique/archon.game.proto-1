@@ -4,6 +4,51 @@
 /** Высота чистого пола квартиры игрока (2 × FLOOR_H = 6.4 м). */
 export const HOME_FLOOR_Y = 6.4
 
+/**
+ * Ось капитальной внутренней стены, отделяющей лестничную клетку от жилых квартир.
+ * Согласована с шагом навигационной сетки (колонка i=26 — площадка подъезда, i=27 — стена с проёмами дверей).
+ */
+export const HOME_STAIRWELL_WALL_X = -24.22
+
+/** Входная дверь квартиры №3 игрока (с лестничной площадки 3-го этажа в прихожую). */
+export const HOME_APT_DOOR = {
+  id: 'hub:entry:residential:apt3',
+  name: 'Дверь квартиры №3',
+  x: HOME_STAIRWELL_WALL_X,
+  y: HOME_FLOOR_Y,
+  z: 29.8,
+  w: 1.24,
+  h: 2.18,
+  ry: Math.PI / 2,
+  swing: 1,
+} as const
+
+/** Межкомнатная дверь санузла внутри квартиры №3. */
+export const HOME_BATH_DOOR = {
+  id: 'hub:entry:residential:apt3-bath',
+  name: 'Дверь санузла',
+  x: -23.08,
+  y: HOME_FLOOR_Y,
+  z: 24.06,
+  w: 1.12,
+  h: 2.12,
+  ry: 0,
+  swing: 1,
+} as const
+
+/** Входная дверь жилой секции соседей на 2-м этаже (прямо напротив площадки лестницы, ячейка navgrid j=16). */
+export const RESIDENTIAL_F2_DOOR = {
+  id: 'hub:entry:residential:apt2',
+  name: 'Дверь жилой секции №2',
+  x: HOME_STAIRWELL_WALL_X,
+  y: 3.2,
+  z: 24.0,
+  w: 1.24,
+  h: 2.18,
+  ry: -Math.PI / 2,
+  swing: 1,
+} as const
+
 /** Начальный домашний запас в личном ящике нового персонажа. */
 export const INITIAL_HOME_STASH: Record<string, number> = {
   d_water: 1,
@@ -11,45 +56,46 @@ export const INITIAL_HOME_STASH: Record<string, number> = {
   c_scrap: 2,
 }
 
-/** Точка появления нового персонажа: южная часть квартиры лицом в комнату и к выходу на лестницу. */
+/** Точка появления нового персонажа: в гостиной зоне с видом на всю квартиру, стол с Ордером №3-В, кухню и спальню. */
 export const HOME_SPAWN = {
-  x: -22.2,
+  x: -20.85,
   y: HOME_FLOOR_Y,
-  z: 28.8,
-  yaw: 0,
-  pitch: 0,
+  z: 28.65,
+  yaw: 0.28,
+  pitch: -0.04,
 } as const
 
-/** Точка пробуждения у своей койки после гибели и эвакуации домой. */
+/** Точка пробуждения у своей кровати после гибели и эвакуации домой. */
 export const HOME_RESPAWN = {
-  x: -22.0,
+  x: -20.65,
   y: HOME_FLOOR_Y,
-  z: 24.2,
-  yaw: Math.PI,
+  z: 25.45,
+  yaw: 2.25,
   pitch: 0,
 } as const
 
-/** Койка игрока в северо-восточном углу квартиры. */
+/** Кровать игрока изголовьем к глухому восточному простенку спальной зоны. */
 export const HOME_BED = {
-  x: -20.6,
+  x: -19.25,
   y: HOME_FLOOR_Y,
-  z: 22.6,
-} as const
-
-/** Личный стальной рундук у восточной стены квартиры. */
-export const HOME_STASH = {
-  x: -18.68,
-  y: HOME_FLOOR_Y,
-  z: 25.2,
+  z: 25.45,
   ry: -Math.PI / 2,
 } as const
 
-/** Спальное место и точка ожидания компаньона в квартире игрока. */
-export const HOME_COMPANION_SPOT = {
-  x: -25.6,
+/** Личный стальной рундук рядом с кроватью у восточной стены квартиры. */
+export const HOME_STASH = {
+  x: -18.62,
   y: HOME_FLOOR_Y,
-  z: 26.0,
-  yaw: -Math.PI / 2,
+  z: 26.68,
+  ry: -Math.PI / 2,
+} as const
+
+/** Место отдыха и ожидания компаньона у дивана в гостиной зоне квартиры. */
+export const HOME_COMPANION_SPOT = {
+  x: -20.45,
+  y: HOME_FLOOR_Y,
+  z: 29.45,
+  yaw: 0,
 } as const
 
 /** Старая точка появления у южных ворот — сохраняется для совместимости старых сейвов. */
@@ -61,9 +107,9 @@ export const LEGACY_GATE_SPAWN = {
   pitch: 0,
 } as const
 
-/** Проверяет, находится ли точка (на уровне стоп) внутри квартиры игрока на 3-м этаже жилблока. */
+/** Проверяет, находится ли точка (на уровне стоп) внутри квартиры игрока за входной стеной подъезда. */
 export function isPlayerInHome(x: number, feetY: number, z: number): boolean {
-  return x >= -29.8 && x <= -18.2 && z >= 21.2 && z <= 30.8 && Math.abs(feetY - HOME_FLOOR_Y) < 2.2
+  return x >= HOME_STAIRWELL_WALL_X && x <= -18.2 && z >= 21.2 && z <= 30.8 && Math.abs(feetY - HOME_FLOOR_Y) < 2.2
 }
 
 export interface ResidentialObstacle {
@@ -75,17 +121,30 @@ export interface ResidentialObstacle {
   sy: number
   sz: number
   ry: number
+  surface?: 'wood' | 'metal' | 'concrete'
 }
 
-/** Габариты дополнительной мебели квартир 2-го и 3-го этажей (общие для Rapier и navgrid). */
+/** Габариты мебели и сантехники 2-го и 3-го этажей (единый источник для Rapier и navgrid). */
 export const RESIDENTIAL_UPPER_OBSTACLES: readonly ResidentialObstacle[] = [
-  // 2-й этаж (квартира соседей — Марты Клин и Яна Вебера)
-  { id: 'res:f2:bed2', floorY: 3.2, x: -23.8, z: 22.6, sx: 1.2, sy: 0.72, sz: 2.1, ry: 0 },
-  { id: 'res:f2:lockers', floorY: 3.2, x: -18.82, z: 25.8, sx: 1.76, sy: 1.9, sz: 0.56, ry: -Math.PI / 2 },
-  { id: 'res:f2:parts', floorY: 3.2, x: -18.9, z: 28.1, sx: 0.65, sy: 0.38, sz: 0.6, ry: -Math.PI / 2 },
-  { id: 'res:f2:sink', floorY: 3.2, x: -20.2, z: 30.05, sx: 0.7, sy: 1.0, sz: 0.5, ry: Math.PI },
-  // 3-й этаж (квартира игрока — кв. 3)
-  { id: 'res:f3:lockers', floorY: 6.4, x: -18.82, z: 27.9, sx: 1.76, sy: 1.9, sz: 0.56, ry: -Math.PI / 2 },
-  { id: 'res:f3:sink', floorY: 6.4, x: -20.2, z: 30.05, sx: 0.7, sy: 1.0, sz: 0.5, ry: Math.PI },
-  { id: 'res:f3:plant', floorY: 6.4, x: -19.05, z: 29.95, sx: 0.38, sy: 0.56, sz: 0.38, ry: Math.PI },
+  // 2-й этаж (жилая секция соседей — Марты Клин и Яна Вебера)
+  { id: 'res:f2:bed1', floorY: 3.2, x: -19.25, z: 25.45, sx: 0.9, sy: 0.68, sz: 2.0, ry: -Math.PI / 2, surface: 'wood' },
+  { id: 'res:f2:bed2', floorY: 3.2, x: -19.25, z: 23.65, sx: 0.9, sy: 0.68, sz: 2.0, ry: -Math.PI / 2, surface: 'wood' },
+  { id: 'res:f2:table', floorY: 3.2, x: -22.05, z: 27.4, sx: 0.9, sy: 0.78, sz: 1.5, ry: 0, surface: 'wood' },
+  { id: 'res:f2:shelf', floorY: 3.2, x: -19.08, z: 21.48, sx: 1.6, sy: 1.7, sz: 0.42, ry: 0, surface: 'metal' },
+  { id: 'res:f2:lockers', floorY: 3.2, x: -23.84, z: 27.8, sx: 1.76, sy: 1.9, sz: 0.54, ry: Math.PI / 2, surface: 'metal' },
+  { id: 'res:f2:parts', floorY: 3.2, x: -18.62, z: 26.75, sx: 0.65, sy: 0.38, sz: 0.6, ry: -Math.PI / 2, surface: 'metal' },
+  { id: 'res:f2:sink', floorY: 3.2, x: -23.1, z: 30.35, sx: 0.7, sy: 1.0, sz: 0.5, ry: Math.PI, surface: 'metal' },
+
+  // 3-й этаж — Квартира №3 игрока
+  { id: 'res:f3:bed', floorY: HOME_FLOOR_Y, x: HOME_BED.x, z: HOME_BED.z, sx: 0.9, sy: 0.68, sz: 2.0, ry: HOME_BED.ry, surface: 'wood' },
+  { id: 'res:f3:shelf', floorY: HOME_FLOOR_Y, x: -19.08, z: 21.48, sx: 1.6, sy: 1.7, sz: 0.42, ry: 0, surface: 'metal' },
+  { id: 'res:f3:lockers', floorY: HOME_FLOOR_Y, x: -21.58, z: 22.55, sx: 1.76, sy: 1.9, sz: 0.54, ry: Math.PI / 2, surface: 'metal' },
+  { id: 'res:f3:kitchen', floorY: HOME_FLOOR_Y, x: -23.82, z: 25.68, sx: 2.86, sy: 1.0, sz: 0.6, ry: Math.PI / 2, surface: 'wood' },
+  { id: 'res:f3:stove', floorY: HOME_FLOOR_Y, x: -23.76, z: 26.86, sx: 0.92, sy: 0.88, sz: 0.72, ry: Math.PI / 2, surface: 'metal' },
+  { id: 'res:f3:table', floorY: HOME_FLOOR_Y, x: -22.05, z: 26.55, sx: 0.9, sy: 0.78, sz: 1.5, ry: 0, surface: 'wood' },
+  { id: 'res:f3:sofa', floorY: HOME_FLOOR_Y, x: -19.32, z: 30.32, sx: 1.88, sy: 0.82, sz: 0.84, ry: Math.PI, surface: 'wood' },
+  { id: 'res:f3:side-table', floorY: HOME_FLOOR_Y, x: -18.5, z: 29.52, sx: 0.48, sy: 0.62, sz: 0.48, ry: 0, surface: 'wood' },
+  { id: 'res:f3:entryway', floorY: HOME_FLOOR_Y, x: -22.95, z: 30.56, sx: 1.06, sy: 0.52, sz: 0.38, ry: Math.PI, surface: 'wood' },
+  { id: 'res:f3:bath-wc', floorY: HOME_FLOOR_Y, x: -23.09, z: 21.72, sx: 0.46, sy: 0.78, sz: 0.66, ry: 0, surface: 'concrete' },
+  { id: 'res:f3:bath-sink', floorY: HOME_FLOOR_Y, x: -22.28, z: 23.18, sx: 0.7, sy: 1.0, sz: 0.5, ry: -Math.PI / 2, surface: 'metal' },
 ]

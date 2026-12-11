@@ -1,3 +1,4 @@
+import { buildResidentialApartments } from './building-parts/apartments'
 import { buildEntrance } from './building-parts/entrance'
 import { buildPlacement } from './building-parts/placement'
 import { buildRoof } from './building-parts/roof'
@@ -27,6 +28,7 @@ export function upgradeBuildings(ctx: HubContext) {
     buildRoof(building)
     buildUtilities(building)
     buildEntrance(building)
+    buildResidentialApartments(building)
     buildPlacement(building)
   }
 }
