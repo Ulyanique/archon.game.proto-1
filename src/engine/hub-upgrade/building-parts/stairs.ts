@@ -99,8 +99,16 @@ export function buildStairs(ctx: BuildingContext) {
       { rx: dir * tilt, hidden: true },
     )
     // Центральный поручень марша: наклонный стальной профиль, частые стойки и деревянная накладка.
-    box(p.midX, base + p.rise / 2 + 1.05, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
-    box(p.midX, base + p.rise / 2 + 1.09, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    const railY = base + p.rise / 2 + 1.09
+    const railEndExtension = 0.05 // the wood cap slightly overhangs the last tread
+    box(p.midX, railY - 0.04, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(p.midX, railY, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    // Close both exposed ends with small end-grain pieces; keep the sloping run intact.
+    for (const end of [-1, 1]) {
+      const z = midZ + end * Math.cos(tilt) * (slope / 2 + railEndExtension)
+      const y = railY - end * dir * Math.sin(tilt) * (slope / 2 + railEndExtension)
+      box(p.midX, y, z, 0.072, 0.032, 0.04, 'wood', { rx: dir * tilt, solid: false })
+    }
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
       const z = foot - dir * t * p.run
@@ -117,8 +125,14 @@ export function buildStairs(ctx: BuildingContext) {
     // отнесён к стене жилой секции, а не дублирует центральный поручень.
     const wallAnchorX = west ? p.x0 + 0.06 : p.x1 - 0.06
     const wallRailX = west ? p.x0 + 0.28 : p.x1 - 0.28
-    box(wallRailX, base + p.rise / 2 + 1.05, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
-    box(wallRailX + 0.008, base + p.rise / 2 + 1.09, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    const outerRailY = base + p.rise / 2 + 1.09
+    box(wallRailX, outerRailY - 0.04, midZ, 0.035, 0.035, slope + 0.08, 'metal', { rx: dir * tilt, solid: false })
+    box(wallRailX + 0.008, outerRailY, midZ, 0.07, 0.03, slope + 0.1, 'wood', { rx: dir * tilt, solid: false })
+    for (const end of [-1, 1]) {
+      const z = midZ + end * Math.cos(tilt) * (slope / 2 + railEndExtension)
+      const y = outerRailY - end * dir * Math.sin(tilt) * (slope / 2 + railEndExtension)
+      box(wallRailX + 0.008, y, z, 0.072, 0.032, 0.04, 'wood', { rx: dir * tilt, solid: false })
+    }
     for (let i = 0; i <= 8; i++) {
       const t = i / 8
       const z = foot - dir * t * p.run
@@ -128,6 +142,11 @@ export function buildStairs(ctx: BuildingContext) {
       const inWestWindow = west && ((z > 27.85 && z < 29.35) || (z > 22.65 && z < 24.15))
       const bracketWidth = Math.abs(wallRailX - wallAnchorX)
       if (!inWestWindow) box((wallAnchorX + wallRailX) / 2, postY + 0.31, z, bracketWidth, 0.035, 0.035, 'metal', { solid: false })
+    }
+    if (flight < p.flights - 1) {
+      // A short level splice softens the center-rail handoff at the switchback.
+      const landingZ = west ? p.zHigh : p.zLow
+      box(p.midX, base + p.rise + 1.09, landingZ, 0.07, 0.03, 0.16, 'wood', { solid: false })
     }
   }
   // Ограждение проёма со стороны этажа: дыра в плите не должна становиться
