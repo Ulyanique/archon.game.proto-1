@@ -4,6 +4,7 @@ import { bus, hasPerk, setFlag } from '../../game/logic'
 import { derived } from '../../game/rules'
 import { G, useGame } from '../../game/store'
 import { audio } from '../audio'
+import { cameraTrauma } from '../camera-trauma'
 import { X } from '../ctx'
 
 export function damagePlayer(dmg: number, from?: THREE.Vector3, environmental = false) {
@@ -32,6 +33,7 @@ export function damagePlayer(dmg: number, from?: THREE.Vector3, environmental = 
     if (!s.bleeding) s.note('Кровотечение!', 'bad')
   }
   useGame.setState(upd)
+  cameraTrauma.add(Math.min(0.55, 0.12 + final / 180))
   bus.emit('hurt', final, from)
   audio.sfx('hurt')
 }

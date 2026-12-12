@@ -15,12 +15,15 @@ import { audio, type AudioState } from '../audio'
 import { homeRoomAt } from '../../game/home'
 import { updateHomeFixtureEffects } from '../home/fixtures'
 import { X, updateFx } from '../ctx'
+import { cameraTrauma } from '../camera-trauma'
 import type { Engine } from '../engine'
 import { renderProps, updateTerminalsGlow } from '../interact'
 import { mat } from '../materials'
 import { noise2, smooth } from '../noise'
-import { currentWeapon, down, eyeOffset, updateViewModel } from '../player'
+import { currentWeapon, eyeOffset, updateViewModel } from '../player'
 import { radAt, siteAt } from '../terrain'
+const cameraShakeOffset = new THREE.Vector3()
+
 export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolean): void {
   const s = G()
   const P = X.player
@@ -34,6 +37,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   // Покачивание и крен камеры — главный источник укачивания. Их отключает и
   // настройка «без тряски», и системная prefers-reduced-motion.
   const still = s.settings.noShake || motionPrefs.reduced
+  const shake = cameraTrauma.update(dt, !still)
   const bob = P.moving && !still ? Math.sin(P.legT * 1.0) * (P.sprint ? 0.045 : 0.025) : 0
   const w = currentWeapon()
   cam.position.set(px, py + this.eyeY + bob, pz)
@@ -45,7 +49,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     cam.rotation.set(
       P.pitch + P.recoil * 0.012,
       P.yaw,
-      (P.moving && !still ? Math.cos(P.legT * 0.5) * 0.004 : 0) + (down('crouch') ? 0 : 0),
+      P.moving && !still ? Math.cos(P.legT * 0.5) * 0.004 : 0,
       'YXZ',
     )
   // FOV
@@ -55,6 +59,8 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   cam.updateProjectionMatrix()
   renderVehicles(alpha)
   vehicleCamera(cam, alpha)
+  cam.rotateZ(shake.roll)
+  cam.position.add(cameraShakeOffset.set(shake.x, shake.y, 0).applyQuaternion(cam.quaternion))
   // игровые объекты
   for (const a of X.actors) a.render(alpha, dt)
   renderProps(alpha)
