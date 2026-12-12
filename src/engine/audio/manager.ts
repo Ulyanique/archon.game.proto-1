@@ -18,6 +18,7 @@ import * as THREE from 'three'
 import type { Settings } from '../../game/store'
 import { type FootstepGait, type FootstepSurface } from '../surfaces'
 import { type AudioState } from './levels'
+import { AudioCueGate } from './voice-gate'
 
 export class AudioManager {
   ctx!: AudioContext
@@ -33,6 +34,8 @@ export class AudioManager {
   revSend!: GainNode
   noiseBuf!: AudioBuffer
   g: Record<string, GainNode> = {}
+  /** @internal Prevents dense combat cues from allocating unbounded one-shot voices. */
+  readonly cueGate = new AudioCueGate(48)
   step16 = 0
   nextT = 0
   timer: any = 0
