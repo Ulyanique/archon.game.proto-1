@@ -15,6 +15,18 @@ import { updateBedQuilt } from '../src/engine/home/cloth-simulation'
 import { buildBathroomFixtures, buildWindowCurtains } from '../src/engine/home/props'
 import { mat } from '../src/engine/materials'
 import { bedStitch, bedTextile, linen } from '../src/engine/assemblies/resources'
+import { cellular2Periodic } from '../src/engine/noise/cellular'
+
+// Процедурные cellular-поля остаются детерминированными и бесшовными при повторе текстуры.
+{
+  const sample = cellular2Periodic(2.375, 6.125, 8, 8, 0x51a7)
+  assert.equal(sample, cellular2Periodic(2.375, 6.125, 8, 8, 0x51a7))
+  assert.equal(sample, cellular2Periodic(10.375, -1.875, 8, 8, 0x51a7))
+  assert.notEqual(sample, cellular2Periodic(2.375, 6.125, 8, 8, 0x51a8))
+  assert.ok(sample >= 0 && sample <= 1)
+  assert.throws(() => cellular2Periodic(0, 0, 0, 8), RangeError)
+}
+console.log('ok   процедурный cellular-шум детерминирован и бесшовен')
 
 // Домашние модели сохраняют читаемую составную форму после статической сборки.
 {
