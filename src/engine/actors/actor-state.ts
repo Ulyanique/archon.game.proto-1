@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { ActorHitResponse } from './actor-hit-response'
 // Только внутреннее состояние; экземпляр не делится между сущностями.
 export class ActorRuntime {
   coverFrom = new THREE.Vector3()
+  readonly hitResponse = new ActorHitResponse()
 
   routineBlend = 0
 

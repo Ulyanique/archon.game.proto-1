@@ -15,6 +15,9 @@ export function ActorHit(
   momentum: number,
 ): void {
   if (this.dead) return
+  // A brief render-only spring, pushed away from the incoming hit. Physical state is untouched.
+  const responseStrength = Math.min(0.14, Math.sqrt(Math.max(0, momentum)) * 0.012)
+  this.runtime.hitResponse.kick(-dir.x, -dir.z, responseStrength)
   this.hp -= dmg
   this.lastHurt = X.now
   if (part === 'legs') this.slow = 6

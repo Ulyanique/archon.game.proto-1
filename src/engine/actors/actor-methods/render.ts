@@ -32,5 +32,8 @@ export function ActorRender(this: Actor, alpha: number, dt: number): void {
   } else if (m.kind === 'drone') {
     g.position.y += Math.sin(X.now * 2 + this.pos.x) * 0.08
   }
+  const hitOffset = this.runtime.hitResponse.update(dt)
+  g.position.x += hitOffset.x
+  g.position.z += hitOffset.z
   this.dist = this.pos.distanceTo(X.player.pos)
 }
