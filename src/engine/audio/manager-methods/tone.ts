@@ -1,4 +1,5 @@
 import type { AudioManager } from '../manager'
+import { trackOneShot } from './voice-lifecycle'
 export function AudioManagerTone(
   this: AudioManager,
   dest: AudioNode,
@@ -20,6 +21,7 @@ export function AudioManagerTone(
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
   o.connect(g)
   g.connect(dest)
+  trackOneShot(dest, o, [g])
   o.start(t)
   o.stop(t + dur + 0.05)
 }

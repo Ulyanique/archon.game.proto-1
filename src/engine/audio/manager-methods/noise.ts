@@ -1,4 +1,5 @@
 import type { AudioManager } from '../manager'
+import { trackOneShot } from './voice-lifecycle'
 export function AudioManagerNoise(
   this: AudioManager,
   dest: AudioNode,
@@ -24,6 +25,7 @@ export function AudioManagerNoise(
   s.connect(fl)
   fl.connect(g)
   g.connect(dest)
+  trackOneShot(dest, s, [fl, g])
   s.start(t, Math.random())
   s.stop(t + dur + 0.05)
 }
