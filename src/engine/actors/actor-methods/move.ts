@@ -1,5 +1,6 @@
 import { X } from '../../ctx'
 import { isWalkable, navLevelAt } from '../../navgrid'
+import { updateActorSpatialIndex } from '../spatial-index'
 import type { Actor } from '../actor'
 export function ActorMove(this: Actor, dx: number, dz: number, speed: number, dt: number, fly = false, precise = false): void {
   // мягкий запрет идти в непроходимую точку — только для «свободного» движения:
@@ -31,6 +32,7 @@ export function ActorMove(this: Actor, dx: number, dz: number, speed: number, dt
   this.pos.x += m.x
   this.pos.y += m.y
   this.pos.z += m.z
+  updateActorSpatialIndex(this)
   this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + this.cOff, z: this.pos.z })
   this.speedNow = Math.hypot(m.x, m.z) / dt
 }

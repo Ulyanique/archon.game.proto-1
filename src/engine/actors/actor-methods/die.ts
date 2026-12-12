@@ -4,6 +4,7 @@ import { audio } from '../../audio'
 import { makeCorpse, onKill } from '../../combat'
 import { X, flashLight, sparks } from '../../ctx'
 import type { Actor } from '../actor'
+import { invalidateActorSpatialIndex } from '../spatial-index'
 import { _a } from '../actor-resources'
 export function ActorDie(this: Actor, dir: THREE.Vector3, momentum: number, by: string): void {
   this.dead = true
@@ -17,7 +18,10 @@ export function ActorDie(this: Actor, dir: THREE.Vector3, momentum: number, by: 
   onKill(this, by)
   X.phys.removeBody(this.body)
   const i = X.actors.indexOf(this)
-  if (i >= 0) X.actors.splice(i, 1)
+  if (i >= 0) {
+    X.actors.splice(i, 1)
+    invalidateActorSpatialIndex()
+  }
   if (this.def?.kind === 'drone') this.vy = 0
   if (this.def?.kind === 'turret') {
     X.scene.remove(this.group)

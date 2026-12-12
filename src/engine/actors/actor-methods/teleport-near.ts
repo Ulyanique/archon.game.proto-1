@@ -1,5 +1,6 @@
 import { X } from '../../ctx'
 import { isWalkable, navLevelAt } from '../../navgrid'
+import { updateActorSpatialIndex } from '../spatial-index'
 import type { Actor } from '../actor'
 export function ActorTeleportNear(this: Actor): void {
   const P = X.player
@@ -30,6 +31,7 @@ export function ActorTeleportNear(this: Actor): void {
   }
   const ty = lvl > 0 ? P.pos.y - 0.85 : P.pos.y + 0.3
   this.pos.set(tx, ty, tz)
+  updateActorSpatialIndex(this)
   this.prev.copy(this.pos)
   this.vy = 0
   this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + this.cOff, z: this.pos.z })

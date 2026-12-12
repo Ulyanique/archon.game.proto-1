@@ -7,6 +7,7 @@ import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { stepPropLogic, syncProps, updateDoors, updateLifts, updateSecrets } from '../interact'
 import { stepPlayer } from '../player'
+import { rebuildActorSpatialIndex } from '../actors/spatial-index'
 export function EngineFixedStep(this: Engine, dt: number): void {
   X.now += dt
   updateLifts(dt)
@@ -29,6 +30,7 @@ export function EngineFixedStep(this: Engine, dt: number): void {
     if (dmg) damagePlayer(dmg, undefined, true)
   }
   const P = X.player
+  rebuildActorSpatialIndex(X.actors)
   for (const a of X.actors) {
     const dx = a.pos.x - P.pos.x,
       dy = a.pos.y - P.pos.y,

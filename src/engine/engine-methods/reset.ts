@@ -8,6 +8,7 @@ import { clearBuggy, resetBuggy } from '../vehicles/buggy'
 import { G, useGame } from '../../game/store'
 import { spawnCompanion } from '../actors'
 import { X } from '../ctx'
+import { clearActorSpatialIndex } from '../actors/spatial-index'
 import type { Engine } from '../engine'
 import { WorldEvents } from '../events'
 import { navReset } from '../navgrid'
@@ -25,6 +26,7 @@ export function EngineReset(
   X.world.clearAll()
   for (const a of [...X.actors]) a.dispose()
   X.actors = []
+  clearActorSpatialIndex()
   X.interactables = []
   for (const prop of [...X.props]) removeProp(prop)
   X.projectiles.forEach((q) => X.scene.remove(q.mesh))

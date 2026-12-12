@@ -4,6 +4,7 @@ import { derived } from '../../../game/rules'
 import { G, useGame } from '../../../game/store'
 import { audio } from '../../audio'
 import { X } from '../../ctx'
+import { updateActorSpatialIndex } from '../spatial-index'
 import { doorOpen } from '../../interact/doors'
 import type { Actor } from '../actor'
 import { _a, _b } from '../actor-resources'
@@ -95,6 +96,7 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
     const hd = Math.hypot(this.pos.x - HOME_COMPANION_SPOT.x, this.pos.z - HOME_COMPANION_SPOT.z)
     if (hd > 95) {
       this.pos.set(HOME_COMPANION_SPOT.x, HOME_COMPANION_SPOT.y, HOME_COMPANION_SPOT.z)
+      updateActorSpatialIndex(this)
       this.prev.copy(this.pos)
       this.yaw = HOME_COMPANION_SPOT.yaw
       this.body.setTranslation({ x: this.pos.x, y: this.pos.y + this.cOff, z: this.pos.z }, true)

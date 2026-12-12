@@ -4,6 +4,7 @@ import { spawnMineWorksite } from '../subsurface/worksite'
 import * as THREE from 'three'
 import { G } from '../../game/store'
 import { X } from '../ctx'
+import { clearActorSpatialIndex } from '../actors/spatial-index'
 import type { Engine } from '../engine'
 import { DYN, MAX_LIGHTS } from '../engine-config'
 import type { Chunk } from '../world/chunk'
@@ -52,6 +53,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.vmCam = vmCam
   X.props = []
   X.actors = []
+  clearActorSpatialIndex()
   X.interactables = []
   X.projectiles = []
   X.noises = []

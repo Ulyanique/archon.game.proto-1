@@ -3,6 +3,7 @@ import { openDialogue } from '../../../game/logic'
 import { G } from '../../../game/store'
 import { NPCS } from '../../../game/story'
 import { X } from '../../ctx'
+import { invalidateActorSpatialIndex } from '../spatial-index'
 import { humanoid } from '../../models'
 import { Actor } from '../actor'
 
@@ -42,6 +43,7 @@ export function removeCompanion() {
     if (a.kind === 'companion') {
       a.dispose()
       X.actors.splice(X.actors.indexOf(a), 1)
+      invalidateActorSpatialIndex()
     }
   X.interactables = X.interactables.filter((i) => i.id !== 'talk:kira_c')
 }

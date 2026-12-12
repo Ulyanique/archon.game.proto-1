@@ -1,4 +1,5 @@
 import { X } from '../../ctx'
+import { invalidateActorSpatialIndex } from '../spatial-index'
 import { type ActorModel } from '../../models'
 import { RAPIER } from '../../physics'
 import { Actor } from '../actor'
@@ -46,6 +47,7 @@ export function makeActor(
   a.col = col
   X.scene.add(a.group)
   X.actors.push(a)
+  invalidateActorSpatialIndex()
   counter++
   return a
 }
