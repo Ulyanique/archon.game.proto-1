@@ -1,4 +1,4 @@
-import { HOME_BED, HOME_FLOOR_Y } from '../../../game/home'
+import { HOME_FLOOR_Y } from '../../../game/home'
 import { FLOOR_H } from '../../hub-layout'
 import type { B } from '../builder'
 
@@ -25,9 +25,9 @@ export function buildHubResidential(b: B) {
   b.ceilLamp(-21.2, 26.0, y2 + FLOOR_H - 0.54, 'amber')
   b.ceilLamp(-25.6, 23.8, y2 + FLOOR_H - 0.54, 'hub')
 
-  // 3-й этаж: Квартира №3 игрока (спальня, кухня-столовая, гостиная) + свет площадки подъезда
+  // 3-й этаж: Квартира №3 игрока. Детализированная кровать добавляется отдельной сборкой
+  // в furnishing.ts; не создаём здесь второй базовый bed-меш поверх неё.
   const y3 = HOME_FLOOR_Y
-  b.furn('bed', HOME_BED.x, HOME_BED.z, y3, HOME_BED.ry)
   b.furn('shelf', -19.08, 21.48, y3, 0)
   b.furn('stove', -23.76, 26.86, y3, Math.PI / 2)
   b.furn('table', -22.05, 26.55, y3, Math.PI / 2)

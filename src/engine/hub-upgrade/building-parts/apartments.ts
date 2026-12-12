@@ -194,7 +194,7 @@ export function buildResidentialApartments(ctx: BuildingContext) {
     bathEastX - partT / 2 - xAptMin - 0.01,
     0.014,
     bathSouthZ - partT / 2 - zMin - 0.01,
-    'castConcrete',
+    'bathTile',
     { solid: false, tile: 1.2 },
   )
 
@@ -216,7 +216,7 @@ export function buildResidentialApartments(ctx: BuildingContext) {
   const bathInZ1 = bathSouthZ - partT / 2
   const tileH = 1.92
   // Северная стена санузла: кафель внизу + штукатурка вверху + разделительный бордюр
-  box((bathInX0 + bathInX1) / 2, f3Y + tileH / 2, bathInZ0, bathInX1 - bathInX0, tileH, 0.024, 'castConcrete', {
+  box((bathInX0 + bathInX1) / 2, f3Y + tileH / 2, bathInZ0, bathInX1 - bathInX0, tileH, 0.024, 'bathTile', {
     solid: false,
     tile: 0.9,
   })
@@ -234,14 +234,14 @@ export function buildResidentialApartments(ctx: BuildingContext) {
     solid: false,
   })
   // Восточная и западная стены санузла: кафельная панель до 1.92 м с бордюром
-  box(bathInX1 - 0.01, f3Y + tileH / 2, (bathInZ0 + bathInZ1) / 2, 0.018, tileH, bathInZ1 - bathInZ0, 'castConcrete', {
+  box(bathInX1 - 0.01, f3Y + tileH / 2, (bathInZ0 + bathInZ1) / 2, 0.018, tileH, bathInZ1 - bathInZ0, 'bathTile', {
     solid: false,
     tile: 0.9,
   })
   box(bathInX1 - 0.018, f3Y + tileH + 0.012, (bathInZ0 + bathInZ1) / 2, 0.012, 0.028, bathInZ1 - bathInZ0, 'dark', {
     solid: false,
   })
-  box(bathInX0 + 0.01, f3Y + tileH / 2, (bathInZ0 + bathInZ1) / 2, 0.018, tileH, bathInZ1 - bathInZ0, 'castConcrete', {
+  box(bathInX0 + 0.01, f3Y + tileH / 2, (bathInZ0 + bathInZ1) / 2, 0.018, tileH, bathInZ1 - bathInZ0, 'bathTile', {
     solid: false,
     tile: 0.9,
   })

@@ -2,13 +2,12 @@ import * as THREE from 'three'
 import { HOME_BED, HOME_FLOOR_Y, HOME_STAIRWELL_WALL_X, RESIDENTIAL_UPPER_OBSTACLES } from '../../game/home'
 import { G, useGame } from '../../game/store'
 import { spawnNpc } from '../actors'
-import { Parts, batchStaticAssembly, kitMesh } from '../assemblies'
-import { label } from '../assemblies/label'
-import { linen } from '../assemblies/resources'
+import { kitMesh } from '../assemblies'
 import { audio } from '../audio'
 import { X } from '../ctx'
 import { FLOOR_H } from '../hub-layout'
 import { addInteract, objs } from '../interact/registry'
+import { buildFloorRug, buildFloorSigns, buildWardenDesk, buildWindowPlant } from './residential-objects'
 import { mat } from '../materials'
 import { furnitureMesh } from '../models'
 import {
@@ -21,7 +20,7 @@ import {
   buildMartaBedDetails,
   buildStoveDetails,
   buildTominListeningShelf,
-} from './apartment-details'
+} from './details'
 import {
   buildBathroomFixtures,
   buildEntryMirrorAndSwitch,
@@ -31,69 +30,17 @@ import {
   buildLivingSofaAndTable,
   buildTableOrderProps,
   buildWindowCurtains,
-} from './apartment-props'
+} from './props'
 import {
   buildHearthFuelSet,
   buildLobbyFinish,
   buildLobbyMailboxes,
   buildResidentialRiser,
-  buildStairwellBulkhead,
-  buildWardenParcel,
   buildSecondFloorDetails,
+  buildStairwellBulkhead,
   buildWardenNoticeBoard,
-} from './stairwell-props'
-
-function buildWardenDesk() {
-  const p = new Parts()
-  const wood = mat('wood')
-  const steel = mat('metal')
-  const dark = mat('dark')
-  p.box('desk-top', wood, [1.06, 0.05, 0.52], [0, 0.96, 0])
-  p.box('desk-riser', wood, [1.04, 0.14, 0.16], [0, 1.05, -0.17])
-  for (const sx of [-0.47, 0.47]) {
-    for (const sz of [-0.21, 0.21]) p.box('desk-leg', steel, [0.05, 0.94, 0.05], [sx, 0.47, sz])
-  }
-  p.box('ledger-cover', dark, [0.34, 0.025, 0.24], [-0.08, 1.0, 0.04], [0, 0.12, 0])
-  p.box('ledger-pages', linen, [0.31, 0.02, 0.21], [-0.08, 1.015, 0.04], [0, 0.12, 0])
-  p.cylinder('ink-cup', steel, 0.032, 0.08, [0.28, 1.02, -0.04])
-  p.box('warden-sign', label('ВАХТА · ДОМОВАЯ КНИГА'), [0.68, 0.12, 0.012], [0, 1.48, -0.25])
-  batchStaticAssembly(p.g)
-  return p.g
-}
-
-function buildWindowPlant() {
-  const p = new Parts()
-  const wood = mat('wood')
-  const foliage = mat('green')
-  p.box('stool-top', wood, [0.34, 0.035, 0.34], [0, 0.34, 0])
-  for (const sx of [-0.12, 0.12]) {
-    for (const sz of [-0.12, 0.12]) p.box('stool-leg', wood, [0.035, 0.33, 0.035], [sx, 0.165, sz])
-  }
-  p.cylinder('tin-pot', mat('rust'), 0.11, 0.18, [0, 0.44, 0])
-  p.box('leaf-cluster-a', foliage, [0.22, 0.16, 0.08], [0, 0.58, 0], [0.15, 0.4, 0])
-  p.box('leaf-cluster-b', foliage, [0.08, 0.18, 0.22], [0, 0.6, 0], [-0.1, 0.3, 0.12])
-  batchStaticAssembly(p.g)
-  return p.g
-}
-
-function buildFloorRug(w: number, d: number, stripeMat: string) {
-  const p = new Parts()
-  p.box('rug-base', mat('cloth'), [w, 0.01, d], [0, 0.005, 0])
-  p.box('rug-stripe-n', mat(stripeMat as any), [w - 0.16, 0.012, 0.12], [0, 0.006, -d / 2 + 0.16])
-  p.box('rug-stripe-s', mat(stripeMat as any), [w - 0.16, 0.012, 0.12], [0, 0.006, d / 2 - 0.16])
-  batchStaticAssembly(p.g)
-  return p.g
-}
-
-function buildFloorSigns() {
-  const p = new Parts()
-  const wallFace = HOME_STAIRWELL_WALL_X - 0.105
-  p.box('sign-f1', label('1 ЭТАЖ · ВАХТА И ОБЩАЯ ПЕЧЬ'), [0.64, 0.11, 0.012], [-26.1, 2.15, 29.85], [0, Math.PI / 2, 0])
-  p.box('sign-f2', label('2 ЭТАЖ · СЕКЦИЯ ЖИЛЬЦОВ'), [0.64, 0.11, 0.012], [wallFace, FLOOR_H + 2.28, 25.1], [0, -Math.PI / 2, 0])
-  p.box('sign-f3', label('3 ЭТАЖ · КВАРТИРА №3'), [0.64, 0.11, 0.012], [wallFace, HOME_FLOOR_Y + 2.28, 27.65], [0, -Math.PI / 2, 0])
-  batchStaticAssembly(p.g)
-  return p.g
-}
+  buildWardenParcel,
+} from './stairwell'
 
 /** Добавляет индивидуальное убранство 1–3 этажей, домовые записи и жильцов Корпуса 2. */
 export function spawnResidentialContent(key: string) {

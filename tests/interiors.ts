@@ -9,6 +9,68 @@ import { siteSpecsFor, type Spec } from '../src/engine/sites'
 import { Engine } from '../src/engine/engine'
 import { X } from '../src/engine/ctx'
 import { G } from '../src/game/store'
+import { disposeAssembly, kitMesh } from '../src/engine/assemblies'
+import { buildBedDetails } from '../src/engine/home/details'
+import { updateBedQuilt } from '../src/engine/home/cloth-simulation'
+import { buildBathroomFixtures, buildWindowCurtains } from '../src/engine/home/props'
+import { mat } from '../src/engine/materials'
+import { bedStitch, bedTextile, linen } from '../src/engine/assemblies/resources'
+
+// Домашние модели сохраняют читаемую составную форму после статической сборки.
+{
+  const tile = mat('bathTile') as THREE.MeshStandardMaterial
+  assert.ok(tile.map && tile.bumpMap && tile.roughnessMap, 'плитка должна иметь цвет, микрорельеф и roughness-карту')
+  assert.ok(tile.roughness > 0.3 && tile.roughness < 0.6 && tile.metalness < 0.05)
+  const bath = buildBathroomFixtures()
+  const bathParts = bath.userData.parts as string[]
+  assert.ok(bathParts.includes('wc-bowl-shell') && bathParts.includes('wc-seat-ring') && bathParts.includes('wc-water-surface'))
+  assert.ok(bathParts.includes('shower-curtain-pleated'), 'штора должна оставаться отдельной объёмной моделью со складками')
+  assert.ok(bath.children.some((o) => o instanceof THREE.Mesh && (o.geometry.getAttribute('position')?.count ?? 0) > 500), 'сборка ванной должна сохранить детальную геометрию')
+  disposeAssembly(bath)
+  assert.ok(bedTextile.map && bedTextile.bumpMap && bedTextile.map !== linen.map, 'покрывало должно иметь собственную карту стёжки и микрорельефа')
+  assert.ok(bedStitch.color.getHex() !== bedTextile.color.getHex(), 'нитка должна быть немного темнее ткани')
+  const bed = buildBedDetails()
+  assert.ok((bed.userData.parts as string[]).includes('quilted-cover'))
+  assert.ok((bed.userData.parts as string[]).includes('bed-slat'), 'матрас должен лежать на реальных поперечных рейках каркаса')
+  assert.ok(!(bed.userData.parts as string[]).includes('bed-skirt-side'), 'не должно оставаться неподдержанной декоративной юбки')
+  assert.ok((bed.userData.parts as string[]).includes('mattress-shell'))
+  assert.ok((bed.userData.parts as string[]).includes('headboard-upholstery'))
+  assert.ok((bed.userData.parts as string[]).includes('bed-side-rail'), 'боковые рейки должны связывать изголовье с изножьем и поддерживать матрас')
+  assert.ok((bed.userData.parts as string[]).includes('pillow-left') && (bed.userData.parts as string[]).includes('pillow-right'))
+  const quilt = bed.getObjectByName('quilted-cover') as THREE.Mesh
+  assert.ok(quilt?.isMesh && quilt.userData.restingFabricSurface, 'покрывало должно быть отдельной детальной тканевой поверхностью в устойчивом покое')
+  const quiltPositions = quilt.geometry.getAttribute('position').array as Float32Array
+  const quiltSurfaceVertices = 27 * 29
+  assert.equal(quiltPositions.length / 3, quiltSurfaceVertices * 2, 'покрывало должно иметь закрытый верх и мягкую подкладку')
+  const initial = quiltPositions.slice()
+  const bedScene = new THREE.Scene()
+  bedScene.add(bed)
+  for (let i = 0; i < 30; i++) updateBedQuilt(0.05)
+  assert.deepEqual(quiltPositions, initial, 'не потревоженное покрывало не должно самопроизвольно шевелиться')
+  assert.ok(quiltPositions.every(Number.isFinite), 'геометрия ткани остаётся численно устойчивой')
+  for (let vertex = 0; vertex < quiltPositions.length / 3; vertex++) {
+    const i = vertex * 3
+    assert.ok(quiltPositions[i + 1] >= 0.035, 'ткань не проваливается сквозь пол')
+    if (vertex < quiltSurfaceVertices && Math.abs(quiltPositions[i]) <= 0.44) {
+      assert.ok(quiltPositions[i + 1] >= 0.772, 'верх покрывала над матрасом не проваливается сквозь его поверхность')
+    }
+  }
+  const centerVertex = 14 * 27 + 13
+  const centerNode = centerVertex * 3 + 1
+  assert.ok(quiltPositions[centerNode] >= 0.773, `ткань не проваливается сквозь поверхность матраса: y=${quiltPositions[centerNode]}`)
+  assert.ok(Math.abs(quiltPositions[centerNode] - quiltPositions[(centerVertex + quiltSurfaceVertices) * 3 + 1] - 0.016) < 1e-5, 'у покрывала есть непрерывная мягкая толщина')
+  bedScene.remove(bed)
+  updateBedQuilt(1 / 60)
+  disposeAssembly(bed)
+  const curtains = buildWindowCurtains(1.5)
+  assert.ok((curtains.userData.parts as string[]).includes('drape-upper-pleated'))
+  assert.ok((curtains.userData.parts as string[]).includes('drape-lower-pleated'))
+  disposeAssembly(curtains)
+  const sink = kitMesh('sink', 1)
+  assert.ok(sink.getObjectByName('basin-shell'), 'умывальник должен быть полой керамической чашей')
+  assert.ok(sink.getObjectByName('faucet-spout-segment') && sink.getObjectByName('tap-lever'))
+}
+console.log('ok   плиточный finish, полая керамическая раковина, мягкие складки штор и постельные модели собираются')
 
 // Проверяем именно сборку чанка, не отдельно существующий furnitureMesh.
 for (const [cx, cz] of [[0, 0], [5, -3], [-5, 3]]) {

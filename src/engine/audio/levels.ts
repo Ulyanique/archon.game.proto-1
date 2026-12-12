@@ -4,6 +4,9 @@ export interface AudioState {
   night: number
   rad: number
   indoor: boolean
+  /** A room-specific acoustic cue for the player's apartment. */
+  homeRoom?: 'bedroom' | 'bathroom'
+  homeShower?: boolean
   zone: 'wild' | 'settlement' | 'archon'
   hp: number
   moving: boolean

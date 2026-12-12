@@ -107,6 +107,14 @@ export const LEGACY_GATE_SPAWN = {
   pitch: 0,
 } as const
 
+/** Функциональные комнаты квартиры №3, используемые в том числе для акустики. */
+export type HomeRoom = 'bedroom' | 'bathroom'
+export function homeRoomAt(x: number, z: number): HomeRoom | null {
+  if (x >= -24.3 && x <= -21.72 && z >= 21.05 && z <= 24.38) return 'bathroom'
+  if (x > -21.72 && x <= -18.2 && z >= 20.8 && z <= 27.15) return 'bedroom'
+  return null
+}
+
 /** Проверяет, находится ли точка (на уровне стоп) внутри квартиры игрока за входной стеной подъезда. */
 export function isPlayerInHome(x: number, feetY: number, z: number): boolean {
   return x >= HOME_STAIRWELL_WALL_X && x <= -18.2 && z >= 21.2 && z <= 30.8 && Math.abs(feetY - HOME_FLOOR_Y) < 2.2

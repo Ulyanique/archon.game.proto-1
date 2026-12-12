@@ -12,6 +12,8 @@ import { markScouted } from '../../game/jobs'
 import { derived } from '../../game/rules'
 import { G } from '../../game/store'
 import { audio, type AudioState } from '../audio'
+import { homeRoomAt } from '../../game/home'
+import { updateHomeFixtureEffects } from '../home/fixtures'
 import { X, updateFx } from '../ctx'
 import type { Engine } from '../engine'
 import { renderProps, updateTerminalsGlow } from '../interact'
@@ -62,6 +64,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   // мир
   X.world.update(P.pos.x, P.pos.z, ui ? 0 : 1)
   this.chunkActivations.update(ui ? 0 : 1)
+  updateHomeFixtureEffects(dt)
   X.world.updateFires(dt)
   X.atmo.storm = smooth(0.2, 0.55, noise2(s.time * 0.05, 3.3)) * 0.8
   const rad = radAt(P.pos.x, P.pos.z)
@@ -89,6 +92,8 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     night: X.atmo.night,
     rad,
     indoor: this.isIndoor(),
+    homeRoom: homeRoomAt(P.pos.x, P.pos.z) ?? undefined,
+    homeShower: s.flags.home_shower_on === true,
     zone: inSite ? (site!.type === 'hub' || site!.type === 'hamlet' ? 'settlement' : site!.type === 'archive' ? 'archon' : 'wild') : 'wild',
     hp: s.hp / derived(s.character).hpMax,
     moving: P.moving,

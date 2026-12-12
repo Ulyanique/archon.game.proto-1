@@ -41,6 +41,11 @@ export class AudioManager {
   voicesFilter!: BiquadFilterNode
   /** таймер случайных «бытовых» звуков поселения */
   villageT = 6
+  /** Таймер тихих комнатных событий спальни/санузла. */
+  homeSoundT = 5
+  homeSoundRoom?: 'bedroom' | 'bathroom'
+  /** Interval for overlapping filtered-noise bursts while the home shower runs. */
+  showerSoundT = 0
   vol = { master: 0.8, music: 0.7, sfx: 0.8, amb: 0.7, voice: 0.8 }
   geigerT = 0
   /** @internal Типизированный доступ синтезаторов без раскрытия private-методов. */

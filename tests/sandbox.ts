@@ -3,6 +3,7 @@
 // только правила, поэтому прогон мгновенный и детерминированный.
 import './stubs'
 import { ENEMIES, ITEMS, WEAPONS } from '../src/game/data'
+import { homeRoomAt } from '../src/game/home'
 import { calcDamage, derived, type Character } from '../src/game/rules'
 
 let fails = 0
@@ -15,6 +16,10 @@ const player: Character = {
   invested: { smallArms: 55, heavy: 30, unarmed: 20 } as any,
   tagged: ['smallArms'], level: 8, xp: 0, skillPoints: 0, perkPoints: 0, perks: [] as any,
 }
+ok(homeRoomAt(-22.8, 22.6) === 'bathroom', 'ванная выделена отдельной акустической зоной')
+ok(homeRoomAt(-19.25, 25.45) === 'bedroom', 'спальня выделена отдельной акустической зоной')
+ok(homeRoomAt(-20.9, 28.5) === null, 'общая зона не получает комнатные звуки спальни/ванной')
+
 const hp = derived(player).hpMax
 const dr = 4 // разгрузка «Скала»/лёгкая броня
 

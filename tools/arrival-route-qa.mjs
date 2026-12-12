@@ -252,6 +252,20 @@ try {
     p.pitch = -0.1
   })
   await shot('home-bathroom')
+  // Capture the running water stream as well as the fixture: exercise the same persistent switch action.
+  await page.evaluate(() => {
+    const { X, G } = window.__archon
+    const shower = X.interactables.find((i) => i.id === 'home:shower')
+    if (!shower) throw new Error('Нет интерактива домашнего душа')
+    shower.act()
+    if (G().flags.home_shower_on !== true) throw new Error('Душ не включился')
+  })
+  await shot('home-bathroom-shower-on')
+  await page.evaluate(() => {
+    const { X, G } = window.__archon
+    X.interactables.find((i) => i.id === 'home:shower')?.act()
+    if (G().flags.home_shower_on !== false) throw new Error('Душ не выключился')
+  })
 
   // Переход в прихожую и выход через входную дверь Квартиры №3 на лестничную площадку подъезда.
   await walk(-20.9, 24.9)

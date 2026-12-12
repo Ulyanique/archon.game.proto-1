@@ -2,107 +2,31 @@ import * as THREE from 'three'
 import { HOME_BED, HOME_FLOOR_Y, HOME_STASH } from '../../game/home'
 import { openDialogue, setCompanionHome } from '../../game/logic'
 import { G, useGame } from '../../game/store'
-import { Parts, batchStaticAssembly } from '../assemblies'
-import { label } from '../assemblies/label'
 import { audio } from '../audio'
 import { X } from '../ctx'
 import { addInteract, objs } from '../interact/registry'
-import { mat } from '../materials'
+import {
+  buildCompanionCorner,
+  buildGateGuardIntercom,
+  buildHeadboardShelf,
+  buildPersonalStashBox,
+  createHomeShowerFlow,
+  updateHomeShowerFlow,
+} from './fixtures/index'
 import { spawnResidentialContent } from './furnishing'
 import { spawnResidentialExterior } from './exterior-props'
 
-function buildHeadboardShelf() {
-  const p = new Parts()
-  const steel = mat('metal')
-  const dark = mat('dark')
-  const wood = mat('wood')
-  p.box('home-plate-back', dark, [0.68, 0.18, 0.025], [0, 0.28, 0])
-  p.box('home-plate-label', label('КВАРТИРА 3 · ЛИЧНОЕ ЖИЛЬЁ'), [0.62, 0.13, 0.012], [0, 0.28, 0.018])
-  p.round('bedside-shelf', wood, [0.62, 0.032, 0.2], [0, 0, 0.09], 0.008)
-  p.box('shelf-bracket-l', steel, [0.025, 0.13, 0.16], [-0.24, -0.065, 0.08])
-  p.box('shelf-bracket-r', steel, [0.025, 0.13, 0.16], [0.24, -0.065, 0.08])
-  p.cylinder('tin-mug', steel, 0.042, 0.09, [-0.18, 0.06, 0.1])
-  p.box('logbook', mat('orange'), [0.16, 0.03, 0.12], [0.15, 0.032, 0.1], [0, 0.18, 0])
-  // Механический будильник со циферблатом и звонковыми чашечками
-  p.cylinder('alarm-body', dark, 0.048, 0.034, [-0.02, 0.065, 0.09], [Math.PI / 2, 0, 0])
-  p.cylinder('alarm-face', mat('cloth'), 0.04, 0.008, [-0.02, 0.065, 0.106], [Math.PI / 2, 0, 0])
-  p.cylinder('alarm-bell-l', steel, 0.018, 0.012, [-0.052, 0.112, 0.09], [0, 0, 0.5])
-  p.cylinder('alarm-bell-r', steel, 0.018, 0.012, [0.012, 0.112, 0.09], [0, 0, -0.5])
-  // Настенное бра для чтения с конусным плафоном и шнурком выключателя справа от полки
-  p.cylinder('sconce-plate', dark, 0.046, 0.018, [0.44, 0.18, 0.01], [Math.PI / 2, 0, 0])
-  p.beam('sconce-arm', steel, [0.44, 0.18, 0.015], [0.44, 0.24, 0.14], 0.008)
-  p.beam('sconce-shade', mat('cloth'), [0.44, 0.15, 0.14], [0.44, 0.25, 0.14], 0.072, 0.42)
-  p.beam('sconce-pull-cord', steel, [0.44, 0.14, 0.03], [0.44, -0.04, 0.03], 0.003)
-  p.cylinder('sconce-pull-bead', mat('orange'), 0.009, 0.02, [0.44, -0.05, 0.03])
-  batchStaticAssembly(p.g)
-  return p.g
-}
+let homeShowerFlow: THREE.Group | null = null
 
-function buildPersonalStashBox() {
-  const p = new Parts()
-  const steel = mat('metal')
-  const dark = mat('dark')
-  const olive = mat('green')
-  // Габариты: ширина 0.92, высота 0.62, глубина 0.54; фасад смотрит в +Z локально.
-  p.round('stash-body', olive, [0.9, 0.55, 0.52], [0, 0.295, 0], 0.014)
-  p.round('stash-lid', steel, [0.93, 0.072, 0.55], [0, 0.585, 0], 0.012)
-  for (const rx of [-0.28, 0, 0.28]) {
-    p.box('lid-rib', dark, [0.032, 0.014, 0.48], [rx, 0.625, 0])
+/** Update only the home fixture effects that are actively animated (currently shower water). */
+export function updateHomeFixtureEffects(_dt = 1 / 60) {
+  if (!homeShowerFlow?.parent) {
+    homeShowerFlow = null
+    return
   }
-  for (const sx of [-0.43, 0.43]) {
-    p.box('stash-skid', dark, [0.065, 0.03, 0.5], [sx, 0.015, 0])
-    p.box('stash-handle', steel, [0.03, 0.04, 0.18], [sx + Math.sign(sx) * 0.03, 0.36, 0])
-    for (const sz of [-0.25, 0.25]) {
-      p.box('corner-guard', dark, [0.05, 0.54, 0.05], [sx * 1.01, 0.295, sz])
-    }
-  }
-  p.box('stash-hasp', steel, [0.075, 0.15, 0.03], [0, 0.52, 0.276])
-  p.round('stash-padlock', mat('orange'), [0.058, 0.068, 0.032], [0, 0.445, 0.288], 0.008)
-  p.ring('padlock-shackle', steel, 0.02, [0, 0.485, 0.286])
-  p.box('stash-label', label('ЛИЧНЫЙ ЯЩИК · КВ. 3'), [0.58, 0.12, 0.012], [0, 0.31, 0.268])
-  batchStaticAssembly(p.g)
-  return p.g
-}
-
-function buildCompanionCorner() {
-  const p = new Parts()
-  const cloth = mat('cloth')
-  const dark = mat('dark')
-  const steel = mat('metal')
-  const wood = mat('wood')
-  // Реечный деревянный поддон под снаряжение напарника
-  for (let i = -2; i <= 2; i++) {
-    p.box('gear-mat-slat', wood, [0.66, 0.016, 0.08], [0, 0.008, i * 0.11])
-  }
-  p.cylinder('bedroll', cloth, 0.125, 0.6, [0, 0.14, -0.17], [0, 0, Math.PI / 2])
-  for (const bx of [-0.18, 0.18]) {
-    p.cylinder('bedroll-strap', dark, 0.13, 0.026, [bx, 0.14, -0.17], [0, 0, Math.PI / 2])
-  }
-  p.round('courier-pack', mat('rust'), [0.38, 0.44, 0.24], [-0.1, 0.25, 0.16], 0.025)
-  p.round('pack-flap', dark, [0.39, 0.12, 0.25], [-0.1, 0.43, 0.16], 0.02)
-  p.box('pack-pocket-side', mat('rust'), [0.07, 0.22, 0.15], [-0.31, 0.21, 0.16])
-  p.box('pack-strap-l', dark, [0.04, 0.38, 0.26], [-0.19, 0.25, 0.16])
-  p.box('pack-strap-r', dark, [0.04, 0.38, 0.26], [-0.01, 0.25, 0.16])
-  p.cylinder('canteen', steel, 0.056, 0.17, [0.2, 0.1, 0.12])
-  p.cylinder('canteen-cap', dark, 0.02, 0.03, [0.2, 0.195, 0.12])
-  // Походный фонарь рядом с рюкзаком
-  p.cylinder('camp-lamp-base', dark, 0.048, 0.036, [0.23, 0.034, -0.02])
-  p.cylinder('camp-lamp-globe', mat('glass'), 0.038, 0.09, [0.23, 0.095, -0.02])
-  p.cylinder('camp-lamp-top', mat('orange'), 0.05, 0.024, [0.23, 0.15, -0.02])
-  batchStaticAssembly(p.g)
-  return p.g
-}
-
-function buildGateGuardIntercom() {
-  const p = new Parts()
-  const steel = mat('metal')
-  const dark = mat('dark')
-  p.box('guard-box', dark, [0.34, 0.46, 0.1], [0, 1.32, 0])
-  p.box('speaker-grille', steel, [0.22, 0.14, 0.02], [0, 1.4, 0.055])
-  p.cylinder('call-button', mat('orange'), 0.032, 0.025, [0, 1.2, 0.058], [Math.PI / 2, 0, 0])
-  p.box('guard-plate', label('КАРАУЛ · БОЛЛАРД'), [0.32, 0.09, 0.012], [0, 1.62, 0.02])
-  batchStaticAssembly(p.g)
-  return p.g
+  const running = G().flags.home_shower_on === true
+  homeShowerFlow.visible = running
+  if (running) updateHomeShowerFlow(homeShowerFlow, X.now * 2.8)
 }
 
 /** Размещает интерактивное оснащение квартиры игрока (кровать, личный ящик, место напарника) и щиток караула изнутри ворот. */
@@ -138,6 +62,21 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
         }
         audio.sfx('use')
         useGame.setState({ homeUi: 'sleep' })
+      },
+    })
+
+    const showerControl = new THREE.Vector3(-22.01, HOME_FLOOR_Y + 1.064, 21.8)
+    addInteract(key, {
+      id: 'home:shower',
+      kind: 'device',
+      radius: 1.25,
+      pos: () => showerControl,
+      prompt: () => G().flags.home_shower_on ? 'Выключить душ' : 'Включить душ',
+      act: () => {
+        const on = !G().flags.home_shower_on
+        useGame.setState({ flags: { ...G().flags, home_shower_on: on } })
+        audio.sfx('click')
+        G().note(on ? 'Душ включён' : 'Душ выключен', 'info')
       },
     })
 
@@ -208,6 +147,12 @@ export function spawnHomeFixtures(cx: number, cz: number, key: string) {
     })
 
     spawnResidentialContent(key)
+    // The bathroom is created by residential furnishing above; attach water beads in its local frame.
+    const bath = X.scene.getObjectByName('res:f3:bathroom')
+    if (bath) {
+      homeShowerFlow = createHomeShowerFlow()
+      bath.add(homeShowerFlow)
+    }
     spawnResidentialExterior(cx, cz, key)
   }
 

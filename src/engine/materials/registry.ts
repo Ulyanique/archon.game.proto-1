@@ -1,4 +1,5 @@
 import { createClothTexture } from '../textures/cloth'
+import { createCeramicTileTextures } from '../textures/ceramic-tile'
 import { createConcreteTexture } from '../textures/concrete'
 import { createGroundTexture } from '../textures/ground'
 import { createHazardTexture } from '../textures/hazard'
@@ -38,6 +39,7 @@ export type MatId =
   | 'dark'
   | 'emissive_red'
   | 'plasterB'
+  | 'bathTile'
 
 export let M: Record<string, THREE.Material> | null = null
 
@@ -51,6 +53,7 @@ export function materials(): Record<string, THREE.Material> {
   const rock = createRockTexture()
   const cloth = createClothTexture()
   const hazard = createHazardTexture()
+  const bathTiles = createCeramicTileTextures()
 
   // Дерево: доски с волокнами и стыками — для мебели и настилов.
   const woodTex = createWoodTexture()
@@ -79,6 +82,7 @@ export function materials(): Record<string, THREE.Material> {
     plaza: new THREE.MeshStandardMaterial({ map: plazaTex, color: '#8a857a', roughness: 0.97, metalness: 0.01 }),
     concrete2: new THREE.MeshStandardMaterial({ map: concrete, color: '#837c70', roughness: 0.96, metalness: 0.02 }),
     plasterB: new THREE.MeshStandardMaterial({ map: concrete, color: '#a4837a', roughness: 0.95 }),
+    bathTile: new THREE.MeshStandardMaterial({ map: bathTiles.color, bumpMap: bathTiles.bump, bumpScale: 0.0018, roughnessMap: bathTiles.roughness, roughness: 0.46, metalness: 0.015 }),
     metal: new THREE.MeshStandardMaterial({ map: metal, color: '#a8aeb2', roughness: 0.68, metalness: 0.32 }),
     rust: new THREE.MeshStandardMaterial({ map: rust, color: '#a8836c', roughness: 0.88, metalness: 0.12 }),
     orange: new THREE.MeshStandardMaterial({ map: metal, color: '#d0782a', roughness: 0.7, metalness: 0.2 }),

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Physics, RAPIER } from '../src/engine/physics'
 import { audio } from '../src/engine/audio'
+import { AudioManagerUpdate } from '../src/engine/audio/manager-methods/update'
 import { X } from '../src/engine/ctx'
 import { spawnProp } from '../src/engine/interact'
 import { footstepLayers, footstepSurface, surfaceForMaterial, surfaceForOwner, type FootstepSurface } from '../src/engine/surfaces'
@@ -59,6 +60,73 @@ try {
   }
 } finally { a.noise = oldNoise; a.tone = oldTone; a.ready = false }
 console.log('ok   аудиоменеджер воспроизводит слои только после инициализации')
+
+// Комнатные события остаются редкими/локальными, а включённый душ даёт тихий фон только в ванной.
+const roomCalls: unknown[][] = []
+const oldCamera = X.camera
+X.camera = new THREE.PerspectiveCamera()
+const audioProbe: any = {
+  ready: true,
+  ctx: { currentTime: 0, listener: {} },
+  g: Object.fromEntries(['drone', 'pad', 'arch', 'sub', 'wind', 'hum', 'voices', 'metal'].map((n) => [n, { gain: { setTargetAtTime() {} } }])),
+  voicesFilter: null,
+  windFilter: { frequency: { setTargetAtTime() {} } },
+  villageT: 100,
+  homeSoundT: 100,
+  homeSoundRoom: 'bathroom',
+  showerSoundT: 0,
+  geigerT: 100,
+  amb: {},
+  synthesis: {
+    noise: (...args: unknown[]) => roomCalls.push(['noise', ...args]),
+    tone: (...args: unknown[]) => roomCalls.push(['tone', ...args]),
+  },
+}
+try {
+  AudioManagerUpdate.call(audioProbe, 1 / 60, {
+    threat: 0, combat: false, night: 0, rad: 0, indoor: true, homeRoom: 'bathroom', homeShower: true,
+    zone: 'wild', hp: 1, moving: false,
+  })
+  assert.equal(roomCalls.length, 2, 'душ создаёт два тихих слоя шума')
+  assert.ok(roomCalls.every((c) => c[0] === 'noise'))
+  roomCalls.length = 0
+  AudioManagerUpdate.call(audioProbe, 1 / 60, {
+    threat: 0, combat: false, night: 0, rad: 0, indoor: true, homeRoom: 'bedroom', homeShower: true,
+    zone: 'wild', hp: 1, moving: false,
+  })
+  assert.equal(roomCalls.length, 0, 'шум душа не слышен в спальне и сбрасывает интервал')
+  AudioManagerUpdate.call(audioProbe, 1 / 60, {
+    threat: 0, combat: false, night: 0, rad: 0, indoor: true, homeRoom: 'bathroom', homeShower: false,
+    zone: 'wild', hp: 1, moving: false,
+  })
+  assert.equal(roomCalls.length, 0, 'выключенный душ не создаёт шумовых слоёв')
+
+  // Room changes wait several seconds before the next household cue; the cue palette is room-specific.
+  audioProbe.homeSoundRoom = 'bathroom'
+  audioProbe.homeSoundT = 0
+  AudioManagerUpdate.call(audioProbe, 1 / 60, {
+    threat: 0, combat: false, night: 0, rad: 0, indoor: true, homeRoom: 'bedroom', homeShower: false,
+    zone: 'wild', hp: 1, moving: false,
+  })
+  assert.equal(roomCalls.length, 0, 'смена комнаты не звучит сразу')
+  assert.ok(audioProbe.homeSoundT >= 3.9 && audioProbe.homeSoundT <= 7)
+  audioProbe.homeSoundRoom = 'bedroom'
+  audioProbe.homeSoundT = 0.01
+  AudioManagerUpdate.call(audioProbe, 0.02, {
+    threat: 0, combat: false, night: 0, rad: 0, indoor: true, homeRoom: 'bedroom', homeShower: false,
+    zone: 'wild', hp: 1, moving: false,
+  })
+  assert.deepEqual(roomCalls.map((c) => c[0]), ['tone', 'noise'], 'спальня звучит мягким деревом и шелестом ткани')
+  roomCalls.length = 0
+  audioProbe.homeSoundRoom = 'bathroom'
+  audioProbe.homeSoundT = 0.01
+  AudioManagerUpdate.call(audioProbe, 0.02, {
+    threat: 0, combat: false, night: 0, rad: 0, indoor: true, homeRoom: 'bathroom', homeShower: false,
+    zone: 'wild', hp: 1, moving: false,
+  })
+  assert.deepEqual(roomCalls.map((c) => c[0]), ['tone', 'tone'], 'ванная звучит отдельным тихим звоном капли/трубы')
+} finally { X.camera = oldCamera }
+console.log('ok   редкие бытовые события привязаны к спальне/ванне; шум душа тихий и ограничен включённой ванной')
 
 // Настоящий Rapier: ближайший пол побеждает грунт и не перехватывается актором.
 const phys = await Physics.create()

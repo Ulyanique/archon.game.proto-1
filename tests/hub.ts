@@ -16,6 +16,7 @@ import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
 import { World } from '../src/engine/world'
 import { spawnSpec, despawnChunk, spawnHomeFixtures, updateDoors, updateSecrets } from '../src/engine/interact'
+import { updateHomeFixtureEffects } from '../src/engine/home/fixtures'
 import { Engine } from '../src/engine/engine'
 import { damagePlayer } from '../src/engine/combat'
 import { spawnCompanion, removeCompanion } from '../src/engine/actors'
@@ -255,6 +256,7 @@ const resBlock = HUB_BUILDINGS.find((b) => b.name === 'residential')!
 assert.equal(resBlock.floors, 3)
 assert.equal(resBlock.h, FLOOR_H * 3)
 const resSpecs = specs.filter((s) => s.x > -31 && s.x < -17 && s.z > 20 && s.z < 32)
+assert.equal(resSpecs.filter((s) => s.k === 'furn' && s.kind === 'bed' && Math.abs(s.x - HOME_BED.x) < 0.01 && Math.abs(s.y - HOME_BED.y) < 0.01 && Math.abs(s.z - HOME_BED.z) < 0.01).length, 0, 'базовая мебельная кровать не должна дублировать детальную кровать игрока на 3-м этаже')
 assert.equal(resSpecs.filter((s) => s.kind === 'window').length, 24, 'окна на каждом этаже и на дворовом фасаде')
 assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s.y - (FLOOR_H - 0.12)) < 1e-6).length, 4, 'плиты первого перекрытия')
 assert.equal(resSpecs.filter((s) => s.k === 'box' && s.sy === 0.24 && Math.abs(s.y - (FLOOR_H * 2 - 0.12)) < 1e-6).length, 5, 'плиты второго перекрытия с проёмом под второй марш')
@@ -419,6 +421,35 @@ assert.ok(isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 
 assert.ok(Math.abs(X.player.pos.x - HOME_SPAWN.x) < 0.05 && Math.abs(X.player.pos.y - floorY(2)) < 0.15, `старт под крышей на плите 3-го этажа: ${X.player.pos.toArray()}`)
 assert.equal(G().stash.d_water, 1)
 assert.equal(G().stash.f_ration, 1)
+
+// Душ включается локальным интерактивом, показывает анимированные капли и отключает звук/воду вместе с флагом.
+const showerIt = X.interactables.find((i) => i.id === 'home:shower')!
+const showerFlow = X.scene.getObjectByName('home:shower-water-flow') as THREE.Group | null
+assert.ok(showerIt && showerFlow && showerFlow.children.length === 2, 'поток душа собран в две инстансированные партии')
+const showerColumns = showerFlow.getObjectByName('home:shower-water-columns') as THREE.InstancedMesh
+const showerDrops = showerFlow.getObjectByName('home:shower-water-drops') as THREE.InstancedMesh
+assert.equal(showerColumns.count, 9, 'девять непрерывных струй')
+assert.equal(showerDrops.count, 27, '27 анимированных капель')
+assert.equal(showerIt.prompt(), 'Включить душ')
+showerIt.act()
+assert.equal(G().flags.home_shower_on, true)
+assert.equal(showerIt.prompt(), 'Выключить душ')
+updateHomeFixtureEffects()
+assert.equal(showerFlow.visible, true)
+const showerDropMatrix = new THREE.Matrix4()
+const showerDropPosition = new THREE.Vector3()
+showerDrops.getMatrixAt(0, showerDropMatrix)
+const showerY = showerDropPosition.setFromMatrixPosition(showerDropMatrix).y
+const savedNow = X.now
+X.now += 0.5
+updateHomeFixtureEffects()
+showerDrops.getMatrixAt(0, showerDropMatrix)
+assert.notEqual(showerDropPosition.setFromMatrixPosition(showerDropMatrix).y, showerY, 'капли душа перемещаются вниз')
+X.now = savedNow
+showerIt.act()
+assert.equal(G().flags.home_shower_on, false)
+updateHomeFixtureEffects()
+assert.equal(showerFlow.visible, false)
 
 // Подходим пешком от точки старта к своей кровати и спим 8 часов.
 walkTo(-20.75, HOME_BED.z)
