@@ -1,14 +1,19 @@
-import { MAX_AIR } from '../../engine/water/config'
-import { X } from '../../engine/ctx'
-import { isDriving } from '../../engine/vehicles'
+import * as THREE from 'three'
 import { useEffect, useState } from 'react'
 import { engine } from '../../engine/engine'
+import { X } from '../../engine/ctx'
+import { isDriving } from '../../engine/vehicles'
 import { siteAt } from '../../engine/terrain'
+import { MAX_AIR } from '../../engine/water/config'
+import { damageBearing } from './damage-direction'
 import { FISTS, WEAPONS } from '../../game/data'
 import { bus, carryMax, weightOf } from '../../game/logic'
 import { derived } from '../../game/rules'
 import { worldPaused } from '../../game/session'
 import { useGame } from '../../game/store'
+
+const hurtForward = new THREE.Vector3()
+
 export function useHudState() {
   // Селекторы вместо подписки на всё хранилище: HUD не перерендеривается на каждое обновление pose/radar
   const character = useGame((s) => s.character)
@@ -54,10 +59,18 @@ export function useHudState() {
   const mag = mags[w.id] ?? w.mag
   const cond = condMap[w.id] ?? 100
   const [hurt, setHurt] = useState(0)
+  const [hurtDirection, setHurtDirection] = useState<{ angle: number; id: number } | null>(null)
   const [hit, setHit] = useState<{ t: number; kill: boolean } | null>(null)
   useEffect(() => {
-    const a = bus.on('hurt', () => {
+    const a = bus.on('hurt', (from?: THREE.Vector3) => {
       setHurt((h) => h + 1)
+      if (!from) {
+        setHurtDirection(null)
+        return
+      }
+      X.camera.getWorldDirection(hurtForward)
+      const angle = damageBearing(from, X.camera.position, hurtForward)
+      setHurtDirection((prev) => (angle === null ? null : { angle, id: (prev?.id ?? 0) + 1 }))
     })
     const b = bus.on('hitmarker', (kill: boolean) => {
       setHit({ t: Date.now(), kill })
@@ -118,6 +131,7 @@ export function useHudState() {
     cond,
     hurt,
     setHurt,
+    hurtDirection,
     hit,
     setHit,
     quest,

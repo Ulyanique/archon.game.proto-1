@@ -182,6 +182,19 @@ canvas#game {
     opacity: 0;
   }
 }
+@keyframes damage-direction {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.82);
+  }
+  14% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-5px) scale(1.12);
+  }
+}
 .crt {
   background: radial-gradient(ellipse at center, #0b1a12 0%, #040a07 100%);
   color: #5dff9a;

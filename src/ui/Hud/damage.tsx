@@ -1,8 +1,30 @@
 import type { HudViewState } from './useHudState'
 export function Damage({ ctx }: { ctx: HudViewState }) {
-  const { hurt, hp, d, tactical, rad } = ctx
+  const { hurt, hurtDirection, hp, d, tactical, rad } = ctx
   return (
     <>
+      {hurtDirection && (
+        <div
+          key={hurtDirection.id}
+          aria-hidden="true"
+          className="pointer-events-none fixed left-1/2 top-1/2 z-10"
+          style={{ transform: `rotate(${hurtDirection.angle}rad)` }}
+        >
+          <div
+            className="absolute"
+            style={{
+              left: -13,
+              top: -128,
+              width: 26,
+              height: 34,
+              clipPath: 'polygon(50% 0, 100% 100%, 50% 76%, 0 100%)',
+              background: 'linear-gradient(180deg, rgba(255,75,52,.95), rgba(205,24,20,.2))',
+              filter: 'drop-shadow(0 0 8px rgba(255,45,30,.8))',
+              animation: 'damage-direction .75s ease-out forwards',
+            }}
+          />
+        </div>
+      )}
       {hurt > 0 && (
         <div
           key={hurt}
