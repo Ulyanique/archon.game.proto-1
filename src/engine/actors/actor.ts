@@ -233,6 +233,8 @@ export class Actor {
   }
   lastWander?: [number, number]
   attackAnim = 0
+  /** Remaining tell time before a close-range enemy swing lands. */
+  meleeWindup = 0
   /** выстрел произошёл в этом кадре — для автомата анимации */
   firedNow = false
   /** сколько ещё секунд держать оружие поднятым (например, после боя) */

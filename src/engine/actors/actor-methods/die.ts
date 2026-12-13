@@ -8,6 +8,7 @@ import { invalidateActorSpatialIndex } from '../spatial-index'
 import { _a } from '../actor-resources'
 export function ActorDie(this: Actor, dir: THREE.Vector3, momentum: number, by: string): void {
   this.dead = true
+  this.meleeWindup = 0
   if (this.runtime.cargo) this.runtime.cargo.visible = false
   if (this.runtime.clipboard) this.runtime.clipboard.visible = false
   if (this.kind === 'enemy' && this.def!.machine) {

@@ -3,6 +3,7 @@ import { X } from '../../../ctx'
 import type { ActorModel } from '../../../models'
 import type { Actor } from '../../actor'
 import { angDiff } from '../../shared'
+import { MELEE_WINDUP_SECONDS } from '../../melee-windup'
 import { renderRoutinePose } from './routine'
 
 export function renderHumanoidPose(this: Actor, m: ActorModel, pose: Pose, clip: AnimClip, armed: boolean, yaw: number, dt: number) {
@@ -24,6 +25,11 @@ export function renderHumanoidPose(this: Actor, m: ActorModel, pose: Pose, clip:
   } else {
     m.arms[0].rotation.x = -pose.armSwing
     m.arms[1].rotation.x = pose.armSwing
+  }
+  if (this.meleeWindup > 0) {
+    const tell = Math.min(1, this.meleeWindup / MELEE_WINDUP_SECONDS)
+    m.arms[0].rotation.x -= tell * 0.65
+    m.arms[1].rotation.x -= tell * 0.4
   }
   renderRoutinePose.call(this, m, armed, dt)
   if (m.gun) m.gun.visible = armed

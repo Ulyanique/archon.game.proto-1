@@ -16,6 +16,7 @@ export function ActorUpdateEnemy(this: Actor, dt: number): void {
   const weapon = this.def ? def.weapon : NPC_WEAPON
   const fly = def.kind === 'drone'
   if (this.stun > 0 || this.disabled || P.dead) {
+    this.meleeWindup = 0
     this.move(0, 0, 0, dt, fly)
     if (this.model.eye) (this.model.eye.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.2
     return
@@ -54,6 +55,7 @@ export function ActorUpdateEnemy(this: Actor, dt: number): void {
   const speed = def.speed
   const toLast = this.lastKnown
   const context = { P, g, def, weapon, fly, hostile, speed, toLast }
+  if (this.state !== 'engage' && this.meleeWindup > 0) this.meleeWindup = 0
   switch (this.state) {
     case 'idle':
     case 'patrol':

@@ -330,6 +330,11 @@ try {
           a.coverT,
           (a.model.eye.material as THREE.MeshStandardMaterial).emissiveIntensity,
         ])
+        if (state === 'engage' && variant === 'close' && def.weapon.melee) {
+          assert.ok(a.meleeWindup > 0, `${def.id}: close attack starts a visible tell`)
+          assert.equal(G().hp, 90, `${def.id}: close attack does not damage during its tell`)
+          record(`enemy-melee-tell:${def.id}`, [a.meleeWindup, G().hp])
+        }
       }
   // Реальные mesh/collider/interaction и повторная выгрузка: ресурсы другого чанка живут.
   for (const kind of ['terminal', 'device', 'prop', 'pickup']) {

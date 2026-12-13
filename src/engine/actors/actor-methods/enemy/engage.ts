@@ -5,12 +5,14 @@ import { X } from '../../../ctx'
 import { isOnStairFlight, isWalkable, navLevelAt } from '../../../navgrid'
 import type { Actor } from '../../actor'
 import { _c } from '../../actor-resources'
+import { MELEE_WINDUP_SECONDS, tickMeleeWindup } from '../../melee-windup'
 import type { EnemyContext } from './context'
 
 export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
   const { P, g, def, weapon, fly, hostile, speed, toLast } = context
 
   if (!hostile) {
+    this.meleeWindup = 0
     this.state = 'idle'
     return
   }
@@ -33,11 +35,20 @@ export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
       else this.walkTo(toLast.x, toLast.z, speed * (dist > 12 ? 1 : 1.15), dt, 1.5)
     }
     this.faceTarget(P.pos, dt, 10)
-    if (dist < def.weapon.range + 0.6 && this.fireCd <= 0) {
-      this.fireCd = 60 / def.weapon.rpm
-      damagePlayer(def.weapon.dmg, this.pos)
-      audio.shot('melee', this.pos)
-      this.attackAnim = 0.25
+    const inMeleeRange = dist < def.weapon.range + 0.6
+    if (this.meleeWindup > 0) {
+      // Letting the player step clear cancels the committed swing.
+      const step = tickMeleeWindup(this.meleeWindup, dt, inMeleeRange)
+      this.meleeWindup = step.remaining
+      if (step.strike) {
+        // Count the tell inside the usual swing interval so the warning doesn't nerf sustained DPS.
+        this.fireCd = Math.max(0, 60 / def.weapon.rpm - MELEE_WINDUP_SECONDS)
+        damagePlayer(def.weapon.dmg, this.pos)
+        audio.shot('melee', this.pos)
+        this.attackAnim = 0.25
+      }
+    } else if (inMeleeRange && this.fireCd <= 0) {
+      this.meleeWindup = MELEE_WINDUP_SECONDS
     }
   } else {
     this.faceTarget(P.pos, dt, 9)
