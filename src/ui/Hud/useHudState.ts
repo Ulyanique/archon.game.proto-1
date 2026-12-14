@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { engine } from '../../engine/engine'
 import { X } from '../../engine/ctx'
 import { isDriving } from '../../engine/vehicles'
@@ -60,7 +60,8 @@ export function useHudState() {
   const cond = condMap[w.id] ?? 100
   const [hurt, setHurt] = useState(0)
   const [hurtDirection, setHurtDirection] = useState<{ angle: number; id: number } | null>(null)
-  const [hit, setHit] = useState<{ t: number; kill: boolean } | null>(null)
+  const [hit, setHit] = useState<{ id: number; kill: boolean; crit: boolean; damage: number } | null>(null)
+  const hitSequence = useRef(0)
   useEffect(() => {
     const a = bus.on('hurt', (from?: THREE.Vector3) => {
       setHurt((h) => h + 1)
@@ -72,13 +73,17 @@ export function useHudState() {
       const angle = damageBearing(from, X.camera.position, hurtForward)
       setHurtDirection((prev) => (angle === null ? null : { angle, id: (prev?.id ?? 0) + 1 }))
     })
-    const b = bus.on('hitmarker', (kill: boolean) => {
-      setHit({ t: Date.now(), kill })
-      setTimeout(() => setHit(null), 160)
+    let hitTimer: ReturnType<typeof setTimeout> | undefined
+    const b = bus.on('hitmarker', (kill: boolean, crit = false, damage = 0) => {
+      const id = ++hitSequence.current
+      setHit({ id, kill, crit, damage: Number.isFinite(damage) ? Math.max(0, damage) : 0 })
+      if (hitTimer) clearTimeout(hitTimer)
+      hitTimer = setTimeout(() => setHit((current) => (current?.id === id ? null : current)), 650)
     })
     return () => {
       a()
       b()
+      if (hitTimer) clearTimeout(hitTimer)
     }
   }, [])
   const quest = Object.entries(quests).filter(([, q]) => q.status === 'active')

@@ -19,10 +19,20 @@ export function Crosshair({ ctx }: { ctx: HudViewState }) {
         )}
         {hit && (
           <div
-            style={{ transform: 'translate(-50%,-50%)' }}
-            className={`absolute text-2xl font-black ${hit.kill ? 'text-red-500' : 'text-white'}`}
+            key={hit.id}
+            style={{ transform: 'translate(-50%,-50%)', animation: 'hit-marker .2s ease-out forwards' }}
+            className={`absolute text-2xl font-black ${hit.kill ? 'text-red-500' : hit.crit ? 'text-amber-200' : 'text-white'}`}
           >
             ✕
+          </div>
+        )}
+        {hit && hit.damage > 0 && (
+          <div
+            key={`damage-${hit.id}`}
+            className={`pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap font-bold drop-shadow ${hit.crit ? 'text-amber-200' : 'text-white'}`}
+            style={{ animation: 'hit-damage .65s ease-out forwards' }}
+          >
+            {Math.round(hit.damage)}{hit.crit ? '  CRIT' : ''}
           </div>
         )}
         {(interactPrompt || holdPrompt) && (

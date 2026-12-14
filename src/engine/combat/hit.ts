@@ -44,7 +44,7 @@ export function resolveHit(p: Projectile, hit: NonNullable<ReturnType<typeof X.p
     const dr = (a.def?.dr ?? 0) + (a.kind === 'companion' ? 3 : 0)
     const final = calcDamage(dmg, part, dr, crit)
     a.hit(final, part, hit.point, dir, p.owner, crit, p.mass * p.vel.length())
-    if (p.owner === 'player') bus.emit('hitmarker', a.dead, crit)
+    if (p.owner === 'player') bus.emit('hitmarker', a.dead, crit, final)
     audio.impact(hit.point, 'flesh')
     sparks(hit.point, hit.normal, a.def?.machine ? 0xffb050 : 0xaa2020, 4, 3)
   } else if (o?.kind === 'player') {

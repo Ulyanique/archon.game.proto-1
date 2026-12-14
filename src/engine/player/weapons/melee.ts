@@ -24,8 +24,9 @@ export function meleeHit(w: WeaponDef) {
     const a = o.ref as Actor
     if (a.kind === 'companion') return
     const mult = a.unaware() && P.crouch ? (G().character.perks.includes('ghost') ? 3 : 2) : 1
+    const final = Math.round(dmg * mult * (a.def?.dr ? 1 - Math.min(0.8, a.def.dr * 0.04) : 1))
     a.hit(
-      Math.round(dmg * mult * (a.def?.dr ? 1 - Math.min(0.8, a.def.dr * 0.04) : 1)),
+      final,
       hit.point.y - a.pos.y > a.height * 0.8 ? 'head' : 'torso',
       hit.point,
       _f.clone(),
@@ -33,7 +34,7 @@ export function meleeHit(w: WeaponDef) {
       false,
       2,
     )
-    bus.emit('hitmarker', a.dead, false)
+    bus.emit('hitmarker', a.dead, false, final)
     audio.impact(hit.point, 'flesh')
   } else if (o?.kind === 'prop') {
     const pr = o.ref as Prop

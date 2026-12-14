@@ -25,8 +25,9 @@ export function explode(pos: THREE.Vector3, radius: number, dmg: number, by: 'pl
     if (!X.phys.los(pos.clone().add(up), a.pos.clone().add(up.clone().multiplyScalar(2)))) continue
     const f = 1 - d / radius
     const dir = a.pos.clone().sub(pos).setY(0.3).normalize()
+    const dealt = Math.round(dmg * f * (a.def?.machine ? 0.9 : 1))
     a.hit(
-      Math.round(dmg * f * (a.def?.machine ? 0.9 : 1)),
+      dealt,
       'torso',
       a.pos.clone().add(new THREE.Vector3(0, 1, 0)),
       dir,
@@ -34,7 +35,7 @@ export function explode(pos: THREE.Vector3, radius: number, dmg: number, by: 'pl
       false,
       300 * f,
     )
-    if (by === 'player') bus.emit('hitmarker', a.dead, false)
+    if (by === 'player') bus.emit('hitmarker', a.dead, false, dealt)
   }
   for (const pr of [...X.props]) {
     if (pr.dead && !pr.corpse) continue
