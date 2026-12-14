@@ -1,10 +1,11 @@
 import { G } from '../../game/store'
+import { adaptivePixelRatio } from '../adaptive-quality'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { QUALITY } from '../engine-config'
 export function EngineApplyQuality(this: Engine): void {
   const q = QUALITY[G().settings.quality]
-  X.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pr))
+  X.renderer.setPixelRatio(adaptivePixelRatio(window.devicePixelRatio, q.pr, this.adaptiveQuality.scale))
   const sh = G().settings.shadows && q.shadow > 0
   X.renderer.shadowMap.enabled = sh
   X.atmo.setShadow(sh ? q.shadow : 0)

@@ -4,7 +4,7 @@ import { worldPaused } from '../../game/session'
 import { G, useGame } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
-import { DAY_SECONDS, STEP } from '../engine-config'
+import { DAY_SECONDS, QUALITY, STEP } from '../engine-config'
 import { Input, lookUpdate, pollGamepad } from '../player'
 export function EngineFrame(this: Engine, t: number): void {
   requestAnimationFrame(this.frame)
@@ -69,13 +69,12 @@ export function EngineFrame(this: Engine, t: number): void {
     this.fpsAcc = 0
     this.fpsN = 0
     if (s.settings.showFps) useGame.setState({ fps })
-    if (fps < 28) {
-      this.slowT++
-      if (this.slowT >= 6 && X.world.viewR > 3) {
-        X.world.viewR--
-        this.slowT = 0
-        s.note('Адаптивная графика: дальность прорисовки снижена', 'warn')
-      }
-    } else this.slowT = 0
+    const adaptive = this.adaptiveQuality.observe(fps)
+    if (adaptive.scale !== undefined) this.applyAdaptiveResolution()
+    if (adaptive.reduceView && X.world.viewR > 3) {
+      X.world.viewR--
+      s.note('Адаптивная графика: дальность прорисовки снижена', 'warn')
+    }
+    if (adaptive.restoreView) X.world.viewR = Math.min(QUALITY[s.settings.quality].view, X.world.viewR + 1)
   }
 }

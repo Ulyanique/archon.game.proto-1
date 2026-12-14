@@ -1,3 +1,5 @@
+import { AdaptiveQuality } from './adaptive-quality'
+import { EngineApplyAdaptiveResolution } from './engine-methods/apply-adaptive-resolution'
 import { EngineApplyQuality } from './engine-methods/apply-quality'
 import { EngineBindEvents } from './engine-methods/bind-events'
 import { EngineCloseUI } from './engine-methods/close-u-i'
@@ -58,7 +60,7 @@ export class Engine {
   interactT = 0
   fpsAcc = 0
   fpsN = 0
-  slowT = 0
+  readonly adaptiveQuality = new AdaptiveQuality()
   cur: { act: () => void; prompt: string | null } | null = null
   fireQueued = 0
   introRemaining = 0
@@ -88,6 +90,9 @@ export class Engine {
 
   applyQuality() {
     return EngineApplyQuality.call(this)
+  }
+  applyAdaptiveResolution() {
+    return EngineApplyAdaptiveResolution.call(this)
   }
   maxLights = 4
 
