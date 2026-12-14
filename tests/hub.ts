@@ -427,6 +427,23 @@ for (const id of ['bunker:bed', 'bunker:stash', 'bunker:power', 'bunker:ventilat
   assert.ok(X.interactables.some((item) => item.id === id), `стартовый бункер содержит ${id}`)
 for (const name of ['bunker:wall:commons-hall', 'bunker:wall:cabin-divider-a', 'bunker:vent-main-duct', 'bunker:vent-fan-rotor', 'bunker:sign:showers:back', 'bunker:floor-joints:showers', 'bunker:airlock-hatch', 'bunker:floor:cabin-01', 'bunker:floor:cabin-04', 'bunker:cabin-01:bed', 'bunker:cabin-04:bed', 'bunker:cabin-01:wardrobe', 'bunker:cabin-04:wardrobe'])
   assert.ok(X.scene.getObjectByName(name), `построен отдельный узел/отделка бункера: ${name}`)
+for (const cabinId of ['01', '02', '03', '04']) {
+  for (const part of ['bed', 'wardrobe', 'desk', 'personal-box'])
+    assert.ok(X.scene.getObjectByName(`bunker:cabin-${cabinId}:${part}`), `типовая каюта ${cabinId} включает ${part}`)
+}
+const bunkerWall = X.scene.getObjectByName('bunker:wall:commons-hall') as THREE.Mesh
+assert.ok((bunkerWall.material as THREE.MeshStandardMaterial).map, 'бункерные стены используют процедурную текстуру')
+assert.equal((bunkerWall.material as THREE.MeshStandardMaterial).roughness, 0.88, 'бетон имеет отдельную PBR-шероховатость')
+const powerControl = X.interactables.find((item) => item.id === 'bunker:power')!
+const bunkerLamp = X.scene.getObjectByName('bunker:light:mess') as THREE.PointLight
+const bunkerDiffuser = X.scene.getObjectByName('bunker:light-diffuser:mess') as THREE.Mesh
+assert.ok(bunkerLamp && bunkerDiffuser, 'освещение собрано из управляемой лампы и эмиссивного рассеивателя')
+powerControl.act()
+assert.equal(bunkerLamp.visible, false)
+assert.equal((bunkerDiffuser.material as THREE.MeshStandardMaterial).emissiveIntensity, 0)
+powerControl.act()
+assert.equal(bunkerLamp.visible, true)
+assert.equal((bunkerDiffuser.material as THREE.MeshStandardMaterial).emissiveIntensity, 1.35)
 const ventControl = X.interactables.find((item) => item.id === 'bunker:ventilation')!
 ventControl.act()
 assert.equal(G().flags.bunker_vent_off, true)
