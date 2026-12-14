@@ -54,13 +54,16 @@ console.log('ok   HDR: порядок проходов, 4 профиля, DPR/re
 
 const opaque = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
 const glass = new THREE.Mesh(opaque.geometry, new THREE.MeshStandardMaterial({ transparent: true, opacity: .3 }))
+const opaqueMulti = new THREE.Mesh(opaque.geometry, [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()])
+const mixedMulti = new THREE.Mesh(opaque.geometry, [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial({ transparent: true })])
 const sky = new THREE.Mesh(opaque.geometry, new THREE.ShaderMaterial({ depthWrite: false }))
 const decal = new THREE.Mesh(opaque.geometry, new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false }))
 const excluded = opaque.clone(); excluded.userData.contactAO = false
 const hidden = opaque.clone(); hidden.visible = false
 const sprite = new THREE.Sprite(), points = new THREE.Points(), line = new THREE.Line()
 scene.add(opaque, glass, sky, decal, excluded, hidden, sprite, points, line)
-assert.ok(contributesContactAO(opaque))
+assert.ok(contributesContactAO(opaque) && contributesContactAO(opaqueMulti))
+assert.ok(!contributesContactAO(mixedMulti), 'multi-material meshes exclude AO if any material is transparent')
 for (const o of [glass, sky, decal, excluded, sprite]) assert.ok(!contributesContactAO(o))
 // Вызов настоящего ContactAOPass, только внутренние GL draw заменены наблюдением.
 pipeline.configure('medium')
@@ -74,11 +77,15 @@ ao!._renderOverride = () => {
 ao!._renderPass = () => {}
 const rt = new THREE.WebGLRenderTarget(1, 1)
 const drawRenderer = { shadowMap: { autoUpdate: true } } as THREE.WebGLRenderer
+const hiddenScratch = (ao as unknown as { hiddenObjects: THREE.Object3D[] }).hiddenObjects
 camera.updateMatrixWorld(); ao!.render(drawRenderer, rt, rt)
 assert.ok(sawGBuffer && drawRenderer.shadowMap.autoUpdate)
+assert.equal(hiddenScratch.length, 0, 'reused visibility scratch buffer is emptied after each pass')
 assert.ok(glass.visible && sky.visible && decal.visible && excluded.visible && sprite.visible && !hidden.visible)
 ao!._renderOverride = () => { throw new Error('test draw failure') }
 assert.throws(() => ao!.render(drawRenderer, rt, rt), /test draw failure/)
+assert.strictEqual((ao as unknown as { hiddenObjects: THREE.Object3D[] }).hiddenObjects, hiddenScratch, 'visibility scratch storage is reused')
+assert.equal(hiddenScratch.length, 0)
 assert.ok(glass.visible && excluded.visible && points.visible && line.visible && drawRenderer.shadowMap.autoUpdate, 'видимость и shadow state восстановлены даже после ошибки')
 pipeline.dispose(); rt.dispose()
 console.log('ok   AO: небо/стекло/декали/FX не пишутся в g-buffer, видимость и shadow state восстанавливаются')

@@ -11,12 +11,28 @@ export const CONTACT_AO = {
 /** Прозрачные стёкла, декали, небо/облака и FX не превращаются в глухие AO-стенки. */
 export function contributesContactAO(object: THREE.Object3D): boolean {
   if (!(object instanceof THREE.Mesh) || object.userData.contactAO === false) return false
-  const materials = Array.isArray(object.material) ? object.material : [object.material]
-  return materials.every((m) => !m.transparent && m.depthWrite)
+  const materials = object.material
+  if (!Array.isArray(materials)) return !materials.transparent && materials.depthWrite
+  for (const material of materials) if (material.transparent || !material.depthWrite) return false
+  return true
 }
 
 /** Composer задаёт размер beauty в пикселях; g-buffer/AO можно считать дешевле. */
 export class ContactAOPass extends GTAOPass {
+  private readonly hiddenObjects: THREE.Object3D[] = []
+  private readonly hideExcluded = (object: THREE.Object3D) => {
+    if (!object.visible) return
+    const excluded =
+      (object instanceof THREE.Mesh && !contributesContactAO(object)) ||
+      object instanceof THREE.Points ||
+      object instanceof THREE.Line ||
+      object instanceof THREE.Sprite
+    if (excluded) {
+      this.hiddenObjects.push(object)
+      object.visible = false
+    }
+  }
+
   constructor(
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
@@ -37,28 +53,17 @@ export class ContactAOPass extends GTAOPass {
     super.setSize(Math.max(1, Math.ceil(width * this.resolutionScale)), Math.max(1, Math.ceil(height * this.resolutionScale)))
   }
   override render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget, dt = 0, mask = false) {
-    const hidden: THREE.Object3D[] = []
+    const hidden = this.hiddenObjects
+    hidden.length = 0
     const shadowUpdate = renderer.shadowMap.autoUpdate
     // Beauty уже обновил тени. Нормалям не нужен второй проход shadow atlas.
     renderer.shadowMap.autoUpdate = false
-    this.scene.traverse((o) => {
-      if (
-        o.visible &&
-        ((o instanceof THREE.Mesh && !contributesContactAO(o)) ||
-          o instanceof THREE.Points ||
-          o instanceof THREE.Line ||
-          o instanceof THREE.Sprite)
-      ) {
-        hidden.push(o)
-        o.visible = false
-      }
-    })
+    this.scene.traverse(this.hideExcluded)
     try {
       super.render(renderer, write, read, dt, mask)
     } finally {
-      hidden.forEach((o) => {
-        o.visible = true
-      })
+      for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true
+      hidden.length = 0
       renderer.shadowMap.autoUpdate = shadowUpdate
     }
   }
