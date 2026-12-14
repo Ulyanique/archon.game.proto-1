@@ -15,7 +15,7 @@ export function Navigation({ ctx }: { ctx: TitleViewState }) {
           i={0}
           hotkey="N"
           label={ready ? 'Новая игра' : 'Подготовка мира…'}
-          hint={ready ? 'Начать новое путешествие' : 'Инициализация физики и мира'}
+          hint={ready ? 'Начать сразу за стандартного персонажа' : 'Инициализация физики и мира'}
           focused={sel === 0}
           disabled={!ready}
           onFocus={() => setSel(0)}

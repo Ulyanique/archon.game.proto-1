@@ -16,8 +16,14 @@ const key = async (key: string, code = '') => {
 }
 const button = (text: string) => [...node.querySelectorAll<HTMLButtonElement>('nav button')].find((b) => b.textContent?.includes(text))!
 const calls: string[] = []
+const startedCharacters: import('../src/game/rules').Character[] = []
+let lockCalls = 0
 const oldLoad = engine.loadGame
+const oldNewGame = engine.newGame
+const oldLock = engine.lock
 engine.loadGame = ((slot: string) => { calls.push(slot) }) as typeof engine.loadGame
+engine.newGame = ((character: import('../src/game/rules').Character) => { startedCharacters.push(character) }) as typeof engine.newGame
+engine.lock = (() => { lockCalls++ }) as typeof engine.lock
 try {
   localStorage.clear()
   useGame.setState({ screen: 'title', titleReady: true })
@@ -42,9 +48,15 @@ try {
   // Enter на сфокусированной кнопке исполняется браузером, не второй раз общим слушателем.
   assert.equal(node.querySelector('[role="dialog"]'), null)
   await act(async () => { button('Новая игра').click() })
-  assert.equal(node.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Новая игра')
-  await key('Escape')
+  assert.equal(startedCharacters.length, 1, 'первая кнопка сразу запускает новую игру')
+  assert.equal(startedCharacters[0].archetype, 'fighter', 'новая игра использует стандартный боевой профиль')
+  assert.equal(startedCharacters[0].background, 'courier')
+  assert.equal(startedCharacters[0].level, 1)
+  assert.equal(lockCalls, 1, 'после создания движок сразу захватывает управление')
+  assert.equal(node.querySelector('[role="dialog"]'), null, 'выбор персонажа не показывается перед стартом')
   assert.equal(node.querySelectorAll('nav[aria-label="Главное меню"] button').length, 6)
+  await key('n', 'KeyN')
+  assert.equal(startedCharacters.length, 2, 'горячая клавиша новой игры также запускает стандартного персонажа')
   await key('h', 'KeyH')
   assert.equal(node.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Управление')
   assert.ok(node.querySelector('[role="dialog"]')?.textContent?.includes('WASD'))
@@ -91,6 +103,8 @@ try {
   console.log('ok   самое свежее корректное сохранение, русская раскладка, ready-gate')
 } finally {
   engine.loadGame = oldLoad
+  engine.newGame = oldNewGame
+  engine.lock = oldLock
   await act(async () => root.unmount())
   localStorage.clear()
 }

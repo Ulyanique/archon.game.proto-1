@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { engine } from '../../engine/engine'
+import { standardCharacter } from '../../game/creation'
 import { type SaveMeta } from '../../engine/saves'
 import { useGame } from '../../game/store'
 import { useAmbientAudio } from './hooks/ambient-audio'
@@ -11,6 +12,12 @@ import { useReducedMotion } from './hooks/reduced-motion'
 import { useSaveList } from './hooks/save-list'
 import { qualityName } from './menu-row'
 import type { Mode } from './types'
+
+function startStandardGame() {
+  engine.newGame(standardCharacter())
+  engine.lock()
+}
+
 export function useTitleController(ready: boolean) {
   const screen = useGame((s) => s.screen)
 
@@ -48,7 +55,7 @@ export function useTitleController(ready: boolean) {
 
   const rows = useMemo(
     () => [
-      { code: 'KeyN', need: ready, act: () => setMode('create') },
+      { code: 'KeyN', need: ready, act: startStandardGame },
       { code: 'KeyC', need: ready && !!lastSave, act: () => lastSave && engine.loadGame(lastSave.slot) },
       { code: 'KeyL', need: ready && !!saves.length, act: () => setMode('load') },
       { code: 'KeyO', need: true, act: () => setMode('settings') },

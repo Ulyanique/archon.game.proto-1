@@ -3,7 +3,7 @@ import { capturePointerForQA } from './browser-session.mjs'
 // Использует chromium из @sparticuz/chromium (все системные библиотеки в комплекте),
 // поэтому работает в headless-песочнице без системного Chrome и без скачивания браузеров.
 //
-//   node tools/shot.mjs [url] [out.png] [title|create|game] [секунды]
+//   node tools/shot.mjs [url] [out.png] [title|game] [секунды]
 //
 // Примеры:
 //   npm run shot                                  → /tmp/archon-title.png
@@ -90,9 +90,7 @@ if (mode !== 'title') {
   await click('Новая игра')
   await new Promise((r) => setTimeout(r, 700))
   if (mode === 'game') {
-    await page.click('#create-tab-3')
-    await click('Войти в мир')
-    // pointer lock в headless не выдаётся — включаем вид от первого лица вручную
+    // Новая игра сразу начинает стандартным персонажем, без промежуточного мастера создания.
     await capturePointerForQA(page)
     log('вошли в мир')
   }
