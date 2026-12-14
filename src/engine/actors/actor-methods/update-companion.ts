@@ -62,7 +62,7 @@ export function ActorUpdateCompanion(this: Actor, dt: number): void {
       const away = this.pos.clone().sub(tgt.pos).setY(0).normalize()
       this.walkTo(this.pos.x + away.x * 5, this.pos.z + away.z * 5, 3.8, dt, 0.5, false, false, this.pos.y)
     } else this.move(0, 0, 0, dt)
-    if (this.fireCd <= 0) {
+    if (this.canShoot) {
       this.fireCd = (60 / COMP_WEAPON.rpm) * 1.2
       this.shoot(COMP_WEAPON, _b.set(tgt.pos.x, tgt.pos.y + tgt.height * 0.65, tgt.pos.z), 'companion', 1)
       if (g.settings.showThreat) {

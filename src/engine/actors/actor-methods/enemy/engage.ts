@@ -115,7 +115,7 @@ export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
       this.move(side.x, side.z, speed * 0.4, dt)
     }
     if (def.kind === 'drone') this.pivotSpin(dt)
-    if (this.hasLos && dist < weapon.range && this.fireCd <= 0 && (!this.coverPos || this.coverT > 1.2)) {
+    if (this.hasLos && dist < weapon.range && this.canShoot && (!this.coverPos || this.coverT > 1.2)) {
       this.fireCd = (60 / weapon.rpm) * (def.kind === 'human' ? 1.3 + Math.random() : 1.5)
       this.shoot(weapon, tp, 'enemy', this.dmgMul)
     }

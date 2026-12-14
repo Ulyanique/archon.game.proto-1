@@ -123,6 +123,10 @@ export class Actor {
   pathGoal: [number, number] = [0, 0]
   routine?: NpcRoutine
 
+  get canShoot() {
+    return this.fireCd <= 0 && this.reloadT <= 0
+  }
+
   get disabled() {
     const f = G().flags
     if (this.def?.machine) {
