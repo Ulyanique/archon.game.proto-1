@@ -6,9 +6,9 @@ export const HOME_FLOOR_Y = 6.4
 
 /** Изолированный стартовый бункер под центральным чанком поселения. */
 export const BUNKER_FLOOR_Y = -10
-export const BUNKER_SPAWN = { x: 8, y: BUNKER_FLOOR_Y, z: 8.4, yaw: -Math.PI / 2, pitch: 0 } as const
-export const BUNKER_BED = { x: 11.2, y: BUNKER_FLOOR_Y, z: 11.2 } as const
-export const BUNKER_STASH = { x: 17.5, y: BUNKER_FLOOR_Y, z: 12.5 } as const
+export const BUNKER_SPAWN = { x: 5.0, y: BUNKER_FLOOR_Y, z: 13.5, yaw: 0, pitch: 0 } as const
+export const BUNKER_BED = { x: 3.58, y: BUNKER_FLOOR_Y, z: 12.1 } as const
+export const BUNKER_STASH = { x: 6.45, y: BUNKER_FLOOR_Y, z: 13.55 } as const
 
 /**
  * Ось капитальной внутренней стены, отделяющей лестничную клетку от жилых квартир.
@@ -117,7 +117,7 @@ export function homeRoomAt(x: number, z: number): HomeRoom | null {
 
 /** Проверяет, находится ли точка (на уровне стоп) в стартовом бункере или legacy-квартире игрока. */
 export function isPlayerInHome(x: number, feetY: number, z: number): boolean {
-  const inBunker = x >= 1.3 && x <= 14.7 && z >= 1.3 && z <= 14.7 && Math.abs(feetY - BUNKER_FLOOR_Y) < 2.2
+  const inBunker = x >= 1.3 && x <= 26.7 && z >= 0.8 && z <= 19.2 && Math.abs(feetY - BUNKER_FLOOR_Y) < 2.2
   const inApartment = x >= HOME_STAIRWELL_WALL_X && x <= -18.2 && z >= 21.2 && z <= 30.8 && Math.abs(feetY - HOME_FLOOR_Y) < 2.2
   return inBunker || inApartment
 }

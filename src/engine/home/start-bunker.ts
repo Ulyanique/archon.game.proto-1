@@ -16,11 +16,11 @@ type ChunkObjects = ReturnType<typeof objs>
 const FLOOR = BUNKER_FLOOR_Y
 const WALL_TOP = 3.12
 const ROOM_X0 = 2
-const ROOM_X1 = 20
+const ROOM_X1 = 26
 const ROOM_Z0 = 0
-const ROOM_Z1 = 18
-const HALL_Z0 = 7.3
-const HALL_Z1 = 9.5
+const ROOM_Z1 = 20
+const HALL_Z0 = 8.0
+const HALL_Z1 = 10.2
 let bunkerShowerFlow: THREE.Group | null = null
 let bunkerVentRotors: THREE.Group[] = []
 
@@ -41,7 +41,7 @@ export function updateStartBunkerEffects() {
   if (running) updateHomeShowerFlow(bunkerShowerFlow, X.now * 2.8)
 }
 
-/** Build the complete sealed 18 × 18 m starter bunker: airlock, spine corridor and four functional wings. */
+/** Build the complete sealed 24 × 20 m starter bunker: airlock, spine corridor and four functional wings. */
 export function spawnStartBunker(key: string, O: ChunkObjects) {
   if (X.interactables.some((item) => item.id === 'bunker:bed')) return
   bunkerVentRotors = []
@@ -179,126 +179,153 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   }
 
   // Reinforced outer shell and sealed bulkhead hatch; no doorway opens to the streamed surface world.
-  box('bunker:floor:reinforced-slab', 'castConcrete', [18, 0.3, 18], [11, FLOOR - 0.15, 9])
-  box('bunker:roof:reinforced-slab', 'castConcrete', [18, 0.3, 18], [11, FLOOR + 3.45, 9])
-  box('bunker:outer-wall:west', 'castConcrete', [0.3, 3.2, 18], [ROOM_X0, FLOOR + 1.6, 9])
-  box('bunker:outer-wall:east', 'castConcrete', [0.3, 3.2, 18], [ROOM_X1, FLOOR + 1.6, 9])
-  box('bunker:outer-wall:north', 'castConcrete', [18, 3.2, 0.3], [11, FLOOR + 1.6, ROOM_Z0])
-  box('bunker:outer-wall:south', 'castConcrete', [18, 3.2, 0.3], [11, FLOOR + 1.6, ROOM_Z1])
-  collider(11, FLOOR - 0.15, 9, 18, 0.3, 18)
-  collider(11, FLOOR + 3.45, 9, 18, 0.3, 18)
-  collider(ROOM_X0, FLOOR + 1.6, 9, 0.3, 3.2, 18)
-  collider(ROOM_X1, FLOOR + 1.6, 9, 0.3, 3.2, 18)
-  collider(11, FLOOR + 1.6, ROOM_Z0, 18, 3.2, 0.3)
-  collider(11, FLOOR + 1.6, ROOM_Z1, 18, 3.2, 0.3)
+  box('bunker:floor:reinforced-slab', 'castConcrete', [24, 0.3, 20], [14, FLOOR - 0.15, 10])
+  box('bunker:roof:reinforced-slab', 'castConcrete', [24, 0.3, 20], [14, FLOOR + 3.45, 10])
+  box('bunker:outer-wall:west', 'castConcrete', [0.3, 3.2, 20], [ROOM_X0, FLOOR + 1.6, 10])
+  box('bunker:outer-wall:east', 'castConcrete', [0.3, 3.2, 20], [ROOM_X1, FLOOR + 1.6, 10])
+  box('bunker:outer-wall:north', 'castConcrete', [24, 3.2, 0.3], [14, FLOOR + 1.6, ROOM_Z0])
+  box('bunker:outer-wall:south', 'castConcrete', [24, 3.2, 0.3], [14, FLOOR + 1.6, ROOM_Z1])
+  collider(14, FLOOR - 0.15, 10, 24, 0.3, 20)
+  collider(14, FLOOR + 3.45, 10, 24, 0.3, 20)
+  collider(ROOM_X0, FLOOR + 1.6, 10, 0.3, 3.2, 20)
+  collider(ROOM_X1, FLOOR + 1.6, 10, 0.3, 3.2, 20)
+  collider(14, FLOOR + 1.6, ROOM_Z0, 24, 3.2, 0.3)
+  collider(14, FLOOR + 1.6, ROOM_Z1, 24, 3.2, 0.3)
 
   // H-shaped circulation: a short sealed airlock feeds the central spine; four wings have framed doorways.
-  wallZ('mess-hall', HALL_Z0, ROOM_X0 + 0.15, ROOM_X1 - 0.15, [{ at: 6.2, width: 1.45 }, { at: 13.1, width: 1.45 }])
-  wallZ('quarters-hall', HALL_Z1, ROOM_X0 + 0.15, ROOM_X1 - 0.15, [{ at: 6.2, width: 1.45 }, { at: 13.1, width: 1.45 }])
-  wallX('north-wing', 10.5, ROOM_Z0 + 0.15, HALL_Z0 - 0.1, [{ at: 3.65, width: 1.35 }])
-  wallX('south-wing', 10.5, HALL_Z1 + 0.1, ROOM_Z1 - 0.15, [{ at: 13.4, width: 1.35 }])
-  wallX('stores', 15.4, HALL_Z1 + 0.1, ROOM_Z1 - 0.15, [{ at: 13.4, width: 1.25 }])
-  wallX('airlock', 5.0, HALL_Z0 + 0.1, HALL_Z1 - 0.1, [{ at: 8.4, width: 1.35 }])
+  wallZ('commons-hall', HALL_Z0, ROOM_X0 + 0.15, ROOM_X1 - 0.15, [
+    { at: 6.2, width: 1.45 }, { at: 13.8, width: 1.45 }, { at: 21.5, width: 1.45 },
+  ])
+  wallZ('cabins-hall', HALL_Z1, ROOM_X0 + 0.15, ROOM_X1 - 0.15, [
+    { at: 5, width: 1.4 }, { at: 11, width: 1.4 }, { at: 17, width: 1.4 }, { at: 23, width: 1.4 },
+  ])
+  wallX('mess-showers', 10.5, ROOM_Z0 + 0.15, HALL_Z0 - 0.1)
+  wallX('showers-plant', 17.5, ROOM_Z0 + 0.15, HALL_Z0 - 0.1)
+  wallX('cabin-divider-a', 8, HALL_Z1 + 0.1, ROOM_Z1 - 0.15)
+  wallX('cabin-divider-b', 14, HALL_Z1 + 0.1, ROOM_Z1 - 0.15)
+  wallX('cabin-divider-c', 20, HALL_Z1 + 0.1, ROOM_Z1 - 0.15)
+  wallX('airlock', 4.2, HALL_Z0 + 0.1, HALL_Z1 - 0.1, [{ at: 9.1, width: 1.35 }])
   roomPlaque('mess', 6.2, HALL_Z0, 'orange', 1, 'КУХНЯ · СТОЛОВАЯ')
-  roomPlaque('mechanical', 13.1, HALL_Z0, 'green', 1, 'ВЕНТИЛЯЦИЯ · ФИЛЬТРЫ')
-  roomPlaque('washroom', 6.2, HALL_Z1, 'green', -1, 'ДУШ · ПРАЧЕЧНАЯ')
-  roomPlaque('sleeping', 13.1, HALL_Z1, 'orange', -1, 'ЖИЛОЙ ОТСЕК')
-  box('bunker:hall-kickplate:north', 'dark', [14.4, 0.16, 0.08], [12.6, FLOOR + 0.08, 7.42])
-  box('bunker:hall-kickplate:south', 'dark', [14.4, 0.16, 0.08], [12.6, FLOOR + 0.08, 9.38])
-  for (let i = 0; i < 12; i++) box('bunker:hall-floor-marker', i % 3 ? 'dark' : 'orange', [0.42, 0.018, 0.05], [5.65 + i * 0.88, FLOOR + 0.02, 8.42])
+  roomPlaque('showers', 13.8, HALL_Z0, 'green', 1, 'ОБЩАЯ ДУШЕВАЯ')
+  roomPlaque('mechanical', 21.5, HALL_Z0, 'green', 1, 'ВЕНТИЛЯЦИЯ · ФИЛЬТРЫ')
+  for (const [i, x] of [5, 11, 17, 23].entries()) roomPlaque(`cabin-${i + 1}`, x, HALL_Z1, 'orange', -1, 'ЖИЛАЯ КАЮТА · ТИП А')
+  box('bunker:hall-kickplate:north', 'dark', [20.4, 0.16, 0.08], [15.6, FLOOR + 0.08, 8.12])
+  box('bunker:hall-kickplate:south', 'dark', [20.4, 0.16, 0.08], [15.6, FLOOR + 0.08, 10.08])
+  for (let i = 0; i < 20; i++) box('bunker:hall-floor-marker', i % 3 ? 'dark' : 'orange', [0.42, 0.018, 0.05], [5.45 + i * 1.0, FLOOR + 0.02, 9.12])
 
   // Zone-specific floor finishes visibly establish that these are rooms, not one box.
-  floorZone('mess', 'concrete2', 2.2, 0.2, 10.38, 7.18)
-  floorZone('plant', 'metal', 10.62, 0.2, 19.78, 7.18)
-  floorZone('washroom', 'bathTile', 2.2, 9.62, 10.38, 17.78)
-  floorZone('sleeping', 'dark', 10.62, 9.62, 15.28, 17.78)
-  floorZone('stores', 'concrete2', 15.52, 9.62, 19.78, 17.78)
-  floorZone('spine', 'concrete2', 5.12, 7.42, 19.78, 9.38)
-  floorZone('airlock', 'hazard', 2.2, 7.42, 4.88, 9.38)
-  floorJoints('mess', 2.2, 0.2, 10.38, 7.18)
-  floorJoints('plant', 10.62, 0.2, 19.78, 7.18)
-  floorJoints('washroom', 2.2, 9.62, 10.38, 17.78, 0.6)
-  floorJoints('sleeping', 10.62, 9.62, 15.28, 17.78)
-  floorJoints('stores', 15.52, 9.62, 19.78, 17.78)
-  floorJoints('spine', 5.12, 7.42, 19.78, 9.38, 1.6)
-  floorJoints('airlock', 2.2, 7.42, 4.88, 9.38, 0.7)
+  floorZone('mess', 'concrete2', 2.2, 0.2, 10.38, 7.88)
+  floorZone('showers', 'bathTile', 10.62, 0.2, 17.38, 7.88)
+  floorZone('plant', 'metal', 17.62, 0.2, 25.78, 7.88)
+  floorZone('spine', 'concrete2', 5.12, 8.12, 25.78, 10.08)
+  floorZone('airlock', 'hazard', 2.2, 8.12, 4.88, 10.08)
+  floorJoints('mess', 2.2, 0.2, 10.38, 7.88)
+  floorJoints('showers', 10.62, 0.2, 17.38, 7.88, 0.6)
+  floorJoints('plant', 17.62, 0.2, 25.78, 7.88)
+  floorJoints('spine', 5.12, 8.12, 25.78, 10.08, 1.6)
+  floorJoints('airlock', 2.2, 8.12, 4.88, 10.08, 0.7)
+  const cabinRanges = [
+    { id: '01', x0: 2.2, x1: 7.88 },
+    { id: '02', x0: 8.12, x1: 13.88 },
+    { id: '03', x0: 14.12, x1: 19.88 },
+    { id: '04', x0: 20.12, x1: 25.78 },
+  ]
+  for (const cabin of cabinRanges) {
+    floorZone(`cabin-${cabin.id}`, 'dark', cabin.x0, 10.32, cabin.x1, 19.78)
+    floorJoints(`cabin-${cabin.id}`, cabin.x0, 10.32, cabin.x1, 19.78)
+  }
 
   // Sealed inner airlock hatch, pressure wheel, hazard striping and inspection lamp.
-  box('bunker:airlock-hatch', 'metal', [0.16, 2.45, 1.38], [2.28, FLOOR + 1.25, 8.4])
-  box('bunker:airlock-hatch-reinforcement', 'dark', [0.045, 2.05, 1.02], [2.17, FLOOR + 1.25, 8.4])
-  cylinder('bunker:airlock-wheel', 0.23, 0.07, [2.08, FLOOR + 1.32, 8.4], 'orange', [0, 0, Math.PI / 2])
-  cylinder('bunker:airlock-wheel-hub', 0.08, 0.1, [2.02, FLOOR + 1.32, 8.4], 'metal', [0, 0, Math.PI / 2])
+  box('bunker:airlock-hatch', 'metal', [0.16, 2.45, 1.38], [2.28, FLOOR + 1.25, 9.1])
+  box('bunker:airlock-hatch-reinforcement', 'dark', [0.045, 2.05, 1.02], [2.17, FLOOR + 1.25, 9.1])
+  cylinder('bunker:airlock-wheel', 0.23, 0.07, [2.08, FLOOR + 1.32, 9.1], 'orange', [0, 0, Math.PI / 2])
+  cylinder('bunker:airlock-wheel-hub', 0.08, 0.1, [2.02, FLOOR + 1.32, 9.1], 'metal', [0, 0, Math.PI / 2])
   for (let i = 0; i < 6; i++) {
     const angle = (i / 6) * Math.PI * 2
-    box('bunker:airlock-wheel-spoke', 'metal', [0.035, 0.34, 0.035], [2.0, FLOOR + 1.32 + Math.sin(angle) * 0.16, 8.4 + Math.cos(angle) * 0.16], [angle, 0, Math.PI / 2])
+    box('bunker:airlock-wheel-spoke', 'metal', [0.035, 0.34, 0.035], [2.0, FLOOR + 1.32 + Math.sin(angle) * 0.16, 9.1 + Math.cos(angle) * 0.16], [angle, 0, Math.PI / 2])
   }
-  for (let i = 0; i < 7; i++) box('bunker:airlock-hazard-mark', i % 2 ? 'dark' : 'orange', [0.08, 0.04, 0.18], [2.06, FLOOR + 0.16, 7.88 + i * 0.17])
-  lamp('airlock', 3.6, 8.4, 1.8, 4.2, 0xffbd66)
+  for (let i = 0; i < 7; i++) box('bunker:airlock-hazard-mark', i % 2 ? 'dark' : 'orange', [0.08, 0.04, 0.18], [2.06, FLOOR + 0.16, 8.58 + i * 0.17])
+  lamp('airlock', 3.6, 9.1, 1.8, 4.2, 0xffbd66)
 
-  // Commons / galley: reclaimed apartment kitchen assembly, table, benches, ration shelf and wash station.
-  box('bunker:mess-table', 'wood', [2.0, 0.12, 0.95], [7.5, FLOOR + 0.82, 5.35])
-  for (const x of [6.7, 8.3]) box('bunker:mess-table-leg', 'dark', [0.09, 0.78, 0.09], [x, FLOOR + 0.4, 5.35])
-  for (const z of [4.65, 6.05]) {
-    box('bunker:bench-seat', 'wood', [1.8, 0.14, 0.34], [7.5, FLOOR + 0.48, z])
-    for (const x of [6.75, 8.25]) box('bunker:bench-leg', 'metal', [0.07, 0.46, 0.07], [x, FLOOR + 0.23, z])
+  // Shared mess hall: one large galley and communal seating for the whole crew.
+  box('bunker:mess-table', 'wood', [4.6, 0.12, 1.05], [6.35, FLOOR + 0.82, 5.55])
+  for (const x of [4.25, 6.35, 8.45]) box('bunker:mess-table-leg', 'dark', [0.09, 0.78, 0.09], [x, FLOOR + 0.4, 5.55])
+  for (const z of [4.62, 6.48]) {
+    box('bunker:bench-seat', 'wood', [4.2, 0.14, 0.34], [6.35, FLOOR + 0.48, z])
+    for (const x of [4.45, 8.25]) box('bunker:bench-leg', 'metal', [0.07, 0.46, 0.07], [x, FLOOR + 0.23, z])
   }
-  box('bunker:ration-rack-frame', 'metal', [0.12, 1.85, 2.0], [2.75, FLOOR + 0.93, 4.7])
-  for (const y of [0.5, 1.0, 1.5]) box('bunker:ration-rack-shelf', 'wood', [0.38, 0.06, 1.85], [2.98, FLOOR + y, 4.7])
+  box('bunker:ration-rack-frame', 'metal', [0.12, 1.85, 2.0], [2.75, FLOOR + 0.93, 5.0])
+  for (const y of [0.5, 1.0, 1.5]) box('bunker:ration-rack-shelf', 'wood', [0.38, 0.06, 1.85], [2.98, FLOOR + y, 5.0])
   const kitchen = buildKitchenUnit()
   kitchen.position.set(5.2, FLOOR, 2.6)
-  kitchen.name = 'bunker:kitchen'
+  kitchen.name = 'bunker:shared-kitchen'
   X.scene.add(kitchen)
   O.meshes.push(kitchen)
-  lamp('mess', 6.0, 3.2, 3.8, 7.5)
-  lamp('commons', 8.5, 5.8, 2.8, 6.5)
+  lamp('mess', 5.6, 3.1, 3.8, 7.5)
+  lamp('commons', 8.4, 6.2, 2.8, 6.5)
 
-  // Sanitation / laundry room: existing bathroom set and its working shower-water animation.
+  // Shared washroom: two screened shower stalls plus the common sink, WC and laundry fixture.
+  for (let i = 0; i < 2; i++) {
+    const x = 11.15 + i * 1.55
+    box(`bunker:shower-stall-${i + 1}:pan`, 'metal', [1.32, 0.08, 1.8], [x, FLOOR + 0.04, 2.0])
+    box(`bunker:shower-stall-${i + 1}:back`, 'bathTile', [1.32, 2.15, 0.1], [x, FLOOR + 1.075, 1.1])
+    for (const side of [-1, 1]) box(`bunker:shower-stall-${i + 1}:divider`, 'bathTile', [0.09, 1.9, 1.8], [x + side * 0.66, FLOOR + 0.95, 2.0])
+    box(`bunker:shower-stall-${i + 1}:curtain`, 'glass', [1.2, 1.92, 0.035], [x, FLOOR + 0.96, 2.88])
+    cylinder(`bunker:shower-stall-${i + 1}:riser`, 0.035, 1.65, [x, FLOOR + 2.02, 0.72], 'metal')
+    cylinder(`bunker:shower-stall-${i + 1}:head`, 0.12, 0.07, [x, FLOOR + 2.78, 0.78], 'metal')
+    box(`bunker:shower-stall-${i + 1}:drain`, 'dark', [0.18, 0.02, 0.18], [x, FLOOR + 0.09, 2.0])
+    box(`bunker:shower-stall-${i + 1}:mixer`, 'orange', [0.14, 0.2, 0.06], [x + 0.42, FLOOR + 1.08, 2.62])
+  }
   const bathroom = buildBathroomFixtures()
-  bathroom.position.set(4.0, FLOOR, 13.0)
-  bathroom.name = 'bunker:washroom'
+  bathroom.position.set(15.65, FLOOR, 4.55)
+  bathroom.name = 'bunker:shared-washroom-fixtures'
   bunkerShowerFlow = createHomeShowerFlow()
   bunkerShowerFlow.name = 'bunker:shower-water-flow'
   bathroom.add(bunkerShowerFlow)
   X.scene.add(bathroom)
   O.meshes.push(bathroom)
-  box('bunker:laundry-machine', 'metal', [0.9, 1.1, 0.8], [8.5, FLOOR + 0.55, 15.8])
-  cylinder('bunker:laundry-door-rim', 0.29, 0.045, [8.5, FLOOR + 0.55, 15.37], 'dark', [Math.PI / 2, 0, 0])
-  cylinder('bunker:laundry-door-glass', 0.21, 0.05, [8.5, FLOOR + 0.55, 15.33], 'green', [Math.PI / 2, 0, 0])
-  box('bunker:laundry-control', 'orange', [0.18, 0.12, 0.05], [8.5, FLOOR + 0.91, 15.35])
-  box('bunker:utility-sink', 'metal', [1.0, 0.78, 0.55], [7.9, FLOOR + 0.39, 11.0])
-  box('bunker:utility-sink-basin', 'dark', [0.72, 0.035, 0.38], [7.9, FLOOR + 0.81, 10.7])
-  lamp('washroom', 7.2, 14.6, 3.1, 6.8, 0xd5eaff)
+  box('bunker:laundry-machine', 'metal', [0.9, 1.1, 0.8], [16.1, FLOOR + 0.55, 1.55])
+  cylinder('bunker:laundry-door-rim', 0.29, 0.045, [16.1, FLOOR + 0.55, 1.12], 'dark', [Math.PI / 2, 0, 0])
+  cylinder('bunker:laundry-door-glass', 0.21, 0.05, [16.1, FLOOR + 0.55, 1.08], 'green', [Math.PI / 2, 0, 0])
+  box('bunker:laundry-label', label('ОБЩАЯ ПРАЧЕЧНАЯ'), [0.92, 0.14, 0.025], [16.1, FLOOR + 1.15, 1.12])
+  box('bunker:laundry-control', 'orange', [0.18, 0.12, 0.05], [16.1, FLOOR + 0.91, 1.1])
+  box('bunker:shower-bench', 'wood', [1.6, 0.12, 0.42], [15.8, FLOOR + 0.48, 7.0])
+  for (const x of [15.2, 16.4]) box('bunker:shower-bench-leg', 'metal', [0.06, 0.46, 0.06], [x, FLOOR + 0.23, 7.0])
+  lamp('communal-showers', 14.0, 5.9, 3.4, 7.0, 0xd5eaff)
 
-  // Mechanical room / air plant: purifier, holding tanks, generator, service trunk and branched ducts.
-  cylinder('bunker:water-tank:main', 0.7, 1.85, [12.1, FLOOR + 0.94, 2.35], 'metal')
-  cylinder('bunker:water-tank:cap', 0.73, 0.11, [12.1, FLOOR + 1.9, 2.35], 'orange')
-  box('bunker:water-tank-label', label('ЗАПАС ВОДЫ'), [0.86, 0.16, 0.025], [12.1, FLOOR + 0.95, 3.04])
-  for (const y of [0.35, 0.75, 1.15, 1.55]) box('bunker:water-tank-rib', 'dark', [1.34, 0.055, 1.34], [12.1, FLOOR + y, 2.35])
-  box('bunker:filter-skid', 'dark', [1.15, 0.25, 0.8], [14.0, FLOOR + 0.14, 2.25])
+  // Utility plant: one dedicated room for water storage, filtration, backup power and air handling.
+  cylinder('bunker:water-tank:main', 0.7, 1.85, [19.0, FLOOR + 0.94, 2.35], 'metal')
+  cylinder('bunker:water-tank:cap', 0.73, 0.11, [19.0, FLOOR + 1.9, 2.35], 'orange')
+  box('bunker:water-tank-label', label('ЗАПАС ВОДЫ'), [0.86, 0.16, 0.025], [19.0, FLOOR + 0.95, 3.04])
+  for (const y of [0.35, 0.75, 1.15, 1.55]) box('bunker:water-tank-rib', 'dark', [1.34, 0.055, 1.34], [19.0, FLOOR + y, 2.35])
+  box('bunker:filter-skid', 'dark', [1.15, 0.25, 0.8], [21.2, FLOOR + 0.14, 2.25])
   for (let i = 0; i < 3; i++) {
-    cylinder('bunker:filter-canister', 0.2, 1.05, [13.65 + i * 0.34, FLOOR + 0.72, 2.25], i === 1 ? 'green' : 'metal')
-    cylinder('bunker:filter-cap', 0.22, 0.08, [13.65 + i * 0.34, FLOOR + 1.28, 2.25], 'orange')
+    cylinder('bunker:filter-canister', 0.2, 1.05, [20.85 + i * 0.34, FLOOR + 0.72, 2.25], i === 1 ? 'green' : 'metal')
+    cylinder('bunker:filter-cap', 0.22, 0.08, [20.85 + i * 0.34, FLOOR + 1.28, 2.25], 'orange')
   }
-  box('bunker:filter-label', label('УГОЛЬНЫЙ ФИЛЬТР'), [1.08, 0.15, 0.025], [14.0, FLOOR + 1.48, 2.7])
-  box('bunker:generator', 'dark', [1.65, 1.25, 1.1], [17.2, FLOOR + 0.63, 2.4])
-  box('bunker:generator-panel', 'green', [0.62, 0.32, 0.04], [17.2, FLOOR + 0.85, 1.82])
-  box('bunker:generator-label', label('ДИЗЕЛЬ · РЕЗЕРВ'), [1.18, 0.15, 0.025], [17.2, FLOOR + 1.14, 3.0])
-  for (const x of [16.65, 17.75]) cylinder('bunker:generator-exhaust', 0.08, 0.24, [x, FLOOR + 1.34, 2.4], 'metal')
-  box('bunker:service-cabinet', 'metal', [1.1, 1.75, 0.65], [18.65, FLOOR + 0.88, 5.5])
-  box('bunker:service-cabinet-display', 'green', [0.42, 0.24, 0.035], [18.65, FLOOR + 1.28, 5.14])
-  box('bunker:service-cabinet-label', label('ВОЗДУХ · ДАВЛЕНИЕ'), [0.96, 0.13, 0.025], [18.65, FLOOR + 1.57, 5.12])
-  for (const z of [5.0, 5.4, 5.8]) cylinder('bunker:service-control', 0.06, 0.06, [18.65, FLOOR + 0.84, z], 'orange', [Math.PI / 2, 0, 0])
-  // Duct trunk runs above the passage, then branches into each room through independent grilles.
-  box('bunker:vent-main-duct', 'metal', [13.2, 0.42, 0.42], [11.3, FLOOR + 2.72, 7.78])
-  box('bunker:vent-branch-north', 'metal', [0.42, 0.38, 5.8], [14.3, FLOOR + 2.72, 4.9])
-  box('bunker:vent-branch-south', 'metal', [0.42, 0.38, 7.4], [14.1, FLOOR + 2.72, 11.5])
-  box('bunker:vent-branch-west', 'metal', [0.42, 0.38, 5.0], [6.0, FLOOR + 2.72, 4.0])
-  box('bunker:vent-fan-casing', 'dark', [1.3, 0.92, 0.48], [18.2, FLOOR + 2.02, 1.25])
-  cylinder('bunker:vent-fan-ring', 0.4, 0.1, [18.2, FLOOR + 2.02, 0.98], 'metal', [Math.PI / 2, 0, 0])
-  cylinder('bunker:vent-fan-hub', 0.12, 0.14, [18.2, FLOOR + 2.02, 0.9], 'orange', [Math.PI / 2, 0, 0])
+  box('bunker:filter-label', label('УГОЛЬНЫЙ ФИЛЬТР'), [1.08, 0.15, 0.025], [21.2, FLOOR + 1.48, 2.7])
+  box('bunker:generator', 'dark', [1.65, 1.25, 1.1], [23.8, FLOOR + 0.63, 2.4])
+  box('bunker:generator-panel', 'green', [0.62, 0.32, 0.04], [23.8, FLOOR + 0.85, 1.82])
+  box('bunker:generator-label', label('ДИЗЕЛЬ · РЕЗЕРВ'), [1.18, 0.15, 0.025], [23.8, FLOOR + 1.14, 3.0])
+  for (const x of [23.25, 24.35]) cylinder('bunker:generator-exhaust', 0.08, 0.24, [x, FLOOR + 1.34, 2.4], 'metal')
+  box('bunker:service-cabinet', 'metal', [1.1, 1.75, 0.65], [25.0, FLOOR + 0.88, 5.5])
+  box('bunker:service-cabinet-display', 'green', [0.42, 0.24, 0.035], [25.0, FLOOR + 1.28, 5.14])
+  box('bunker:service-cabinet-label', label('ВОЗДУХ · ДАВЛЕНИЕ'), [0.96, 0.13, 0.025], [25.0, FLOOR + 1.57, 5.12])
+  for (const z of [5.0, 5.4, 5.8]) cylinder('bunker:service-control', 0.06, 0.06, [25.0, FLOOR + 0.84, z], 'orange', [Math.PI / 2, 0, 0])
+
+  // Supply trunks run above the spine; repeatable branches serve common spaces and all private cabins.
+  box('bunker:vent-main-duct', 'metal', [20.8, 0.42, 0.42], [15.4, FLOOR + 2.72, 8.55])
+  for (const [id, x] of [['kitchen', 6.2], ['showers', 13.8], ['plant', 21.5]] as const)
+    box(`bunker:vent-branch-${id}`, 'metal', [0.38, 0.34, 7.0], [x, FLOOR + 2.72, 4.95])
+  box('bunker:vent-branch-cabins', 'metal', [0.38, 0.34, 10.8], [14.0, FLOOR + 2.72, 14.0])
+  for (const x of [5, 11, 17, 23])
+    box('bunker:vent-cabin-feed', 'metal', [Math.abs(x - 14) + 0.5, 0.3, 0.3], [(x + 14) / 2, FLOOR + 2.72, 11.0])
+  box('bunker:vent-fan-casing', 'dark', [1.3, 0.92, 0.48], [24.2, FLOOR + 2.02, 1.25])
+  cylinder('bunker:vent-fan-ring', 0.4, 0.1, [24.2, FLOOR + 2.02, 0.98], 'metal', [Math.PI / 2, 0, 0])
+  cylinder('bunker:vent-fan-hub', 0.12, 0.14, [24.2, FLOOR + 2.02, 0.9], 'orange', [Math.PI / 2, 0, 0])
   const fanRotor = new THREE.Group()
   fanRotor.name = 'bunker:vent-fan-rotor'
-  fanRotor.position.set(18.2, FLOOR + 2.02, 0.88)
+  fanRotor.position.set(24.2, FLOOR + 2.02, 0.88)
   shell.add(fanRotor)
   bunkerVentRotors.push(fanRotor)
   for (let i = 0; i < 4; i++) {
@@ -310,47 +337,62 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
     blade.rotation.z = angle + Math.PI / 4
     fanRotor.add(blade)
   }
-  box('bunker:vent-intake-stack', 'metal', [0.38, 0.78, 0.38], [18.2, FLOOR + 2.88, 1.0])
-  box('bunker:vent-intake-cap', 'orange', [0.62, 0.08, 0.62], [18.2, FLOOR + 3.23, 1.0])
+  box('bunker:vent-intake-stack', 'metal', [0.38, 0.78, 0.38], [24.2, FLOOR + 2.88, 1.0])
+  box('bunker:vent-intake-cap', 'orange', [0.62, 0.08, 0.62], [24.2, FLOOR + 3.23, 1.0])
   for (const [id, x, z] of [
-    ['mess', 6.0, 4.0], ['plant', 15.0, 3.6], ['washroom', 6.2, 14.4], ['sleeping', 12.8, 15.8], ['stores', 17.3, 15.8], ['hall', 10.8, 8.5],
+    ['mess', 6.2, 4.0], ['showers', 13.8, 4.2], ['plant', 21.5, 3.6], ['cabin-01', 5, 15], ['cabin-02', 11, 15], ['cabin-03', 17, 15], ['cabin-04', 23, 15], ['hall', 15, 9.0],
   ] as const) grille(id, x, z, id === 'hall' ? 1.2 : 0.9)
-  // Exposed color-coded utility lines and shutoff valves along the plant-room walls.
-  box('bunker:pipe-water-cold', 'green', [0.07, 0.07, 5.6], [11.1, FLOOR + 1.65, 4.7])
-  box('bunker:pipe-water-hot', 'orange', [0.07, 0.07, 4.2], [11.5, FLOOR + 1.5, 4.0])
-  for (const z of [3.6, 4.7, 5.8]) cylinder('bunker:pipe-valve', 0.13, 0.07, [11.1, FLOOR + 1.65, z], 'metal', [0, 0, Math.PI / 2])
-  lamp('plant', 15.1, 4.5, 2.6, 6.0, 0xffc980)
+  box('bunker:pipe-water-cold', 'green', [0.07, 0.07, 5.6], [18.1, FLOOR + 1.65, 4.7])
+  box('bunker:pipe-water-hot', 'orange', [0.07, 0.07, 4.2], [18.5, FLOOR + 1.5, 4.0])
+  for (const z of [3.6, 4.7, 5.8]) cylinder('bunker:pipe-valve', 0.13, 0.07, [18.1, FLOOR + 1.65, z], 'metal', [0, 0, Math.PI / 2])
+  lamp('plant', 21.2, 5.0, 2.6, 6.0, 0xffc980)
 
-  // Sleeping room and stores: personal bunk, spare fold-out cot, steel lockers and sealed supply crates.
-  const bed = buildBedDetails()
-  bed.position.set(BUNKER_BED.x, FLOOR, BUNKER_BED.z)
-  bed.name = 'bunker:bed-furnishing'
-  X.scene.add(bed)
-  O.meshes.push(bed)
-  box('bunker:spare-cot-frame', 'metal', [0.9, 0.16, 1.9], [14.0, FLOOR + 0.34, 15.5])
-  box('bunker:spare-cot-mattress', 'cloth', [0.86, 0.18, 1.84], [14.0, FLOOR + 0.51, 15.5])
-  for (const x of [13.58, 14.42]) for (const z of [14.65, 16.35]) box('bunker:spare-cot-leg', 'dark', [0.06, 0.34, 0.06], [x, FLOOR + 0.17, z])
-  box('bunker:locker-bank', 'metal', [0.58, 1.9, 2.25], [14.7, FLOOR + 0.95, 11.5])
-  for (const z of [10.75, 11.5, 12.25]) box('bunker:locker-door', 'dark', [0.035, 1.65, 0.68], [14.39, FLOOR + 0.95, z])
-  for (const z of [10.95, 11.7, 12.45]) box('bunker:locker-handle', 'orange', [0.05, 0.18, 0.035], [14.35, FLOOR + 0.95, z])
-  for (const [x, z] of [[16.5, 10.8], [18.6, 11.7], [16.5, 14.8], [18.5, 15.2]] as const) {
-    box('bunker:supply-crate', 'wood', [0.82, 0.66, 0.72], [x, FLOOR + 0.33, z])
-    box('bunker:supply-crate-band', 'orange', [0.84, 0.06, 0.09], [x, FLOOR + 0.34, z - 0.37])
+  // Four private cabins share one repeated bed, wardrobe, desk and personal-storage layout.
+  for (const cabin of cabinRanges) {
+    const bedX = cabin.x0 + 1.38
+    const bedZ = BUNKER_BED.z
+    const bed = buildBedDetails()
+    bed.position.set(bedX, FLOOR, bedZ)
+    bed.rotation.y = -Math.PI / 2
+    bed.name = `bunker:cabin-${cabin.id}:bed`
+    X.scene.add(bed)
+    O.meshes.push(bed)
+    O.cols.push(X.phys.staticBox(bedX, FLOOR + 0.34, bedZ, 0.45, 0.34, 1.0, -Math.PI / 2, { kind: 'static', surface: 'wood' }))
+
+    const wardrobeX = cabin.x0 + 1.0
+    box(`bunker:cabin-${cabin.id}:wardrobe`, 'metal', [0.58, 1.9, 1.5], [wardrobeX, FLOOR + 0.95, 16.4])
+    for (const z of [15.95, 16.4, 16.85]) {
+      box(`bunker:cabin-${cabin.id}:wardrobe-door`, 'dark', [0.035, 1.65, 0.42], [wardrobeX + 0.31, FLOOR + 0.95, z])
+      box(`bunker:cabin-${cabin.id}:wardrobe-handle`, 'orange', [0.05, 0.16, 0.025], [wardrobeX + 0.34, FLOOR + 0.95, z])
+    }
+    const deskX = cabin.x0 + 4.35
+    box(`bunker:cabin-${cabin.id}:desk`, 'wood', [1.15, 0.1, 0.72], [deskX, FLOOR + 0.78, 17.2])
+    for (const dx of [-0.48, 0.48]) for (const z of [16.92, 17.48]) box(`bunker:cabin-${cabin.id}:desk-leg`, 'dark', [0.06, 0.74, 0.06], [deskX + dx, FLOOR + 0.38, z])
+    box(`bunker:cabin-${cabin.id}:desk-stool`, 'metal', [0.42, 0.48, 0.42], [deskX, FLOOR + 0.24, 16.3])
+    box(`bunker:cabin-${cabin.id}:wall-shelf`, 'wood', [0.85, 0.08, 0.24], [deskX, FLOOR + 1.7, 17.55])
+    box(`bunker:cabin-${cabin.id}:cabinet-light`, 'orange', [0.12, 0.12, 0.06], [deskX - 0.4, FLOOR + 1.3, 17.53])
+    const personalBox = buildPersonalStashBox()
+    personalBox.position.set(cabin.x0 + 4.25, FLOOR + 0.012, 13.55)
+    personalBox.name = `bunker:cabin-${cabin.id}:personal-box`
+    X.scene.add(personalBox)
+    O.meshes.push(personalBox)
+    O.cols.push(X.phys.staticBox(cabin.x0 + 4.25, FLOOR + 0.38, 13.55, 0.45, 0.38, 0.29, 0, { kind: 'static', surface: 'metal' }))
+    floorZone(`bunk-runner-${cabin.id}`, 'wood', cabin.x0 + 0.8, 11.2, cabin.x0 + 2.2, 14.2)
+    const roomLamp = cabin.x0 + (cabin.x1 - cabin.x0) / 2
+    lamp(`cabin-${cabin.id}`, roomLamp, 14.9, 2.0, 4.6, 0xffd9ad)
   }
-  lamp('sleeping', 12.8, 13.7, 2.4, 5.8, 0xffdcae)
-  lamp('stores', 17.6, 16.1, 1.8, 4.8, 0xffc980)
 
-  // Hall-mounted controls sit at the mouths of their branches, with visible labels/indicators.
-  box('bunker:radio-console', 'dark', [0.82, 0.46, 0.14], [8.1, FLOOR + 1.23, 7.55])
-  box('bunker:radio-display', 'green', [0.42, 0.18, 0.025], [8.1, FLOOR + 1.29, 7.47])
-  box('bunker:radio-speaker', 'metal', [0.16, 0.18, 0.025], [7.78, FLOOR + 1.28, 7.47])
-  box('bunker:radio-antenna', 'metal', [0.04, 0.56, 0.04], [8.45, FLOOR + 1.62, 7.55])
-  box('bunker:breaker-panel', 'metal', [0.82, 1.12, 0.14], [16.8, FLOOR + 1.1, 7.55])
-  box('bunker:breaker-panel-face', 'dark', [0.58, 0.76, 0.045], [16.8, FLOOR + 1.1, 7.46])
-  box('bunker:breaker-indicator', 'orange', [0.18, 0.12, 0.025], [16.8, FLOOR + 1.38, 7.44])
-  box('bunker:breaker-switch', 'green', [0.12, 0.24, 0.035], [16.8, FLOOR + 0.93, 7.44])
-  for (let i = 0; i < 9; i++) box('bunker:hall-hazard-stripe', i % 2 ? 'dark' : 'orange', [0.32, 0.035, 0.06], [5.5 + i * 0.42, FLOOR + 0.018, 8.4])
-  lamp('spine', 10.8, 8.4, 3.2, 10.0)
+  // Hall-mounted controls sit at the mouths of the shared rooms.
+  box('bunker:radio-console', 'dark', [0.82, 0.46, 0.14], [8.1, FLOOR + 1.23, 8.22])
+  box('bunker:radio-display', 'green', [0.42, 0.18, 0.025], [8.1, FLOOR + 1.29, 8.3])
+  box('bunker:radio-speaker', 'metal', [0.16, 0.18, 0.025], [7.78, FLOOR + 1.28, 8.3])
+  box('bunker:radio-antenna', 'metal', [0.04, 0.56, 0.04], [8.45, FLOOR + 1.62, 8.22])
+  box('bunker:breaker-panel', 'metal', [0.82, 1.12, 0.14], [23.0, FLOOR + 1.1, 8.22])
+  box('bunker:breaker-panel-face', 'dark', [0.58, 0.76, 0.045], [23.0, FLOOR + 1.1, 8.31])
+  box('bunker:breaker-indicator', 'orange', [0.18, 0.12, 0.025], [23.0, FLOOR + 1.38, 8.33])
+  box('bunker:breaker-switch', 'green', [0.12, 0.24, 0.035], [23.0, FLOOR + 0.93, 8.33])
+  for (let i = 0; i < 10; i++) box('bunker:hall-hazard-stripe', i % 2 ? 'dark' : 'orange', [0.32, 0.035, 0.06], [5.5 + i * 0.42, FLOOR + 0.018, 9.12])
+  lamp('spine', 15.0, 9.1, 3.2, 12.0)
 
   // Publish architecture in the chunk lifecycle; everything remains sealed and is disposed on deactivation.
   X.scene.add(shell)
@@ -372,12 +414,6 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   })
 
   const stashFocus = new THREE.Vector3(BUNKER_STASH.x, FLOOR + 0.5, BUNKER_STASH.z)
-  const locker = buildPersonalStashBox()
-  locker.position.set(BUNKER_STASH.x, FLOOR + 0.012, BUNKER_STASH.z)
-  locker.name = 'bunker:personal-stash'
-  X.scene.add(locker)
-  O.meshes.push(locker)
-  O.cols.push(X.phys.staticBox(BUNKER_STASH.x, FLOOR + 0.38, BUNKER_STASH.z, 0.45, 0.38, 0.29, 0, { kind: 'static', surface: 'metal' }))
   addInteract(key, {
     id: 'bunker:stash', kind: 'container', radius: 1.25, pos: () => stashFocus,
     prompt: () => {
@@ -390,7 +426,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
     },
   })
 
-  const switchPos = new THREE.Vector3(16.8, FLOOR + 1.1, 7.85)
+  const switchPos = new THREE.Vector3(23.0, FLOOR + 1.1, 8.85)
   addInteract(key, {
     id: 'bunker:power', kind: 'device', radius: 1.1, pos: () => switchPos,
     prompt: () => G().flags.bunker_lights_off ? 'Включить свет в бункере' : 'Выключить свет в бункере',
@@ -403,7 +439,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
     },
   })
 
-  const ventPos = new THREE.Vector3(18.65, FLOOR + 1.25, 6.15)
+  const ventPos = new THREE.Vector3(25.0, FLOOR + 1.25, 6.25)
   addInteract(key, {
     id: 'bunker:ventilation', kind: 'device', radius: 1.15, pos: () => ventPos,
     prompt: () => G().flags.bunker_vent_off ? 'Включить вентиляцию' : 'Остановить вентиляцию',
@@ -415,7 +451,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
     },
   })
 
-  const showerPos = new THREE.Vector3(5.06, FLOOR + 1.064, 12.2)
+  const showerPos = new THREE.Vector3(15.65, FLOOR + 1.064, 4.55)
   addInteract(key, {
     id: 'bunker:shower', kind: 'device', radius: 1.15, pos: () => showerPos,
     prompt: () => G().flags.home_shower_on ? 'Выключить душ' : 'Включить душ',
@@ -427,7 +463,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
     },
   })
 
-  const radioPos = new THREE.Vector3(8.1, FLOOR + 1.23, 7.9)
+  const radioPos = new THREE.Vector3(8.1, FLOOR + 1.23, 8.65)
   addInteract(key, {
     id: 'bunker:radio', kind: 'device', radius: 1.2, pos: () => radioPos,
     prompt: () => G().flags['bunker:radio'] ? 'Настроить аварийный приёмник' : 'Включить аварийный приёмник',
