@@ -6,9 +6,9 @@ export const HOME_FLOOR_Y = 6.4
 
 /** Изолированный стартовый бункер под центральным чанком поселения. */
 export const BUNKER_FLOOR_Y = -10
-export const BUNKER_SPAWN = { x: 8, y: BUNKER_FLOOR_Y, z: 8, yaw: 0, pitch: 0 } as const
+export const BUNKER_SPAWN = { x: 8, y: BUNKER_FLOOR_Y, z: 8.4, yaw: -Math.PI / 2, pitch: 0 } as const
 export const BUNKER_BED = { x: 11.2, y: BUNKER_FLOOR_Y, z: 11.2 } as const
-export const BUNKER_STASH = { x: 12.5, y: BUNKER_FLOOR_Y, z: 9.5 } as const
+export const BUNKER_STASH = { x: 17.5, y: BUNKER_FLOOR_Y, z: 12.5 } as const
 
 /**
  * Ось капитальной внутренней стены, отделяющей лестничную клетку от жилых квартир.

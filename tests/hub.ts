@@ -425,6 +425,8 @@ assert.equal(G().stash.d_water, 1)
 assert.equal(G().stash.f_ration, 1)
 for (const id of ['bunker:bed', 'bunker:stash', 'bunker:power', 'bunker:shower', 'bunker:radio'])
   assert.ok(X.interactables.some((item) => item.id === id), `стартовый бункер содержит ${id}`)
+for (const name of ['bunker:wall:mess-hall', 'bunker:wall:quarters-hall', 'bunker:vent-main-duct', 'bunker:airlock-hatch', 'bunker:floor:sleeping', 'bunker:floor:stores'])
+  assert.ok(X.scene.getObjectByName(name), `построен отдельный узел/отделка бункера: ${name}`)
 const bunkerShower = X.interactables.find((item) => item.id === 'bunker:shower')!
 const bunkerWater = X.scene.getObjectByName('bunker:shower-water-flow') as THREE.Group
 assert.ok(bunkerWater && bunkerWater.children.length === 2, 'душ бункера использует процедурную инстансированную воду')
@@ -434,6 +436,10 @@ assert.equal(bunkerWater.visible, true)
 bunkerShower.act()
 updateHomeFixtureEffects()
 assert.equal(bunkerWater.visible, false)
+walkTo(6.2, 8.4)
+walkTo(6.2, 5.0)
+assert.ok(X.player.pos.z < 7.3, 'проём из коридора ведёт в отдельную кухню-столовую')
+walkTo(6.2, 8.4)
 
 // Остальные проверки ниже сохраняют покрытие квартиры как legacy/home interior.
 // Переходим в неё явно после проверки новой стартовой локации.

@@ -49,11 +49,11 @@ step(120)
 console.log('after settle pos', P.pos.toArray().map((v) => +v.toFixed(2)), 'grounded', P.grounded, 'ground y', heightAt(P.pos.x, P.pos.z).toFixed(2))
 check('игрок приземлился', P.grounded)
 check('игрок начинает в запечатанном стартовом бункере', isPlayerInHome(P.pos.x, P.pos.y - 0.9, P.pos.z) && P.pos.y < -8, P.pos.y.toFixed(2))
-Input.keys.add('KeyW'); P.yaw = 0
-const z0 = P.pos.z
+Input.keys.add('KeyW'); P.yaw = -Math.PI / 2
+const x0 = P.pos.x
 step(300)
-console.log('walked z', (z0 - P.pos.z).toFixed(1), 'pos', P.pos.toArray().map((v) => +v.toFixed(1)), 'hp', G().hp)
-check('W двигает игрока вперёд', z0 - P.pos.z > 3, (z0 - P.pos.z).toFixed(1) + ' м')
+console.log('walked x', (P.pos.x - x0).toFixed(1), 'pos', P.pos.toArray().map((v) => +v.toFixed(1)), 'hp', G().hp)
+check('W двигает игрока по коридору вперёд', P.pos.x - x0 > 3, (P.pos.x - x0).toFixed(1) + ' м')
 check('обучение засчитало шаг «движение»', !!G().flags.tut_move)
 Input.keys.delete('KeyW')
 // гейт: бегом на север сквозь забор?

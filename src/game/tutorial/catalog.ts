@@ -12,7 +12,7 @@ export interface TutorialStep {
 export const TUTORIAL: TutorialStep[] = [
   {
     id: 'move',
-    text: 'Осмотритесь дома и спуститесь по лестнице на площадь',
+    text: 'Осмотритесь в бункере: найдите жилые отсеки и пульт систем жизнеобеспечения',
     hint: 'WASD — движение, Shift — бег, Ctrl — присед',
     flag: 'tut_move',
   },
