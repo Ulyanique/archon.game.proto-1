@@ -4,6 +4,12 @@
 /** Высота чистого пола квартиры игрока (2 × FLOOR_H = 6.4 м). */
 export const HOME_FLOOR_Y = 6.4
 
+/** Изолированный стартовый бункер под центральным чанком поселения. */
+export const BUNKER_FLOOR_Y = -10
+export const BUNKER_SPAWN = { x: 8, y: BUNKER_FLOOR_Y, z: 8, yaw: 0, pitch: 0 } as const
+export const BUNKER_BED = { x: 11.2, y: BUNKER_FLOOR_Y, z: 11.2 } as const
+export const BUNKER_STASH = { x: 12.5, y: BUNKER_FLOOR_Y, z: 9.5 } as const
+
 /**
  * Ось капитальной внутренней стены, отделяющей лестничную клетку от жилых квартир.
  * Согласована с шагом навигационной сетки (колонка i=26 — площадка подъезда, i=27 — стена с проёмами дверей).
@@ -56,21 +62,15 @@ export const INITIAL_HOME_STASH: Record<string, number> = {
   c_scrap: 2,
 }
 
-/** Точка появления нового персонажа: в гостиной зоне с видом на всю квартиру, стол с Ордером №3-В, кухню и спальню. */
-export const HOME_SPAWN = {
-  x: -20.85,
-  y: HOME_FLOOR_Y,
-  z: 28.65,
-  yaw: 0.28,
-  pitch: -0.04,
-} as const
+/** Стартовая точка новой игры теперь находится в изолированном бункере. */
+export const HOME_SPAWN = BUNKER_SPAWN
 
-/** Точка пробуждения у своей кровати после гибели и эвакуации домой. */
+/** Точка пробуждения у бункерной койки после гибели и эвакуации домой. */
 export const HOME_RESPAWN = {
-  x: -20.65,
-  y: HOME_FLOOR_Y,
-  z: 25.45,
-  yaw: 2.25,
+  x: BUNKER_BED.x - 0.9,
+  y: BUNKER_FLOOR_Y,
+  z: BUNKER_BED.z,
+  yaw: Math.PI / 2,
   pitch: 0,
 } as const
 
@@ -115,9 +115,11 @@ export function homeRoomAt(x: number, z: number): HomeRoom | null {
   return null
 }
 
-/** Проверяет, находится ли точка (на уровне стоп) внутри квартиры игрока за входной стеной подъезда. */
+/** Проверяет, находится ли точка (на уровне стоп) в стартовом бункере или legacy-квартире игрока. */
 export function isPlayerInHome(x: number, feetY: number, z: number): boolean {
-  return x >= HOME_STAIRWELL_WALL_X && x <= -18.2 && z >= 21.2 && z <= 30.8 && Math.abs(feetY - HOME_FLOOR_Y) < 2.2
+  const inBunker = x >= 1.3 && x <= 14.7 && z >= 1.3 && z <= 14.7 && Math.abs(feetY - BUNKER_FLOOR_Y) < 2.2
+  const inApartment = x >= HOME_STAIRWELL_WALL_X && x <= -18.2 && z >= 21.2 && z <= 30.8 && Math.abs(feetY - HOME_FLOOR_Y) < 2.2
+  return inBunker || inApartment
 }
 
 export interface ResidentialObstacle {

@@ -12,6 +12,10 @@ export interface PreparationPin {
   toZ: number
 }
 
+export function effectiveStreamingRadius(viewRadius: number, limit: number | null) {
+  return limit === null ? viewRadius : Math.min(viewRadius, Math.max(0, Math.floor(limit)))
+}
+
 export interface PlannedChunk {
   cx: number
   cz: number

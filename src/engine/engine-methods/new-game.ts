@@ -23,7 +23,7 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     mags: { w_pistol: 12, w_smg: 30, w_shotgun: 6 },
     cond: {},
     money: kit.money,
-    flags: { power: 0.35 },
+    flags: { power: 0.35, bunker_mode: true },
     quests: {},
     rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 },
     lore: ['archon'],

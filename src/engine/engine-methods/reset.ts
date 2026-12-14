@@ -57,6 +57,7 @@ export function EngineReset(
   P.invuln = 2
   P.jam = false
   P.reload = 0
+  X.world.setStreamingLimit(G().flags.bunker_mode ? 1 : null)
   X.world.warm(p.x, p.z, 1)
   for (let i = 0; i < 256 && this.chunkActivations.size > 0; i++) this.chunkActivations.update(64)
   // Внутри многоэтажных зданий и под крышей сначала ищем пол своего этажа локальным

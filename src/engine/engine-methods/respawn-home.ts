@@ -5,7 +5,7 @@ import { G, useGame } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
 
-/** Возрождение после смерти у своей койки на 3-м этаже жилого корпуса «Приёмной-9». */
+/** Возрождение после смерти у койки в изолированном стартовом бункере. */
 export function EngineRespawnAtHome(this: Engine): void {
   const mods = { ...X.propMods }
   for (const p of X.props) {

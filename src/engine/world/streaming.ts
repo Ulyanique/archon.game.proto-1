@@ -3,7 +3,7 @@ import { COLLIDER_ACTIVATION_SOFT_BUDGET_MS, WorldActivatePhys } from './streami
 import { WorldBuild } from './streaming-methods/build'
 import { WorldBuildPhysicsData } from './streaming-methods/build-physics'
 import { WorldDeactivatePhys } from './streaming-methods/deactivate-phys'
-import { planChunkUpdates, type PreparationPin } from './streaming-methods/update-plan'
+import { effectiveStreamingRadius, planChunkUpdates, type PreparationPin } from './streaming-methods/update-plan'
 import { WorldUpdateFires } from './streaming-methods/update-fires'
 import * as THREE from 'three'
 import { Physics } from '../physics'
@@ -19,6 +19,17 @@ export class World {
   chunks = new Map<string, Chunk>()
   viewR = 4
   physR = 2
+  /** Optional cap for deliberately self-contained locations such as the starter bunker. */
+  streamingLimit: number | null = null
+
+  setStreamingLimit(radius: number | null) {
+    this.streamingLimit = radius === null ? null : Math.max(0, Math.floor(radius))
+    if (this.streamingLimit !== null) this.preparations.clear()
+  }
+
+  private get effectiveViewRadius() {
+    return effectiveStreamingRadius(this.viewR, this.streamingLimit)
+  }
   onActivate: (c: Chunk) => void = () => {}
   onDeactivate: (c: Chunk) => void = () => {}
   private preparations = new Map<string, PreparationPin>()
@@ -142,7 +153,11 @@ export class World {
   update(px: number, pz: number, budget = 1) {
     const pc = Math.floor(px / CHUNK),
       pr = Math.floor(pz / CHUNK)
-    const { ordered, pinned } = planChunkUpdates(pc, pr, this.viewR, this.physR, this.preparations.values())
+    const viewRadius = this.effectiveViewRadius
+    const physRadius = Math.min(this.physR, viewRadius)
+    // A sealed interior must stay bounded even if a distant subsystem has a stale path pin.
+    const preparations = this.streamingLimit === null ? this.preparations.values() : []
+    const { ordered, pinned } = planChunkUpdates(pc, pr, viewRadius, physRadius, preparations)
     let spent = 0
     // Collision preparation wins over cosmetic work for every requested physical
     // chunk. Do not spend the only turn rendering chunk A while chunk B remains unsafe.
@@ -185,10 +200,10 @@ export class World {
     for (const [key, c] of this.chunks) {
       const d = Math.hypot(c.cx - pc, c.cz - pr)
       if (pinned.has(key)) continue
-      if (d > this.viewR + 1.6) {
+      if (d > this.effectiveViewRadius + 1.6) {
         this.dispose(c)
         this.chunks.delete(key)
-      } else if ((c.phys || c.cols.length) && d > this.physR + 1.3) this.deactivatePhys(c)
+      } else if ((c.phys || c.cols.length) && d > Math.min(this.physR, this.effectiveViewRadius) + 1.3) this.deactivatePhys(c)
     }
   }
 

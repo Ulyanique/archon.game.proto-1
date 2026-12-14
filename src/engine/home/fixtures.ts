@@ -15,11 +15,13 @@ import {
 } from './fixtures/index'
 import { spawnResidentialContent } from './furnishing'
 import { spawnResidentialExterior } from './exterior-props'
+import { spawnStartBunker, updateStartBunkerEffects } from './start-bunker'
 
 let homeShowerFlow: THREE.Group | null = null
 
 /** Update only the home fixture effects that are actively animated (currently shower water). */
 export function updateHomeFixtureEffects(_dt = 1 / 60) {
+  updateStartBunkerEffects()
   if (!homeShowerFlow?.parent) {
     homeShowerFlow = null
     return
@@ -31,9 +33,10 @@ export function updateHomeFixtureEffects(_dt = 1 / 60) {
 
 /** Размещает интерактивное оснащение квартиры игрока (кровать, личный ящик, место напарника) и щиток караула изнутри ворот. */
 export function spawnHomeFixtures(cx: number, cz: number, key: string) {
+  if (cx === 0 && cz === 0) spawnStartBunker(key, objs(key))
   const resCx = Math.floor(-24 / 64)
   const resCz = Math.floor(26 / 64)
-  if (cx === resCx && cz === resCz && !X.interactables.some((i) => i.id === 'home:bed')) {
+  if (!G().flags.bunker_mode && cx === resCx && cz === resCz && !X.interactables.some((i) => i.id === 'home:bed')) {
     const O = objs(key)
 
     // Прикроватная полка на глухой восточной стене прямо над изголовьем кровати игрока

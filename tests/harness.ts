@@ -4,13 +4,14 @@ import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
 import { World, Atmosphere } from '../src/engine/world'
 import { spawnSpec } from '../src/engine/interact'
+import { spawnHomeFixtures } from '../src/engine/home/fixtures'
 import { Engine } from '../src/engine/engine'
 import { initViewModel, updateViewModel, Input, tryFire, currentWeapon } from '../src/engine/player'
 import { spawnEnemy } from '../src/engine/actors'
 import { useGame, G } from '../src/game/store'
 import { openDialogue, chooseDialogue, choiceViews } from '../src/game/logic'
 import { ARCHETYPES } from '../src/game/rules'
-import { HOME_FLOOR_Y, isPlayerInHome } from '../src/game/home'
+import { isPlayerInHome } from '../src/game/home'
 import { heightAt } from '../src/engine/terrain'
 import { chunkSpecs } from '../src/engine/sites'
 
@@ -30,7 +31,7 @@ X.ctrl = k
 X.atmo = new Atmosphere(X.scene, 0) as any
 for (let i = 0; i < 3; i++) X.fxLights.push({ l: new THREE.PointLight(), t: 0, max: 1, i: 1 })
 X.world = new World(X.scene, X.phys)
-X.world.onActivate = (c) => { for (const sp of c.specs) if (DYN.has(sp.k)) spawnSpec(sp, c.key) }
+X.world.onActivate = (c) => { spawnHomeFixtures(c.cx, c.cz, c.key); for (const sp of c.specs) if (DYN.has(sp.k)) spawnSpec(sp, c.key) }
 X.world.onDeactivate = () => {}
 const eng = new Engine()
 const { createPlayer } = await import('../src/engine/player')
@@ -47,7 +48,7 @@ const step = (n: number) => { for (let i = 0; i < n; i++) { cam(); eng.fixedStep
 step(120)
 console.log('after settle pos', P.pos.toArray().map((v) => +v.toFixed(2)), 'grounded', P.grounded, 'ground y', heightAt(P.pos.x, P.pos.z).toFixed(2))
 check('игрок приземлился', P.grounded)
-check('игрок начинает дома на 3-м этаже жилблока', isPlayerInHome(P.pos.x, P.pos.y - 0.9, P.pos.z) && Math.abs(P.pos.y - (HOME_FLOOR_Y + 0.92)) < 0.2, P.pos.y.toFixed(2))
+check('игрок начинает в запечатанном стартовом бункере', isPlayerInHome(P.pos.x, P.pos.y - 0.9, P.pos.z) && P.pos.y < -8, P.pos.y.toFixed(2))
 Input.keys.add('KeyW'); P.yaw = 0
 const z0 = P.pos.z
 step(300)

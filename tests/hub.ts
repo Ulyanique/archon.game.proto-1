@@ -23,7 +23,7 @@ import { spawnCompanion, removeCompanion } from '../src/engine/actors'
 import { deleteSave, listSaves, readSave, writeSave } from '../src/engine/saves'
 import { createPlayer, Input, stepPlayer } from '../src/engine/player'
 import { G, useGame, newCharacter } from '../src/game/store'
-import { HOME_APT_DOOR, HOME_BATH_DOOR, HOME_BED, HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_SPAWN, HOME_STAIRWELL_WALL_X, HOME_STASH, RESIDENTIAL_F2_DOOR, isPlayerInHome } from '../src/game/home'
+import { BUNKER_SPAWN, HOME_APT_DOOR, HOME_BATH_DOOR, HOME_BED, HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_STAIRWELL_WALL_X, HOME_STASH, RESIDENTIAL_F2_DOOR, isPlayerInHome } from '../src/game/home'
 import { INTRO, LORE, TERMINALS } from '../src/game/story'
 import { applyEffects, bus, chooseDialogue, choiceViews, closeDialogue, openDialogue, sleepAtHome, stashDepositMaterials, stashPut, stashTake } from '../src/game/logic'
 import { withArchetype } from '../src/game/creation'
@@ -406,9 +406,9 @@ Input.keys.clear()
 assert.ok(X.player.pos.x < -28.2 && Math.abs(X.player.pos.y - floorY(2)) < 0.2, `ограда западной ленты держит: ${X.player.pos.toArray()}`)
 console.log('ok   жилблок: 3 этажа, 24 окна, плиты, два марша; капсула проходит 1→3 этаж и обратно, ограда проёма держит')
 
-// Дом игрока (этап 3): старт дома, интро, кровать/сон+автосейв, личный ящик,
-// сохранения (включая старые сейвы у ворот), возрождение дома и место компаньона.
-assert.match(INTRO[1], /третьем этаже жилого корпуса/)
+// Стартовый бункер и legacy-квартира: интро, сон/автосейв, личный ящик,
+// сохранения (включая старые сейвы у ворот), возрождение в бункере и место компаньона.
+assert.match(INTRO[1], /герметичном бункере/)
 assert.doesNotMatch(INTRO[1], /обочине/)
 bus.on('homeSleep', () => { void engine.saveGame('auto') })
 engine.newGame(withArchetype(newCharacter(), 'fighter'))
@@ -417,10 +417,29 @@ for (let i = 0; i < 30; i++) {
   stepPlayer(1 / 60)
   X.phys.step()
 }
-assert.ok(isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'новая игра начинается дома на 3-м этаже')
-assert.ok(Math.abs(X.player.pos.x - HOME_SPAWN.x) < 0.05 && Math.abs(X.player.pos.y - floorY(2)) < 0.15, `старт под крышей на плите 3-го этажа: ${X.player.pos.toArray()}`)
+assert.ok(Math.hypot(X.player.pos.x - BUNKER_SPAWN.x, X.player.pos.z - BUNKER_SPAWN.z) < 0.2, 'новая игра начинается внутри стартового бункера')
+assert.equal(G().flags.bunker_mode, true)
+assert.equal(X.world.streamingLimit, 1, 'стартовая локация ограничивает потоковую область')
+assert.ok(Math.abs(X.player.pos.y - (BUNKER_SPAWN.y + 0.95)) < 0.15, `старт на внутреннем полу бункера: ${X.player.pos.toArray()}`)
 assert.equal(G().stash.d_water, 1)
 assert.equal(G().stash.f_ration, 1)
+for (const id of ['bunker:bed', 'bunker:stash', 'bunker:power', 'bunker:shower', 'bunker:radio'])
+  assert.ok(X.interactables.some((item) => item.id === id), `стартовый бункер содержит ${id}`)
+const bunkerShower = X.interactables.find((item) => item.id === 'bunker:shower')!
+const bunkerWater = X.scene.getObjectByName('bunker:shower-water-flow') as THREE.Group
+assert.ok(bunkerWater && bunkerWater.children.length === 2, 'душ бункера использует процедурную инстансированную воду')
+bunkerShower.act()
+updateHomeFixtureEffects()
+assert.equal(bunkerWater.visible, true)
+bunkerShower.act()
+updateHomeFixtureEffects()
+assert.equal(bunkerWater.visible, false)
+
+// Остальные проверки ниже сохраняют покрытие квартиры как legacy/home interior.
+// Переходим в неё явно после проверки новой стартовой локации.
+useGame.setState({ flags: { ...G().flags, bunker_mode: false } })
+engine.reset({ x: -20.85, y: HOME_FLOOR_Y, z: 28.65, yaw: 0.28, pitch: -0.04 }, {})
+assert.equal(X.world.streamingLimit, null, 'вне стартового бункера используется обычная потоковая дальность')
 
 // Душ включается локальным интерактивом, показывает анимированные капли и отключает звук/воду вместе с флагом.
 const showerIt = X.interactables.find((i) => i.id === 'home:shower')!
@@ -521,7 +540,7 @@ assert.equal(X.player.dead, true)
 engine.respawnAtHome()
 assert.equal(G().gameOver, false)
 assert.equal(X.player.dead, false)
-assert.ok(G().hp > 0 && isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'возрождение после смерти переносит домой')
+assert.ok(G().hp > 0 && X.player.pos.x > 1.5 && X.player.pos.x < 14.5 && X.player.pos.z > 1.5 && X.player.pos.z < 14.5 && X.player.pos.y < -8, `возрождение после смерти остаётся в запечатанном бункере: ${X.player.pos.toArray()}`)
 assert.equal(G().stash.c_scrap, 7, 'вещи в домашнем ящике целы после возрождения')
 
 // Место компаньона дома и щиток караула у ворот.
@@ -558,7 +577,7 @@ removeCompanion()
 await deleteSave('auto')
 await deleteSave('slot1')
 await deleteSave('slot2')
-console.log('ok   дом игрока: старт на 3-м этаже, сон+автосейв, личный ящик, сейвы/старые ворота, возрождение и место компаньона')
+console.log('ok   стартовый бункер + legacy-квартира: сон/автосейв, личный ящик, сейвы/старые ворота и возрождение в убежище')
 
 // Этап 4: контент жилблока — убранство этажей, домовая книга, ордер №3-В, жильцы Марта и Ян и их диалоги/предыстории.
 X.world.warm(-24, 26, 2)
