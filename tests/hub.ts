@@ -423,10 +423,15 @@ assert.equal(X.world.streamingLimit, 1, 'стартовая локация ог�
 assert.ok(Math.abs(X.player.pos.y - (BUNKER_SPAWN.y + 0.95)) < 0.15, `старт на внутреннем полу бункера: ${X.player.pos.toArray()}`)
 assert.equal(G().stash.d_water, 1)
 assert.equal(G().stash.f_ration, 1)
-for (const id of ['bunker:bed', 'bunker:stash', 'bunker:power', 'bunker:shower', 'bunker:radio'])
+for (const id of ['bunker:bed', 'bunker:stash', 'bunker:power', 'bunker:ventilation', 'bunker:shower', 'bunker:radio'])
   assert.ok(X.interactables.some((item) => item.id === id), `стартовый бункер содержит ${id}`)
-for (const name of ['bunker:wall:mess-hall', 'bunker:wall:quarters-hall', 'bunker:vent-main-duct', 'bunker:airlock-hatch', 'bunker:floor:sleeping', 'bunker:floor:stores'])
+for (const name of ['bunker:wall:mess-hall', 'bunker:wall:quarters-hall', 'bunker:vent-main-duct', 'bunker:vent-fan-rotor', 'bunker:sign:mechanical:back', 'bunker:floor-joints:washroom', 'bunker:airlock-hatch', 'bunker:floor:sleeping', 'bunker:floor:stores'])
   assert.ok(X.scene.getObjectByName(name), `построен отдельный узел/отделка бункера: ${name}`)
+const ventControl = X.interactables.find((item) => item.id === 'bunker:ventilation')!
+ventControl.act()
+assert.equal(G().flags.bunker_vent_off, true)
+ventControl.act()
+assert.equal(G().flags.bunker_vent_off, false)
 const bunkerShower = X.interactables.find((item) => item.id === 'bunker:shower')!
 const bunkerWater = X.scene.getObjectByName('bunker:shower-water-flow') as THREE.Group
 assert.ok(bunkerWater && bunkerWater.children.length === 2, 'душ бункера использует процедурную инстансированную воду')

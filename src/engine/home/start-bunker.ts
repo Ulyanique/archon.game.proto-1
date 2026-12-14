@@ -5,6 +5,7 @@ import { audio } from '../audio'
 import { X } from '../ctx'
 import { addInteract } from '../interact/registry'
 import { mat } from '../materials'
+import { label } from '../assemblies/label'
 import { buildBedDetails } from './details'
 import { buildBathroomFixtures, buildKitchenUnit } from './props'
 import { buildPersonalStashBox } from './fixtures/personal-stash'
@@ -21,8 +22,16 @@ const ROOM_Z1 = 18
 const HALL_Z0 = 7.3
 const HALL_Z1 = 9.5
 let bunkerShowerFlow: THREE.Group | null = null
+let bunkerVentRotors: THREE.Group[] = []
 
 export function updateStartBunkerEffects() {
+  if (!X.scene.getObjectByName('bunker:architecture')) {
+    bunkerShowerFlow = null
+    bunkerVentRotors = []
+    return
+  }
+  const ventilationOn = G().flags.bunker_vent_off !== true && (G().flags.power ?? 0.35) > 0.04
+  for (const rotor of bunkerVentRotors) rotor.rotation.z = ventilationOn ? X.now * 1.4 : 0
   if (!bunkerShowerFlow?.parent || X.scene.getObjectByName('bunker:shower-water-flow') !== bunkerShowerFlow) {
     bunkerShowerFlow = null
     return
@@ -35,17 +44,18 @@ export function updateStartBunkerEffects() {
 /** Build the complete sealed 18 × 18 m starter bunker: airlock, spine corridor and four functional wings. */
 export function spawnStartBunker(key: string, O: ChunkObjects) {
   if (X.interactables.some((item) => item.id === 'bunker:bed')) return
+  bunkerVentRotors = []
   const shell = new THREE.Group()
   shell.name = 'bunker:architecture'
 
   const box = (
     name: string,
-    color: string,
+    color: string | THREE.Material,
     size: [number, number, number],
     at: [number, number, number],
     rotation: [number, number, number] = [0, 0, 0],
   ) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), mat(color))
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), typeof color === 'string' ? mat(color) : color)
     mesh.name = name
     mesh.geometry.userData.ownedAssemblyGeometry = true
     mesh.position.set(...at)
@@ -82,7 +92,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
     const addSegment = (from: number, to: number) => {
       if (to - from < 0.05) return
       const width = to - from
-      box(`bunker:wall:${id}`, 'castConcrete', [width, WALL_TOP, 0.2], [(from + to) / 2, FLOOR + WALL_TOP / 2, z])
+      box(`bunker:wall:${id}`, 'concrete2', [width, WALL_TOP, 0.2], [(from + to) / 2, FLOOR + WALL_TOP / 2, z])
       collider((from + to) / 2, FLOOR + WALL_TOP / 2, z, width, WALL_TOP, 0.2)
     }
     for (const opening of sorted) {
@@ -91,7 +101,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
       addSegment(cursor, left)
       // Lintel over a clear 2.25 m doorway, plus restrained steel jambs.
       const lintelH = WALL_TOP - 2.25
-      box(`bunker:lintel:${id}`, 'castConcrete', [opening.width, lintelH, 0.2], [opening.at, FLOOR + 2.25 + lintelH / 2, z])
+      box(`bunker:lintel:${id}`, 'concrete2', [opening.width, lintelH, 0.2], [opening.at, FLOOR + 2.25 + lintelH / 2, z])
       collider(opening.at, FLOOR + 2.25 + lintelH / 2, z, opening.width, lintelH, 0.2)
       for (const side of [-1, 1]) {
         box(`bunker:door-jamb:${id}`, 'metal', [0.055, 2.25, 0.26], [opening.at + side * (opening.width / 2 - 0.03), FLOOR + 1.125, z])
@@ -106,7 +116,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
     const addSegment = (from: number, to: number) => {
       if (to - from < 0.05) return
       const depth = to - from
-      box(`bunker:wall:${id}`, 'castConcrete', [0.2, WALL_TOP, depth], [x, FLOOR + WALL_TOP / 2, (from + to) / 2])
+      box(`bunker:wall:${id}`, 'concrete2', [0.2, WALL_TOP, depth], [x, FLOOR + WALL_TOP / 2, (from + to) / 2])
       collider(x, FLOOR + WALL_TOP / 2, (from + to) / 2, 0.2, WALL_TOP, depth)
     }
     for (const opening of sorted) {
@@ -114,7 +124,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
       const far = opening.at + opening.width / 2
       addSegment(cursor, near)
       const lintelH = WALL_TOP - 2.25
-      box(`bunker:lintel:${id}`, 'castConcrete', [0.2, lintelH, opening.width], [x, FLOOR + 2.25 + lintelH / 2, opening.at])
+      box(`bunker:lintel:${id}`, 'concrete2', [0.2, lintelH, opening.width], [x, FLOOR + 2.25 + lintelH / 2, opening.at])
       collider(x, FLOOR + 2.25 + lintelH / 2, opening.at, 0.2, lintelH, opening.width)
       for (const side of [-1, 1]) {
         box(`bunker:door-jamb:${id}`, 'metal', [0.26, 2.25, 0.055], [x, FLOOR + 1.125, opening.at + side * (opening.width / 2 - 0.03)])
@@ -125,6 +135,27 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   }
   const floorZone = (id: string, color: string, x0: number, z0: number, x1: number, z1: number) => {
     box(`bunker:floor:${id}`, color, [x1 - x0, 0.018, z1 - z0], [(x0 + x1) / 2, FLOOR + 0.009, (z0 + z1) / 2])
+  }
+  const floorJoints = (id: string, x0: number, z0: number, x1: number, z1: number, spacing = 1.2) => {
+    const strips: Array<[number, number, number, number]> = []
+    for (let x = x0 + spacing; x < x1; x += spacing) strips.push([x, (z0 + z1) / 2, 0.012, z1 - z0])
+    for (let z = z0 + spacing; z < z1; z += spacing) strips.push([(x0 + x1) / 2, z, x1 - x0, 0.012])
+    if (!strips.length) return
+    const geometry = new THREE.BoxGeometry(1, 1, 1)
+    geometry.userData.ownedAssemblyGeometry = true
+    const mesh = new THREE.InstancedMesh(geometry, mat('dark'), strips.length)
+    mesh.name = `bunker:floor-joints:${id}`
+    mesh.castShadow = false
+    mesh.receiveShadow = false
+    const transform = new THREE.Object3D()
+    strips.forEach(([x, z, sx, sz], i) => {
+      transform.position.set(x, FLOOR + 0.0205, z)
+      transform.scale.set(sx, 0.003, sz)
+      transform.updateMatrix()
+      mesh.setMatrixAt(i, transform.matrix)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    shell.add(mesh)
   }
   const lamp = (id: string, x: number, z: number, power = 3.6, range = 7.2, color = 0xffd39a) => {
     box(`bunker:light-housing:${id}`, 'dark', [0.7, 0.09, 0.28], [x, FLOOR + 3.0, z])
@@ -140,9 +171,9 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
       box(`bunker:vent-slat:${id}`, 'metal', [0.025, 0.022, 0.38], [x - width * 0.38 + i * width * 0.19, FLOOR + 3.04, z])
     }
   }
-  const roomPlaque = (id: string, x: number, z: number, accent: string, side: -1 | 1) => {
+  const roomPlaque = (id: string, x: number, z: number, accent: string, side: -1 | 1, text: string) => {
     const faceZ = z + side * 0.14
-    box(`bunker:sign:${id}:back`, 'dark', [1.32, 0.38, 0.055], [x, FLOOR + 2.48, faceZ])
+    box(`bunker:sign:${id}:back`, label(text), [1.32, 0.38, 0.055], [x, FLOOR + 2.48, faceZ])
     box(`bunker:sign:${id}:stripe`, accent, [0.12, 0.27, 0.025], [x - 0.52, FLOOR + 2.48, faceZ + side * 0.04])
     for (let i = 0; i < 3; i++) box(`bunker:sign:${id}:mark`, i === 0 ? accent : 'metal', [0.42 - i * 0.07, 0.035, 0.022], [x + 0.18, FLOOR + 2.57 - i * 0.09, faceZ + side * 0.04])
   }
@@ -168,22 +199,29 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   wallX('south-wing', 10.5, HALL_Z1 + 0.1, ROOM_Z1 - 0.15, [{ at: 13.4, width: 1.35 }])
   wallX('stores', 15.4, HALL_Z1 + 0.1, ROOM_Z1 - 0.15, [{ at: 13.4, width: 1.25 }])
   wallX('airlock', 5.0, HALL_Z0 + 0.1, HALL_Z1 - 0.1, [{ at: 8.4, width: 1.35 }])
-  roomPlaque('mess', 6.2, HALL_Z0, 'orange', 1)
-  roomPlaque('mechanical', 13.1, HALL_Z0, 'green', 1)
-  roomPlaque('washroom', 6.2, HALL_Z1, 'green', -1)
-  roomPlaque('sleeping', 13.1, HALL_Z1, 'orange', -1)
+  roomPlaque('mess', 6.2, HALL_Z0, 'orange', 1, 'КУХНЯ · СТОЛОВАЯ')
+  roomPlaque('mechanical', 13.1, HALL_Z0, 'green', 1, 'ВЕНТИЛЯЦИЯ · ФИЛЬТРЫ')
+  roomPlaque('washroom', 6.2, HALL_Z1, 'green', -1, 'ДУШ · ПРАЧЕЧНАЯ')
+  roomPlaque('sleeping', 13.1, HALL_Z1, 'orange', -1, 'ЖИЛОЙ ОТСЕК')
   box('bunker:hall-kickplate:north', 'dark', [14.4, 0.16, 0.08], [12.6, FLOOR + 0.08, 7.42])
   box('bunker:hall-kickplate:south', 'dark', [14.4, 0.16, 0.08], [12.6, FLOOR + 0.08, 9.38])
   for (let i = 0; i < 12; i++) box('bunker:hall-floor-marker', i % 3 ? 'dark' : 'orange', [0.42, 0.018, 0.05], [5.65 + i * 0.88, FLOOR + 0.02, 8.42])
 
   // Zone-specific floor finishes visibly establish that these are rooms, not one box.
-  floorZone('mess', 'wood', 2.2, 0.2, 10.38, 7.18)
-  floorZone('plant', 'dark', 10.62, 0.2, 19.78, 7.18)
-  floorZone('washroom', 'metal', 2.2, 9.62, 10.38, 17.78)
-  floorZone('sleeping', 'wood', 10.62, 9.62, 15.28, 17.78)
-  floorZone('stores', 'dark', 15.52, 9.62, 19.78, 17.78)
-  floorZone('spine', 'castConcrete', 5.12, 7.42, 19.78, 9.38)
-  floorZone('airlock', 'dark', 2.2, 7.42, 4.88, 9.38)
+  floorZone('mess', 'concrete2', 2.2, 0.2, 10.38, 7.18)
+  floorZone('plant', 'metal', 10.62, 0.2, 19.78, 7.18)
+  floorZone('washroom', 'bathTile', 2.2, 9.62, 10.38, 17.78)
+  floorZone('sleeping', 'dark', 10.62, 9.62, 15.28, 17.78)
+  floorZone('stores', 'concrete2', 15.52, 9.62, 19.78, 17.78)
+  floorZone('spine', 'concrete2', 5.12, 7.42, 19.78, 9.38)
+  floorZone('airlock', 'hazard', 2.2, 7.42, 4.88, 9.38)
+  floorJoints('mess', 2.2, 0.2, 10.38, 7.18)
+  floorJoints('plant', 10.62, 0.2, 19.78, 7.18)
+  floorJoints('washroom', 2.2, 9.62, 10.38, 17.78, 0.6)
+  floorJoints('sleeping', 10.62, 9.62, 15.28, 17.78)
+  floorJoints('stores', 15.52, 9.62, 19.78, 17.78)
+  floorJoints('spine', 5.12, 7.42, 19.78, 9.38, 1.6)
+  floorJoints('airlock', 2.2, 7.42, 4.88, 9.38, 0.7)
 
   // Sealed inner airlock hatch, pressure wheel, hazard striping and inspection lamp.
   box('bunker:airlock-hatch', 'metal', [0.16, 2.45, 1.38], [2.28, FLOOR + 1.25, 8.4])
@@ -234,17 +272,21 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   // Mechanical room / air plant: purifier, holding tanks, generator, service trunk and branched ducts.
   cylinder('bunker:water-tank:main', 0.7, 1.85, [12.1, FLOOR + 0.94, 2.35], 'metal')
   cylinder('bunker:water-tank:cap', 0.73, 0.11, [12.1, FLOOR + 1.9, 2.35], 'orange')
+  box('bunker:water-tank-label', label('ЗАПАС ВОДЫ'), [0.86, 0.16, 0.025], [12.1, FLOOR + 0.95, 3.04])
   for (const y of [0.35, 0.75, 1.15, 1.55]) box('bunker:water-tank-rib', 'dark', [1.34, 0.055, 1.34], [12.1, FLOOR + y, 2.35])
   box('bunker:filter-skid', 'dark', [1.15, 0.25, 0.8], [14.0, FLOOR + 0.14, 2.25])
   for (let i = 0; i < 3; i++) {
     cylinder('bunker:filter-canister', 0.2, 1.05, [13.65 + i * 0.34, FLOOR + 0.72, 2.25], i === 1 ? 'green' : 'metal')
     cylinder('bunker:filter-cap', 0.22, 0.08, [13.65 + i * 0.34, FLOOR + 1.28, 2.25], 'orange')
   }
+  box('bunker:filter-label', label('УГОЛЬНЫЙ ФИЛЬТР'), [1.08, 0.15, 0.025], [14.0, FLOOR + 1.48, 2.7])
   box('bunker:generator', 'dark', [1.65, 1.25, 1.1], [17.2, FLOOR + 0.63, 2.4])
   box('bunker:generator-panel', 'green', [0.62, 0.32, 0.04], [17.2, FLOOR + 0.85, 1.82])
+  box('bunker:generator-label', label('ДИЗЕЛЬ · РЕЗЕРВ'), [1.18, 0.15, 0.025], [17.2, FLOOR + 1.14, 3.0])
   for (const x of [16.65, 17.75]) cylinder('bunker:generator-exhaust', 0.08, 0.24, [x, FLOOR + 1.34, 2.4], 'metal')
   box('bunker:service-cabinet', 'metal', [1.1, 1.75, 0.65], [18.65, FLOOR + 0.88, 5.5])
   box('bunker:service-cabinet-display', 'green', [0.42, 0.24, 0.035], [18.65, FLOOR + 1.28, 5.14])
+  box('bunker:service-cabinet-label', label('ВОЗДУХ · ДАВЛЕНИЕ'), [0.96, 0.13, 0.025], [18.65, FLOOR + 1.57, 5.12])
   for (const z of [5.0, 5.4, 5.8]) cylinder('bunker:service-control', 0.06, 0.06, [18.65, FLOOR + 0.84, z], 'orange', [Math.PI / 2, 0, 0])
   // Duct trunk runs above the passage, then branches into each room through independent grilles.
   box('bunker:vent-main-duct', 'metal', [13.2, 0.42, 0.42], [11.3, FLOOR + 2.72, 7.78])
@@ -254,7 +296,20 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   box('bunker:vent-fan-casing', 'dark', [1.3, 0.92, 0.48], [18.2, FLOOR + 2.02, 1.25])
   cylinder('bunker:vent-fan-ring', 0.4, 0.1, [18.2, FLOOR + 2.02, 0.98], 'metal', [Math.PI / 2, 0, 0])
   cylinder('bunker:vent-fan-hub', 0.12, 0.14, [18.2, FLOOR + 2.02, 0.9], 'orange', [Math.PI / 2, 0, 0])
-  for (let i = 0; i < 4; i++) box('bunker:vent-fan-blade', 'metal', [0.48, 0.1, 0.035], [18.2, FLOOR + 2.02, 0.88], [0, 0, i * Math.PI / 2 + Math.PI / 4])
+  const fanRotor = new THREE.Group()
+  fanRotor.name = 'bunker:vent-fan-rotor'
+  fanRotor.position.set(18.2, FLOOR + 2.02, 0.88)
+  shell.add(fanRotor)
+  bunkerVentRotors.push(fanRotor)
+  for (let i = 0; i < 4; i++) {
+    const angle = i * Math.PI / 2
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.1, 0.035), mat('metal'))
+    blade.name = 'bunker:vent-fan-blade'
+    blade.geometry.userData.ownedAssemblyGeometry = true
+    blade.position.set(Math.cos(angle) * 0.16, Math.sin(angle) * 0.16, 0)
+    blade.rotation.z = angle + Math.PI / 4
+    fanRotor.add(blade)
+  }
   box('bunker:vent-intake-stack', 'metal', [0.38, 0.78, 0.38], [18.2, FLOOR + 2.88, 1.0])
   box('bunker:vent-intake-cap', 'orange', [0.62, 0.08, 0.62], [18.2, FLOOR + 3.23, 1.0])
   for (const [id, x, z] of [
@@ -345,6 +400,18 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
       shell.traverse((item) => { if (item instanceof THREE.PointLight) item.visible = !off })
       audio.sfx('click')
       G().note(off ? 'Аварийный режим освещения' : 'Освещение бункера включено', 'info')
+    },
+  })
+
+  const ventPos = new THREE.Vector3(18.65, FLOOR + 1.25, 6.15)
+  addInteract(key, {
+    id: 'bunker:ventilation', kind: 'device', radius: 1.15, pos: () => ventPos,
+    prompt: () => G().flags.bunker_vent_off ? 'Включить вентиляцию' : 'Остановить вентиляцию',
+    act: () => {
+      const off = !G().flags.bunker_vent_off
+      useGame.setState({ flags: { ...G().flags, bunker_vent_off: off } })
+      audio.sfx('click')
+      G().note(off ? 'Вентилятор остановлен; воздух циркулировать не будет' : 'Циркуляция воздуха восстановлена', off ? 'bad' : 'good')
     },
   })
 
