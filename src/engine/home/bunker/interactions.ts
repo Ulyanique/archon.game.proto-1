@@ -5,8 +5,9 @@ import { audio } from '../../audio'
 import { X } from '../../ctx'
 import { addInteract } from '../../interact/registry'
 import { BUNKER_FLOOR } from './geometry'
+import { updateBunkerLighting } from './lighting'
 
-export function registerBunkerInteractions(key: string, shell: THREE.Group) {
+export function registerBunkerInteractions(key: string) {
   const bedFocus = new THREE.Vector3(BUNKER_BED.x, BUNKER_FLOOR + 0.8, BUNKER_BED.z)
   addInteract(key, {
     id: 'bunker:bed', kind: 'device', radius: 1.45, pos: () => bedFocus,
@@ -42,13 +43,7 @@ export function registerBunkerInteractions(key: string, shell: THREE.Group) {
     act: () => {
       const off = !G().flags.bunker_lights_off
       useGame.setState({ flags: { ...G().flags, bunker_lights_off: off } })
-      shell.traverse((item) => {
-        if (item instanceof THREE.PointLight) item.visible = !off
-        if (item instanceof THREE.Mesh && item.name.startsWith('bunker:light-diffuser:')) {
-          const material = item.material as THREE.MeshStandardMaterial
-          material.emissiveIntensity = off ? 0 : 1.35
-        }
-      })
+      updateBunkerLighting(X.now, Number(G().flags.power ?? 0.35), off)
       audio.sfx('click')
       G().note(off ? 'Аварийный режим освещения' : 'Освещение бункера включено', 'info')
     },

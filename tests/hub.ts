@@ -17,6 +17,7 @@ import { Physics } from '../src/engine/physics'
 import { World } from '../src/engine/world'
 import { spawnSpec, despawnChunk, spawnHomeFixtures, updateDoors, updateSecrets } from '../src/engine/interact'
 import { updateHomeFixtureEffects } from '../src/engine/home/fixtures'
+import { updateStartBunkerEffects } from '../src/engine/home/start-bunker'
 import { Engine } from '../src/engine/engine'
 import { damagePlayer } from '../src/engine/combat'
 import { spawnCompanion, removeCompanion } from '../src/engine/actors'
@@ -438,13 +439,26 @@ assert.equal((bunkerWall.material as THREE.MeshStandardMaterial).roughness, 0.88
 const powerControl = X.interactables.find((item) => item.id === 'bunker:power')!
 const bunkerLamp = X.scene.getObjectByName('bunker:light:mess') as THREE.PointLight
 const bunkerDiffuser = X.scene.getObjectByName('bunker:light-diffuser:mess') as THREE.Mesh
-assert.ok(bunkerLamp && bunkerDiffuser, 'освещение собрано из управляемой лампы и эмиссивного рассеивателя')
+const emergencyLens = X.scene.getObjectByName('bunker:light-emergency:mess') as THREE.Mesh
+assert.ok(bunkerLamp && bunkerDiffuser && emergencyLens, 'освещение модульное: локальный свет, рассеиватель и аварийный маркер')
+const savedBunkerPower = G().flags.power
+useGame.setState({ flags: { ...G().flags, power: 1 } })
 powerControl.act()
 assert.equal(bunkerLamp.visible, false)
 assert.equal((bunkerDiffuser.material as THREE.MeshStandardMaterial).emissiveIntensity, 0)
+assert.equal((emergencyLens.material as THREE.MeshStandardMaterial).emissiveIntensity, 1.65)
 powerControl.act()
 assert.equal(bunkerLamp.visible, true)
 assert.equal((bunkerDiffuser.material as THREE.MeshStandardMaterial).emissiveIntensity, 1.35)
+const fullSupplyIntensity = bunkerLamp.intensity
+useGame.setState({ flags: { ...G().flags, power: 0 } })
+updateStartBunkerEffects()
+assert.equal(bunkerLamp.visible, false, 'авария питания отключает основные светильники')
+assert.equal((emergencyLens.material as THREE.MeshStandardMaterial).emissiveIntensity, 1.65, 'при потере питания остаются аварийные маркеры')
+useGame.setState({ flags: { ...G().flags, power: savedBunkerPower } })
+updateStartBunkerEffects()
+assert.equal(bunkerLamp.visible, true, 'освещение возвращается вместе с питанием')
+assert.ok(bunkerLamp.intensity < fullSupplyIntensity, 'ограниченное питание приглушает свет в убежище')
 const ventControl = X.interactables.find((item) => item.id === 'bunker:ventilation')!
 ventControl.act()
 assert.equal(G().flags.bunker_vent_off, true)

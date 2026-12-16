@@ -12,6 +12,7 @@ import { buildBunkerLayout } from './bunker/layout'
 import { buildBunkerPlant } from './bunker/plant'
 import { buildBunkerVentilation } from './bunker/ventilation'
 import { buildBunkerWashroom } from './bunker/washroom'
+import { resetBunkerLighting, updateBunkerLighting } from './bunker/lighting'
 import { updateHomeShowerFlow } from './fixtures/shower-flow'
 
 type ChunkObjects = ReturnType<typeof objs>
@@ -22,9 +23,12 @@ export function updateStartBunkerEffects() {
   if (!X.scene.getObjectByName('bunker:architecture')) {
     bunkerShowerFlow = null
     bunkerVentRotors = []
+    resetBunkerLighting()
     return
   }
-  const ventilationOn = G().flags.bunker_vent_off !== true && (G().flags.power ?? 0.35) > 0.04
+  const supply = Number(G().flags.power ?? 0.35)
+  updateBunkerLighting(X.now, supply, G().flags.bunker_lights_off === true)
+  const ventilationOn = G().flags.bunker_vent_off !== true && supply > 0.04
   for (const rotor of bunkerVentRotors) rotor.rotation.z = ventilationOn ? X.now * 1.4 : 0
   if (!bunkerShowerFlow?.parent || X.scene.getObjectByName('bunker:shower-water-flow') !== bunkerShowerFlow) {
     bunkerShowerFlow = null
@@ -39,6 +43,7 @@ export function updateStartBunkerEffects() {
 export function spawnStartBunker(key: string, O: ChunkObjects) {
   if (X.interactables.some((item) => item.id === 'bunker:bed')) return
   bunkerVentRotors = []
+  resetBunkerLighting()
   const shell = new THREE.Group()
   shell.name = 'bunker:architecture'
   const geometry = createBunkerGeometry(shell, O)
@@ -54,5 +59,6 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
 
   X.scene.add(shell)
   O.meshes.push(shell)
-  registerBunkerInteractions(key, shell)
+  registerBunkerInteractions(key)
+  updateBunkerLighting(X.now, Number(G().flags.power ?? 0.35), G().flags.bunker_lights_off === true)
 }
