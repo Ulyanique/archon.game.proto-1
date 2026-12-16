@@ -433,6 +433,7 @@ for (const cabinId of ['01', '02', '03', '04']) {
 }
 const bunkerWall = X.scene.getObjectByName('bunker:wall:commons-hall') as THREE.Mesh
 assert.ok((bunkerWall.material as THREE.MeshStandardMaterial).map, 'бункерные стены используют процедурную текстуру')
+assert.ok((bunkerWall.material as THREE.MeshStandardMaterial).bumpMap && (bunkerWall.material as THREE.MeshStandardMaterial).roughnessMap, 'бетон получает отдельные процедурные микрорельеф и карту шероховатости')
 assert.equal((bunkerWall.material as THREE.MeshStandardMaterial).roughness, 0.88, 'бетон имеет отдельную PBR-шероховатость')
 const powerControl = X.interactables.find((item) => item.id === 'bunker:power')!
 const bunkerLamp = X.scene.getObjectByName('bunker:light:mess') as THREE.PointLight

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mat, materials } from '../../materials'
+import { bunkerSurfaceMaps } from './surface-maps'
 
 /** Bunker-specific physical palette layered over the project's procedural base textures. */
 const palette: Record<string, THREE.Material> = {}
@@ -29,9 +30,26 @@ function initializePalette() {
   if (initialized) return
   initialized = true
   // Distinct roughness/metalness keeps cast concrete, enamel and exposed steel from reading alike.
-  standard('castConcrete', { color: '#b5b0a4', roughness: 0.91, metalness: 0.025 })
-  standard('concrete2', { color: '#928d82', roughness: 0.88, metalness: 0.035 })
-  standard('metal', { color: '#a6adb0', roughness: 0.43, metalness: 0.62 })
+  const castConcrete = standard('castConcrete', { color: '#b5b0a4', roughness: 0.91, metalness: 0.025 }) as THREE.MeshStandardMaterial
+  const interiorConcrete = standard('concrete2', { color: '#928d82', roughness: 0.88, metalness: 0.035 }) as THREE.MeshStandardMaterial
+  const steel = standard('metal', { color: '#a6adb0', roughness: 0.43, metalness: 0.62 }) as THREE.MeshStandardMaterial
+  const maps = bunkerSurfaceMaps()
+  for (const material of [castConcrete, interiorConcrete]) {
+    material.bumpMap = maps.concreteBump
+    material.bumpScale = 0.018
+    material.roughnessMap = maps.concreteRoughness
+    if (material.map) {
+      material.bumpMap.repeat.copy(material.map.repeat)
+      material.roughnessMap.repeat.copy(material.map.repeat)
+    }
+  }
+  steel.bumpMap = maps.steelBump
+  steel.bumpScale = 0.008
+  steel.roughnessMap = maps.steelRoughness
+  if (steel.map) {
+    steel.bumpMap.repeat.copy(steel.map.repeat)
+    steel.roughnessMap.repeat.copy(steel.map.repeat)
+  }
   standard('dark', { color: '#292d30', roughness: 0.82, metalness: 0.24 })
   standard('orange', { color: '#c57935', roughness: 0.58, metalness: 0.32 })
   standard('green', { color: '#64775b', roughness: 0.56, metalness: 0.28 })
