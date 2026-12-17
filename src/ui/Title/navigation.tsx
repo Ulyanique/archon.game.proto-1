@@ -68,6 +68,17 @@ export function Navigation({ ctx }: { ctx: TitleViewState }) {
           onFocus={() => setSel(5)}
           onClick={rows[5].act}
         />
+        {rows.length > 6 && (
+          <MenuRow
+            i={6}
+            hotkey="E"
+            label="Редактор уровней"
+            hint="Открыть 3D-редактор сцен и сохранять уровни в репозиторий"
+            focused={sel === 6}
+            onFocus={() => setSel(6)}
+            onClick={rows[6].act}
+          />
+        )}
       </nav>
       <div className="title-menu-context" aria-hidden="true">
         {selectionHint}

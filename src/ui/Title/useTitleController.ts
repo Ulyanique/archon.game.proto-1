@@ -53,6 +53,7 @@ export function useTitleController(ready: boolean) {
       : `${lastSave.label} · ур. ${lastSave.level}`
     : 'Нет сохранённого путешествия'
 
+  const editorAvailable = Boolean((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV)
   const rows = useMemo(
     () => [
       { code: 'KeyN', need: ready, act: startStandardGame },
@@ -61,8 +62,9 @@ export function useTitleController(ready: boolean) {
       { code: 'KeyO', need: true, act: () => setMode('settings') },
       { code: 'KeyH', need: true, act: () => setMode('controls') },
       { code: 'KeyA', need: true, act: () => setMode('about') },
+      ...(editorAvailable ? [{ code: 'KeyE', need: true, act: () => window.open('/tools/level-editor.html', '_blank', 'noopener') }] : []),
     ],
-    [saves.length, lastSave, ready],
+    [saves.length, lastSave, ready, editorAvailable],
   )
 
   useMenuNavigation({ screen, mode, sel, setSel, nav, rows })
@@ -81,6 +83,7 @@ export function useTitleController(ready: boolean) {
     `Графика: ${qualityName(quality)}`,
     'Клавиатура, мышь и основные действия',
     'Мир и возможности ARCHON',
+    ...(editorAvailable ? ['Процедурный редактор сцен · сохранение в репозиторий'] : []),
   ][sel]
 
   const dialogName = {
