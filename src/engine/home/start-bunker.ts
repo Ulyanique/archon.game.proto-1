@@ -21,6 +21,7 @@ import { buildBunkerShellLining } from './bunker/environment/shell-lining'
 import { buildBunkerGalleyDressing } from './bunker/environment/galley-dressing'
 import { buildBunkerSafetyEquipment } from './bunker/environment/safety-equipment'
 import { buildBunkerVentDuctHardware } from './bunker/environment/vent-duct-hardware'
+import { buildBunkerWashroomAccessories } from './bunker/environment/washroom-accessories'
 
 type ChunkObjects = ReturnType<typeof objs>
 let bunkerShowerFlow: THREE.Group | null = null
@@ -70,6 +71,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   buildBunkerShellLining(geometry)
   buildBunkerSafetyEquipment(geometry)
   buildBunkerVentDuctHardware(geometry)
+  buildBunkerWashroomAccessories(geometry)
 
   X.scene.add(shell)
   O.meshes.push(shell)
