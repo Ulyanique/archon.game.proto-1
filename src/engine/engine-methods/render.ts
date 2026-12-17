@@ -61,6 +61,14 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   vehicleCamera(cam, alpha)
   cam.rotateZ(shake.roll)
   cam.position.add(cameraShakeOffset.set(shake.x, shake.y, 0).applyQuaternion(cam.quaternion))
+  if (s.flags.editor_level_preview === true) {
+    updateViewModel(dt)
+    this.hud(dt)
+    if (this.worldPipeline) this.worldPipeline.render(dt)
+    else X.renderer.render(X.scene, cam)
+    this.renderViewModel()
+    return
+  }
   // игровые объекты
   for (const a of X.actors) a.render(alpha, dt)
   renderProps(alpha)

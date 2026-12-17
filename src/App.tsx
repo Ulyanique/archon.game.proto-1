@@ -7,6 +7,7 @@ import { registerServiceWorker, type SwUpdateHandle } from './sw-client'
 import { Hud } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import { Title } from './ui/Title'
+import { isLevelDocument } from './engine/level-editor/document'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
@@ -24,6 +25,7 @@ const COLORBLIND = {
 
 export default function App() {
   const ref = useRef<HTMLCanvasElement>(null)
+  const editorPreviewStarted = useRef(false)
   const [ready, setReady] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [swUpdate, setSwUpdate] = useState<SwUpdateHandle | null>(null)
@@ -54,6 +56,22 @@ export default function App() {
       useGame.getState().note('Доступна новая версия игры — обновите при удобном случае', 'warn')
     })
   }, [])
+  useEffect(() => {
+    if (!ready || editorPreviewStarted.current) return
+    const levelName = new URLSearchParams(window.location.search).get('levelPreview')
+    if (!levelName) return
+    editorPreviewStarted.current = true
+    void (async () => {
+      try {
+        const response = await fetch(`/__level-editor/api/level?name=${encodeURIComponent(levelName)}`)
+        const payload = await response.json() as { document?: unknown; error?: string }
+        if (!response.ok || !isLevelDocument(payload.document)) throw new Error(payload.error ?? 'Некорректный файл уровня')
+        engine.startEditorLevel(payload.document)
+      } catch (error) {
+        useGame.getState().note(`Не удалось открыть тест уровня: ${error instanceof Error ? error.message : 'ошибка загрузки'}`, 'bad')
+      }
+    })()
+  }, [ready])
   useEffect(() => watchReducedMotion(), [])
   // Масштаб интерфейса: Tailwind задает размеры в rem, поэтому меняем базовый
   // размер шрифта документа — панели и кнопки растут вместе с ним.

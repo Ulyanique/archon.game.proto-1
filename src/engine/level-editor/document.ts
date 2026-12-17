@@ -17,6 +17,7 @@ export interface LevelObject {
 export interface LevelDocument {
   version: 1
   name: string
+  spawn: Vec3Tuple
   objects: LevelObject[]
 }
 
@@ -33,7 +34,7 @@ const finiteVec = (value: unknown): value is Vec3Tuple => Array.isArray(value) &
 export function isLevelDocument(value: unknown): value is LevelDocument {
   if (!value || typeof value !== 'object') return false
   const doc = value as Partial<LevelDocument>
-  if (doc.version !== 1 || typeof doc.name !== 'string' || doc.name.length > 80 || !Array.isArray(doc.objects) || doc.objects.length > 5000) return false
+  if (doc.version !== 1 || typeof doc.name !== 'string' || doc.name.length > 80 || !finiteVec(doc.spawn) || !Array.isArray(doc.objects) || doc.objects.length > 5000) return false
   const ids = new Set<string>()
   return doc.objects.every((object) => {
     if (!object || typeof object !== 'object') return false

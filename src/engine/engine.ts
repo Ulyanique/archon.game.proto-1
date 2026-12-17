@@ -36,6 +36,10 @@ export { QUALITY } from './engine-config'
 // Ядро игры: рендерер (WebGL2), игровой цикл с фиксированным шагом физики, освещение, ввод, сохранения
 import * as THREE from 'three'
 import { type Character } from '../game/rules'
+import { standardCharacter } from '../game/creation/default-character'
+import type { LevelDocument } from './level-editor/document'
+import { buildLevelScene, disposeLevelScene } from './level-editor/build-level'
+import { X } from './ctx'
 import { type TabId } from '../game/store'
 import { WorldEvents } from './events'
 import { WorldRenderPipeline } from './render-pipeline'
@@ -49,6 +53,8 @@ export class Engine {
   readonly chunkActivations = new ChunkActivationQueue()
   ready = false
   running = false
+  editorLevelDocument: LevelDocument | null = null
+  private editorLevelCleanup: (() => void) | null = null
   last = 0
   acc = 0
   lamps: THREE.PointLight[] = []
@@ -128,6 +134,27 @@ export class Engine {
   // ───── новая игра / загрузка ─────
   newGame(ch: Character) {
     return EngineNewGame.call(this, ch)
+  }
+
+  startEditorLevel(document: LevelDocument) {
+    this.clearEditorLevelPreview()
+    this.editorLevelDocument = document
+    this.newGame(standardCharacter())
+  }
+
+  clearEditorLevelScene() {
+    this.editorLevelCleanup?.()
+    this.editorLevelCleanup = null
+  }
+
+  clearEditorLevelPreview() {
+    this.clearEditorLevelScene()
+    this.editorLevelDocument = null
+  }
+
+  buildEditorLevelPreview(document: LevelDocument) {
+    const built = buildLevelScene(document, X.scene, X.phys)
+    this.editorLevelCleanup = () => disposeLevelScene(X.scene, X.phys, built)
   }
 
   reset(p: { x: number; y: number; z: number; yaw: number; pitch: number }, propMods: Record<string, [number, number, number]>) {

@@ -1,5 +1,6 @@
 import { startingKit } from '../../game/creation'
 import { HOME_SPAWN, INITIAL_HOME_STASH } from '../../game/home'
+import { X } from '../ctx'
 import { derived, type Character } from '../../game/rules'
 import { useGame } from '../../game/store'
 import type { Engine } from '../engine'
@@ -23,7 +24,7 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     mags: { w_pistol: 12, w_smg: 30, w_shotgun: 6 },
     cond: {},
     money: kit.money,
-    flags: { power: 0.35, bunker_mode: true },
+    flags: { power: 0.35, bunker_mode: this.editorLevelDocument === null, ...(this.editorLevelDocument ? { editor_level_preview: true } : {}) },
     quests: {},
     rep: { settlers: 0, cult: 0, machines: -10, raiders: 0 },
     lore: ['archon'],
@@ -49,6 +50,15 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     hacked: {},
   })
   this.stopTitleBackdrop()
-  this.reset({ ...HOME_SPAWN }, {})
-  this.introRemaining = 14
+  this.clearEditorLevelScene()
+  if (this.editorLevelDocument) {
+    this.buildEditorLevelPreview(this.editorLevelDocument)
+    X.phys.step() // Flush the newly-authored static colliders before reset's floor raycast.
+    const [x, y, z] = this.editorLevelDocument.spawn
+    this.reset({ x, y, z, yaw: 0, pitch: 0 }, {})
+    this.introRemaining = 0
+  } else {
+    this.reset({ ...HOME_SPAWN }, {})
+    this.introRemaining = 14
+  }
 }

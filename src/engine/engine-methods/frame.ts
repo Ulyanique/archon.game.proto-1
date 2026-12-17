@@ -46,15 +46,17 @@ export function EngineFrame(this: Engine, t: number): void {
       steps++
     }
     if (steps === 6) this.acc = 0
-    this.survAcc += dt * X.ts
-    this.timeAcc += dt
-    if (this.survAcc >= 0.1) {
-      this.survival(this.survAcc)
-      this.survAcc = 0
-    }
-    if (this.timeAcc >= 0.25) {
-      advanceTime(this.timeAcc / (DAY_SECONDS / 24))
-      this.timeAcc = 0
+    if (s.flags.editor_level_preview !== true) {
+      this.survAcc += dt * X.ts
+      this.timeAcc += dt
+      if (this.survAcc >= 0.1) {
+        this.survival(this.survAcc)
+        this.survAcc = 0
+      }
+      if (this.timeAcc >= 0.25) {
+        advanceTime(this.timeAcc / (DAY_SECONDS / 24))
+        this.timeAcc = 0
+      }
     }
   }
   const alpha = uiPause ? 1 : Math.min(1, this.acc / STEP) * (X.ts < 0.99 ? 1 : 1)

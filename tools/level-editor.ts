@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { kitMesh } from '../src/engine/assemblies/kit'
 import type { KitKind } from '../src/engine/kit-contract'
+import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
 import { isLevelDocument, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
 import type { EditorModel, LevelDocument, LevelObject, Vec3Tuple } from '../src/engine/level-editor/document'
 
@@ -30,6 +30,7 @@ const levelSelect = document.querySelector<HTMLSelectElement>('#levels')!
 const levelName = document.querySelector<HTMLInputElement>('#level-name')!
 const saveState = document.querySelector<HTMLSpanElement>('#save-state')!
 const viewport = document.querySelector<HTMLDivElement>('#viewport')!
+const spawnFields = document.querySelector<HTMLDivElement>('#spawn-fields')!
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#252b29')
@@ -87,8 +88,16 @@ const pointer = new THREE.Vector2()
 const boxHelper = new THREE.BoxHelper(new THREE.Object3D(), '#edb347')
 boxHelper.visible = false
 scene.add(boxHelper)
+const spawnMarker = new THREE.Group()
+spawnMarker.name = 'editor:player-spawn-marker'
+const spawnRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 32), new THREE.MeshStandardMaterial({ color: '#e5ae4c', emissive: '#b37520', emissiveIntensity: 0.7 }))
+spawnRing.rotation.x = Math.PI / 2
+const spawnArrow = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 8), new THREE.MeshStandardMaterial({ color: '#f0cf7b', emissive: '#ce9a34', emissiveIntensity: 0.55 }))
+spawnArrow.position.y = 0.22
+spawnMarker.add(spawnRing, spawnArrow)
+scene.add(spawnMarker)
 
-let documentState: LevelDocument = { version: 1, name: 'starter-bunker', objects: [] }
+let documentState: LevelDocument = { version: 1, name: 'starter-bunker', spawn: [0, 0, 0], objects: [] }
 let selectedId: string | null = null
 let dirty = false
 let idCounter = 1
@@ -120,6 +129,22 @@ function updateHistoryButtons() {
   ;(document.querySelector<HTMLButtonElement>('#undo')!).disabled = undoStack.length === 0
   ;(document.querySelector<HTMLButtonElement>('#redo')!).disabled = redoStack.length === 0
 }
+function updateSpawnMarker() { spawnMarker.position.set(documentState.spawn[0], documentState.spawn[1] + 0.08, documentState.spawn[2]) }
+function renderSpawnFields() {
+  spawnFields.replaceChildren()
+  const values = document.createElement('div'); values.className = 'triplet'
+  documentState.spawn.forEach((value, axis) => {
+    const input = document.createElement('input'); input.type = 'number'; input.step = '0.25'; input.value = String(value); input.title = ['X', 'Y', 'Z'][axis]
+    input.addEventListener('change', () => {
+      const next = Number(input.value)
+      if (!Number.isFinite(next)) { input.value = String(documentState.spawn[axis]); return }
+      pushUndo(); documentState.spawn[axis] = next; updateSpawnMarker(); changed()
+    })
+    values.append(input)
+  })
+  spawnFields.append(values)
+  updateSpawnMarker()
+}
 function uniqueId() {
   let id: string
   do { id = `model-${idCounter++}` } while (documentState.objects.some((object) => object.id === id))
@@ -138,22 +163,7 @@ function makeObject(model: EditorModel): LevelObject {
   }
 }
 function createVisual(object: LevelObject) {
-  let visual: THREE.Object3D
-  if (object.model === 'box') visual = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: 'editor:box', color: object.color ?? '#8d948c', roughness: 0.8 }))
-  else if (object.model === 'cylinder') visual = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 24), new THREE.MeshStandardMaterial({ name: 'editor:cylinder', color: object.color ?? '#c77938', roughness: 0.55, metalness: 0.25 }))
-  else if (object.model === 'sphere') visual = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), new THREE.MeshStandardMaterial({ name: 'editor:sphere', color: object.color ?? '#78906a', roughness: 0.7 }))
-  if (visual instanceof THREE.Mesh && PRIMITIVE_MODELS.includes(object.model as typeof PRIMITIVE_MODELS[number])) visual.geometry.userData.ownedAssemblyGeometry = true
-  else visual = kitMesh(object.model as KitKind)
-  const root = new THREE.Group()
-  root.name = object.name
-  root.userData.levelObjectId = object.id
-  visual.name = `${object.id}:model`
-  visual.traverse((node) => {
-    if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true }
-  })
-  root.add(visual)
-  applyTransform(root, object)
-  return root
+  return createLevelObjectVisual(object)
 }
 function applyTransform(root: THREE.Object3D, object: LevelObject) {
   root.position.set(...object.position)
@@ -180,6 +190,7 @@ function rebuildSceneObjects() {
   selectObject(selectedId && roots.has(selectedId) ? selectedId : null)
   renderObjectList()
   renderInspector()
+  renderSpawnFields()
 }
 function selectObject(id: string | null) {
   selectedId = id
@@ -281,7 +292,7 @@ function duplicateSelected() {
   const source = documentState.objects.find((object) => object.id === selectedId)
   if (!source) return
   pushUndo()
-  const duplicate = copyDocument({ version: 1, name: documentState.name, objects: [source] }).objects[0]
+  const duplicate = copyDocument({ version: 1, name: documentState.name, spawn: documentState.spawn, objects: [source] }).objects[0]
   duplicate.id = uniqueId(); duplicate.name = `${source.name} — копия`; duplicate.position[0] += 0.5
   documentState.objects.push(duplicate)
   const root = createVisual(duplicate); roots.set(duplicate.id, root); scene.add(root)
@@ -353,23 +364,33 @@ async function loadLevel(name = levelSelect.value) {
     rebuildSceneObjects(); updateHistoryButtons(); setStatus(`Загружен · levels/editor/${name}.json`)
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true) }
 }
-async function saveLevel() {
+async function saveLevel(): Promise<boolean> {
   const name = levelName.value.trim()
-  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { setStatus('Имя файла: латиница, цифры, _ или -', true); return }
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { setStatus('Имя файла: латиница, цифры, _ или -', true); return false }
   documentState.name = name
   try {
     const result = await api<{ saved: string; path: string }>('/__level-editor/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
-    dirty = false; setStatus(`Сохранено в ${result.path}`); await refreshLevelList(name)
-  } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true) }
+    dirty = false; setStatus(`Сохранено в ${result.path}`); await refreshLevelList(name); return true
+  } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true); return false }
 }
 
 document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click', () => {
   if (dirty && !window.confirm('Есть несохранённые изменения. Создать новый пустой уровень?')) return
-  pushUndo(); documentState = { version: 1, name: 'new-level', objects: [] }; levelName.value = 'new-level'; selectedId = null; dirty = true
+  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; dirty = true
   rebuildSceneObjects(); updateHistoryButtons(); setStatus('Новый уровень — сохраните его в репозиторий')
 })
 document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addModel(modelPicker.value as EditorModel))
+document.querySelector<HTMLButtonElement>('#spawn-from-selected')!.addEventListener('click', () => {
+  const selected = selectedId ? roots.get(selectedId) : null
+  if (!selected) { setStatus('Сначала выберите модель', true); return }
+  pushUndo(); const bounds = new THREE.Box3().setFromObject(selected); const center = bounds.getCenter(new THREE.Vector3())
+  documentState.spawn = [center.x, bounds.max.y + 0.08, center.z]; renderSpawnFields(); changed()
+})
 document.querySelector<HTMLButtonElement>('#save')!.addEventListener('click', () => void saveLevel())
+document.querySelector<HTMLButtonElement>('#playtest')!.addEventListener('click', async () => {
+  if (!await saveLevel()) return
+  window.open(`/?levelPreview=${encodeURIComponent(levelName.value.trim())}`, '_blank', 'noopener')
+})
 document.querySelector<HTMLButtonElement>('#load')!.addEventListener('click', () => void loadLevel())
 document.querySelector<HTMLButtonElement>('#undo')!.addEventListener('click', undo)
 document.querySelector<HTMLButtonElement>('#redo')!.addEventListener('click', redo)

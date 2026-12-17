@@ -4,6 +4,7 @@ import { isLevelDocument } from '../src/engine/level-editor/document'
 const valid = {
   version: 1,
   name: 'test-room',
+  spawn: [0, 0, 0],
   objects: [{ id: 'wall-1', name: 'North wall', model: 'box', position: [0, 2, -4], rotation: [0, 0, 0], scale: [8, 4, 0.2], color: '#84847a' }],
 }
 assert.equal(isLevelDocument(valid), true)

@@ -15,7 +15,7 @@
       <span class="brand">ARCHON / LEVEL EDITOR</span>
       <select id="levels" aria-label="Уровень"></select>
       <input id="level-name" value="starter-bunker" aria-label="Имя файла уровня" title="Имя файла в levels/editor" />
-      <button id="new-level">Новый</button><button id="load">Загрузить</button><button id="save" class="primary">Сохранить в репозиторий</button>
+      <button id="new-level">Новый</button><button id="load">Загрузить</button><button id="save" class="primary">Сохранить в репозиторий</button><button id="playtest">▶ Тестировать в игре</button>
       <span class="spacer"></span><span id="save-state" class="save-state">Подключение…</span>
     </header>
     <main class="body">
@@ -25,6 +25,12 @@
           <select id="model-picker" class="full" aria-label="Тип модели"></select>
           <button id="add-model" class="full" style="margin-top:6px">＋ Добавить в уровень</button>
           <div class="small" style="margin-top:8px">Примитивы и процедурные игровые сборки. Все модели редактируются независимо.</div>
+        </section>
+        <section class="group">
+          <div class="panel-title">Точка старта игрока</div>
+          <div id="spawn-fields"></div>
+          <button id="spawn-from-selected" class="full">Поставить у выбранной модели</button>
+          <div class="small" style="margin-top:6px">Маркер на сцене показывает место появления в игровом тесте.</div>
         </section>
         <section class="group">
           <div class="panel-title">Объекты <span id="object-count" class="pill">0</span></div>

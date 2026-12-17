@@ -58,7 +58,8 @@ export function EngineReset(
   P.jam = false
   P.reload = 0
   X.world.setStreamingLimit(G().flags.bunker_mode ? 1 : null)
-  X.world.warm(p.x, p.z, 1)
+  const editorPreview = G().flags.editor_level_preview === true
+  if (!editorPreview) X.world.warm(p.x, p.z, 1)
   for (let i = 0; i < 256 && this.chunkActivations.size > 0; i++) this.chunkActivations.update(64)
   // Внутри многоэтажных зданий и под крышей сначала ищем пол своего этажа локальным
   // лучом ниже потолка, чтобы луч с неба не выбрасывал игрока на кровлю.

@@ -7,9 +7,15 @@ import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { stepPropLogic, syncProps, updateDoors, updateLifts, updateSecrets } from '../interact'
 import { stepPlayer } from '../player'
+import { G } from '../../game/store'
 import { rebuildActorSpatialIndex } from '../actors/spatial-index'
 export function EngineFixedStep(this: Engine, dt: number): void {
   X.now += dt
+  if (G().flags.editor_level_preview === true) {
+    stepPlayer(dt)
+    X.phys.step()
+    return
+  }
   updateLifts(dt)
   updateDoors(dt)
   updateSecrets(dt)
