@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
+import { levelEditorApiPlugin } from './tools/level-editor-api'
 import wasm from 'vite-plugin-wasm'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -49,6 +50,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    levelEditorApiPlugin(__dirname),
     // Rapier грузит .wasm отдельным файлом — нужен плагин (только в сборке, dev справляется сам)
     ...(command === 'build' ? [wasm()] : []),
     ...(command === 'build' && single ? [viteSingleFile()] : []),

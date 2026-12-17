@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "starter-bunker",
+  "objects": [
+    { "id": "floor", "name": "Плита пола", "model": "box", "position": [0, -0.18, 0], "rotation": [0, 0, 0], "scale": [12, 0.36, 12], "color": "#5e625c" },
+    { "id": "wall-north", "name": "Северная бетонная стена", "model": "box", "position": [0, 2, -5.88], "rotation": [0, 0, 0], "scale": [12, 4, 0.24], "color": "#85847a" },
+    { "id": "wall-west", "name": "Западная бетонная стена", "model": "box", "position": [-5.88, 2, 0], "rotation": [0, 0, 0], "scale": [0.24, 4, 12], "color": "#85847a" },
+    { "id": "wall-east", "name": "Восточная бетонная стена", "model": "box", "position": [5.88, 2, 0], "rotation": [0, 0, 0], "scale": [0.24, 4, 12], "color": "#85847a" },
+    { "id": "wall-south-left", "name": "Южная стена · левая секция", "model": "box", "position": [-3.45, 2, 5.88], "rotation": [0, 0, 0], "scale": [5.1, 4, 0.24], "color": "#85847a" },
+    { "id": "wall-south-right", "name": "Южная стена · правая секция", "model": "box", "position": [3.45, 2, 5.88], "rotation": [0, 0, 0], "scale": [5.1, 4, 0.24], "color": "#85847a" },
+    { "id": "lintel", "name": "Перемычка над входом", "model": "box", "position": [0, 3.55, 5.88], "rotation": [0, 0, 0], "scale": [1.8, 0.9, 0.24], "color": "#666a63" },
+    { "id": "vent", "name": "Настенная вентиляционная решётка", "model": "wallVent", "position": [-2.5, 2.7, -5.55], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+    { "id": "workbench", "name": "Сервисный верстак", "model": "workbench", "position": [-2.2, 0, -2], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+    { "id": "supply-bin", "name": "Ящик с деталями", "model": "partsBin", "position": [-2.1, 0.55, -0.9], "rotation": [0, 0.15, 0], "scale": [1, 1, 1] },
+    { "id": "bench", "name": "Скамья у входа", "model": "bench", "position": [2.2, 0, 3.5], "rotation": [0, 3.14, 0], "scale": [1, 1, 1] },
+    { "id": "tool-cabinet", "name": "Сервисный шкаф", "model": "utilityBox", "position": [4.8, 0, -3.4], "rotation": [0, -1.57, 0], "scale": [1, 1, 1] },
+    { "id": "lamp-marker", "name": "Маркер оборудования", "model": "cylinder", "position": [3.7, 0.85, -1.2], "rotation": [0, 0, 0], "scale": [0.16, 1.7, 0.16], "color": "#d2933d" }
+  ]
+}
