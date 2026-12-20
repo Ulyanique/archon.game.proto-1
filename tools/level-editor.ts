@@ -206,6 +206,7 @@ function questCatalog() {
 let selectedQuestId: string | null = null
 let selectedMaterialId: string | null = null
 let selectedId: string | null = null
+let isolatedObjectId: string | null = null
 let activeTool: 'translate' | 'rotate' | 'scale' = 'translate'
 let pendingGraphSource: { id: string; output: 'exec' | 'true' | 'false' } | null = null
 let dirty = false
@@ -798,6 +799,25 @@ function makeObject(model: EditorModel): LevelObject {
     ...(model === 'pointLight' ? { color: '#ffd49a', lightIntensity: 2, lightDistance: 12 } : model === 'spotLight' ? { color: '#ffd49a', lightIntensity: 2, lightDistance: 12, lightAngle: 35, lightPenumbra: 0.3 } : {}),
   }
 }
+function isObjectVisibleInEditor(object: LevelObject) {
+  return object.editorHidden !== true && (isolatedObjectId === null || isolatedObjectId === object.id)
+}
+function applyEditorVisibility() {
+  for (const object of documentState.objects) {
+    const root = roots.get(object.id)
+    if (root) root.visible = isObjectVisibleInEditor(object)
+  }
+  selectObject(selectedId)
+}
+function toggleIsolation() {
+  const object = documentState.objects.find((item) => item.id === selectedId)
+  if (!object) return
+  if (isolatedObjectId === object.id) isolatedObjectId = null
+  else if (object.editorHidden) { setStatus('Сначала покажите объект в иерархии', true); return }
+  else isolatedObjectId = object.id
+  applyEditorVisibility()
+  renderObjectList()
+}
 function createVisual(object: LevelObject) {
   let preview = object
   if (object.behavior) {
@@ -849,7 +869,7 @@ function createVisual(object: LevelObject) {
     root.children[0]?.scale.set(...preview.scale)
     root.scale.set(...object.scale)
   }
-  root.visible = object.editorHidden !== true
+  root.visible = isObjectVisibleInEditor(object)
   return root
 }
 function replaceVisual(object: LevelObject) {
@@ -872,6 +892,7 @@ function disposeTree(object: THREE.Object3D) {
   })
 }
 function rebuildSceneObjects() {
+  if (isolatedObjectId && !documentState.objects.some((object) => object.id === isolatedObjectId && !object.editorHidden)) isolatedObjectId = null
   transform.detach()
   for (const root of roots.values()) { scene.remove(root); disposeTree(root) }
   roots.clear()
@@ -894,10 +915,11 @@ function selectObject(id: string | null) {
   const root = id ? roots.get(id) : null
   const object = id ? documentState.objects.find((item) => item.id === id) : undefined
   if (root) {
-    if (!object?.editorLocked && !object?.editorHidden) transform.attach(root)
+    const visible = object ? isObjectVisibleInEditor(object) : false
+    if (!object?.editorLocked && visible) transform.attach(root)
     else transform.detach()
-    boxHelper.visible = object?.editorHidden !== true
-    if (!object?.editorHidden) boxHelper.setFromObject(root)
+    boxHelper.visible = visible
+    if (visible) boxHelper.setFromObject(root)
   } else {
     transform.detach()
     boxHelper.visible = false
@@ -923,12 +945,13 @@ function focusBounds(bounds: THREE.Box3) {
 }
 function focusSelected() {
   const root = selectedId ? roots.get(selectedId) : null
-  if (!root) { setStatus('Выберите объект для фокусировки', true); return }
+  if (!root || !root.visible) { setStatus('Выберите видимый объект для фокусировки', true); return }
   focusBounds(new THREE.Box3().setFromObject(root))
 }
 function frameLevel() {
   const bounds = new THREE.Box3()
-  for (const root of roots.values()) bounds.expandByObject(root)
+  for (const root of roots.values()) if (root.visible) bounds.expandByObject(root)
+  if (bounds.isEmpty()) { setStatus('Нет видимых объектов для кадрирования', true); return }
   focusBounds(bounds)
 }
 function renderObjectList() {
@@ -949,7 +972,7 @@ function renderObjectList() {
   for (const object of filtered) {
     const row = document.createElement('div'); row.className = 'object-row'
     const button = document.createElement('button')
-    button.className = `object-item${object.id === selectedId ? ' active' : ''}${object.editorHidden ? ' is-hidden' : ''}${object.editorLocked ? ' is-locked' : ''}`
+    button.className = `object-item${object.id === selectedId ? ' active' : ''}${object.editorHidden ? ' is-hidden' : ''}${object.editorLocked ? ' is-locked' : ''}${object.id === isolatedObjectId ? ' is-isolated' : ''}`
     button.title = `${object.name} · ${object.model}`
     const type = document.createElement('span'); type.className = 'type'; type.textContent = MODEL_LABELS[object.model] ?? object.model
     const name = document.createElement('span'); name.className = 'objname'; name.textContent = object.name
@@ -962,10 +985,12 @@ function renderObjectList() {
     visibility.addEventListener('click', () => {
       pushUndo()
       if (object.editorHidden) delete object.editorHidden
-      else object.editorHidden = true
-      const root = roots.get(object.id); if (root) root.visible = object.editorHidden !== true
+      else {
+        object.editorHidden = true
+        if (isolatedObjectId === object.id) isolatedObjectId = null
+      }
+      applyEditorVisibility()
       changed(); renderObjectList()
-      if (selectedId === object.id) selectObject(object.id)
     })
     const lock = document.createElement('button'); lock.type = 'button'; lock.className = `object-row-action${object.editorLocked ? ' active' : ''}`
     lock.textContent = object.editorLocked ? '●' : '–'; lock.title = object.editorLocked ? 'Разблокировать трансформ' : 'Заблокировать трансформ'
@@ -1176,8 +1201,10 @@ function renderInspector() {
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(nextId) || documentState.objects.some((candidate) => candidate !== object && candidate.id === nextId)) { objectId.value = object.id; return }
     if (nextId === object.id) return
     pushUndo()
-    const oldRoot = roots.get(object.id)
-    if (oldRoot) { scene.remove(oldRoot); disposeTree(oldRoot); roots.delete(object.id) }
+    const oldId = object.id
+    const oldRoot = roots.get(oldId)
+    if (oldRoot) { scene.remove(oldRoot); disposeTree(oldRoot); roots.delete(oldId) }
+    if (isolatedObjectId === oldId) isolatedObjectId = nextId
     object.id = nextId
     const nextRoot = createVisual(object); roots.set(nextId, nextRoot); scene.add(nextRoot); selectedId = nextId
     changed(); selectObject(nextId)
@@ -2084,6 +2111,7 @@ function deleteSelected() {
   const root = roots.get(selectedId)
   if (root) { scene.remove(root); disposeTree(root); roots.delete(selectedId) }
   documentState.objects = documentState.objects.filter((object) => object.id !== selectedId)
+  if (isolatedObjectId === selectedId) isolatedObjectId = null
   selectedId = null; changed(); selectObject(null)
 }
 function undo() {
@@ -2133,18 +2161,21 @@ const contextAction = (label: string, action: () => void, danger = false) => {
   if (danger) button.classList.add('danger')
   button.addEventListener('click', () => { objectContextMenu.hidden = true; action() })
   objectContextMenu.append(button)
+  return button
 }
-contextAction('Сфокусировать · F', focusSelected)
-contextAction('Дублировать · Ctrl+D', duplicateSelected)
-contextAction('Материалы объекта', () => document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(3)')?.click())
+const focusAction = contextAction('Сфокусировать · F', focusSelected); focusAction.dataset.requiresSelection = 'true'
+const isolateAction = contextAction('Изолировать объект', toggleIsolation); isolateAction.dataset.requiresSelection = 'true'
+const duplicateAction = contextAction('Дублировать · Ctrl+D', duplicateSelected); duplicateAction.dataset.requiresSelection = 'true'
+const materialAction = contextAction('Материалы объекта', () => document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(3)')?.click()); materialAction.dataset.requiresSelection = 'true'
 const contextSeparator = document.createElement('div'); contextSeparator.className = 'context-menu-separator'; contextSeparator.setAttribute('role', 'separator'); objectContextMenu.append(contextSeparator)
 contextAction('Добавить ящик', () => addModel('box'))
-contextAction('Удалить объект', deleteSelected, true)
+const deleteAction = contextAction('Удалить объект', deleteSelected, true); deleteAction.dataset.requiresSelection = 'true'
 document.body.append(objectContextMenu)
 function showObjectContextMenu(x: number, y: number) {
-  objectContextMenu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(2)')!.disabled = !selectedId
-  objectContextMenu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(3)')!.disabled = !selectedId
-  objectContextMenu.querySelector<HTMLButtonElement>('[role="menuitem"].danger')!.disabled = !selectedId
+  objectContextMenu.querySelectorAll<HTMLButtonElement>('[data-requires-selection="true"]').forEach((button) => { button.disabled = !selectedId })
+  const selectedObject = documentState.objects.find((object) => object.id === selectedId)
+  isolateAction.textContent = isolatedObjectId === selectedId ? 'Показать все объекты' : 'Изолировать объект'
+  isolateAction.disabled = !selectedObject || selectedObject.editorHidden === true && isolatedObjectId !== selectedId
   objectContextMenu.style.left = `${Math.min(x, window.innerWidth - 185)}px`
   objectContextMenu.style.top = `${Math.min(y, window.innerHeight - 175)}px`
   objectContextMenu.hidden = false
@@ -2205,7 +2236,7 @@ async function loadLevel(name = levelSelect.value) {
   try {
     const { document: loaded } = await api<{ document: LevelDocument }>(`/__level-editor/api/level?name=${encodeURIComponent(name)}`)
     if (!isLevelDocument(loaded)) throw new Error('Некорректный формат уровня')
-    documentState = loaded; levelName.value = name; dirty = false; selectedId = null; undoStack.length = 0; redoStack.length = 0; idCounter = 1
+    documentState = loaded; levelName.value = name; dirty = false; selectedId = null; isolatedObjectId = null; undoStack.length = 0; redoStack.length = 0; idCounter = 1
     rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); frameLevel(); setStatus(`Загружен · levels/editor/${name}.json`)
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true) }
 }
@@ -2223,7 +2254,7 @@ document.querySelector<HTMLButtonElement>('#focus-selected')!.addEventListener('
 document.querySelector<HTMLButtonElement>('#frame-level')!.addEventListener('click', frameLevel)
 document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click', () => {
   if (dirty && !window.confirm('Есть несохранённые изменения. Создать новый пустой уровень?')) return
-  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; selectedQuestId = null; dirty = true
+  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
   rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); setStatus('Новый уровень — сохраните его в репозиторий')
 })
 document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addModel(modelPicker.value as EditorModel))
