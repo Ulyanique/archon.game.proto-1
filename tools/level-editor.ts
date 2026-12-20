@@ -96,6 +96,8 @@ const assetBrowser = document.querySelector<HTMLDivElement>('#asset-browser')!
 const assetSearch = document.querySelector<HTMLInputElement>('#asset-search')!
 const assetCategory = document.querySelector<HTMLSelectElement>('#asset-category')!
 const listElement = document.querySelector<HTMLDivElement>('#object-list')!
+const objectSearch = document.querySelector<HTMLInputElement>('#object-search')!
+const objectFilter = document.querySelector<HTMLSelectElement>('#object-filter')!
 const inspectorElement = document.querySelector<HTMLDivElement>('#inspector-content')!
 const levelSelect = document.querySelector<HTMLSelectElement>('#levels')!
 const levelName = document.querySelector<HTMLInputElement>('#level-name')!
@@ -913,7 +915,19 @@ function frameLevel() {
 function renderObjectList() {
   listElement.replaceChildren()
   document.querySelector('#object-count')!.textContent = String(documentState.objects.length)
-  for (const object of [...documentState.objects].reverse()) {
+  const query = objectSearch.value.trim().toLocaleLowerCase('ru')
+  const kind = objectFilter.value
+  const filtered = [...documentState.objects].reverse().filter((object) => {
+    const isLight = object.model === 'pointLight' || object.model === 'spotLight'
+    if (kind === 'gameplay' && !object.behavior) return false
+    if (kind === 'models' && (object.behavior || isLight)) return false
+    if (kind === 'lights' && !isLight) return false
+    const searchText = `${object.name} ${object.id} ${MODEL_LABELS[object.model] ?? object.model} ${object.behavior?.kind ?? ''} ${object.behavior?.id ?? ''}`.toLocaleLowerCase('ru')
+    return !query || searchText.includes(query)
+  })
+  const summary = document.querySelector<HTMLElement>('#object-filter-count')
+  if (summary) summary.textContent = filtered.length === documentState.objects.length ? `${documentState.objects.length} объектов` : `${filtered.length} из ${documentState.objects.length}`
+  for (const object of filtered) {
     const button = document.createElement('button')
     button.className = `object-item${object.id === selectedId ? ' active' : ''}`
     button.title = `${object.name} · ${object.model}`
@@ -924,9 +938,19 @@ function renderObjectList() {
     button.addEventListener('contextmenu', (event) => { event.preventDefault(); event.stopPropagation(); selectObject(object.id); showObjectContextMenu(event.clientX, event.clientY) })
     listElement.append(button)
   }
-  if (!documentState.objects.length) listElement.innerHTML = '<div class="empty">Уровень пока пуст.</div>'
+  if (!filtered.length) {
+    const empty = document.createElement('div'); empty.className = 'hierarchy-empty'; empty.textContent = documentState.objects.length ? 'Ничего не найдено' : 'Уровень пока пуст.'
+    if (documentState.objects.length) {
+      const clear = document.createElement('button'); clear.type = 'button'; clear.textContent = 'Сбросить фильтр'
+      clear.addEventListener('click', () => { objectSearch.value = ''; objectFilter.value = 'all'; renderObjectList(); objectSearch.focus() })
+      empty.append(clear)
+    }
+    listElement.append(empty)
+  }
   updateEditorStatus()
 }
+objectSearch.addEventListener('input', renderObjectList)
+objectFilter.addEventListener('change', renderObjectList)
 function field(label: string, content: HTMLElement, id?: string) {
   const row = document.createElement('div')
   row.className = 'field'
@@ -1102,7 +1126,7 @@ function renderInspector() {
     return
   }
   inspectorElement.className = ''
-  const name = document.createElement('input'); name.value = object.name; name.maxLength = 120
+  const name = document.createElement('input'); name.id = 'inspector-object-name'; name.value = object.name; name.maxLength = 120
   name.addEventListener('change', () => { pushUndo(); object.name = name.value || object.model; const root = roots.get(object.id); if (root) root.name = object.name; renderObjectList(); changed() })
   inspectorElement.append(field('Имя', name))
   const objectId = document.createElement('input'); objectId.value = object.id; objectId.maxLength = 80; objectId.pattern = '[a-zA-Z0-9_-]+'
@@ -2217,6 +2241,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   else if (command === 'frame') frameLevel()
   else if (command === 'save') void saveLevel()
   else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
+  else if (command === 'reset-layout') window.dispatchEvent(new CustomEvent('archon-reset-workspace'))
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
 })
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-add-model]')) button.addEventListener('click', () => {
@@ -2248,6 +2273,7 @@ document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && key === 's') { event.preventDefault(); void saveLevel(); return }
   if (typing) return
   if ((event.ctrlKey || event.metaKey) && key === 'd') { event.preventDefault(); duplicateSelected() }
+  else if (event.key === 'F2' && selectedId) { event.preventDefault(); const name = document.querySelector<HTMLInputElement>('#inspector-object-name'); name?.focus(); name?.select() }
   else if (event.key === 'Delete' || event.key === 'Backspace') deleteSelected()
   else if (key === 'w') setToolMode('translate')
   else if (key === 'e') setToolMode('rotate')

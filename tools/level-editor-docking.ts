@@ -24,6 +24,15 @@ type DragSession = {
 }
 
 const leaf = (id: string): DockLeaf => ({ kind: 'leaf', id })
+const makeDefaultDockTree = (): DockNode => ({
+  kind: 'split', axis: 'x', ratio: 0.18,
+  first: leaf('panel-hierarchy'),
+  second: {
+    kind: 'split', axis: 'x', ratio: 0.76,
+    first: { kind: 'split', axis: 'y', ratio: 0.72, first: leaf('scene'), second: leaf('panel-create') },
+    second: leaf('panel-inspector'),
+  },
+})
 const validPanelId = (id: string, allowed: Set<string>) => id === 'scene' || allowed.has(id)
 
 export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLElement) {
@@ -35,15 +44,7 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
   const legacyPanelStateKey = 'archon.level-editor.panels.v2'
   const dockTreeKey = 'archon.level-editor.dock.v1'
   let panelStates: Record<string, PanelState> = {}
-  let dockTree: DockNode = {
-    kind: 'split', axis: 'x', ratio: 0.18,
-    first: leaf('panel-hierarchy'),
-    second: {
-      kind: 'split', axis: 'x', ratio: 0.76,
-      first: { kind: 'split', axis: 'y', ratio: 0.72, first: leaf('scene'), second: leaf('panel-create') },
-      second: leaf('panel-inspector'),
-    },
-  }
+  let dockTree: DockNode = makeDefaultDockTree()
   let saveTimer = 0
   let zIndex = 80
 
@@ -465,6 +466,24 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
     updateToggleStates(); scheduleSave()
   })
 
+  window.addEventListener('archon-reset-workspace', () => {
+    dockTree = makeDefaultDockTree()
+    panelStates = {}
+    const defaultPanels = new Set(['panel-hierarchy', 'panel-create', 'panel-inspector'])
+    for (const panel of panels) {
+      panel.dataset.userHidden = 'false'
+      panel.hidden = !defaultPanels.has(panel.id)
+      panel.classList.remove('collapsed', 'pinned')
+      clearDockStyle(panel)
+      const pin = panel.querySelector<HTMLButtonElement>('[data-panel-pin]')!
+      pin.textContent = '◇'; pin.title = 'Закрепить панель'; pin.setAttribute('aria-pressed', 'false')
+      const collapse = panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!
+      collapse.textContent = '−'; collapse.title = 'Свернуть'; collapse.setAttribute('aria-expanded', 'true')
+    }
+    renderTree()
+    for (const panel of panels) if (!defaultPanels.has(panel.id) && panel.parentElement !== workspace) workspace.append(panel)
+    storeTree(); storePanelStates(); updateToggleStates()
+  })
   renderTree()
   window.addEventListener('resize', () => {
     const rect = workspace.getBoundingClientRect()

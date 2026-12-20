@@ -38,6 +38,8 @@ export function LevelEditorApp() {
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('click', onClick)
     document.addEventListener('keydown', onKeyDown)
+    const onResetWorkspace = () => selectMode('models')
+    window.addEventListener('archon-reset-workspace', onResetWorkspace)
     // Mount the scene controller after React creates the workbench DOM, then apply the default workspace.
     void import('./level-editor').then(() => selectMode('models'))
     return () => {
@@ -45,6 +47,7 @@ export function LevelEditorApp() {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('click', onClick)
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('archon-reset-workspace', onResetWorkspace)
     }
   }, [])
 
@@ -95,6 +98,8 @@ export function LevelEditorApp() {
             <button type="button" data-panel-toggle="panel-graph">Blueprint-граф</button>
             <button type="button" data-panel-toggle="panel-quests">Квесты</button>
             <button type="button" data-panel-toggle="panel-history">История / сетка</button>
+            <div className="menu-divider" />
+            <button type="button" data-command="reset-layout">Сбросить раскладку</button>
           </div></details>
           <details className="menu-dropdown"><summary>Справка</summary><div className="menu-popover help-popover">
             <span>ЛКМ — выбрать объект</span><span>ПКМ — контекстное меню</span><span>W / E / R — трансформ</span><span>F — фокус · Home — весь уровень</span><span>Панели — тянуть; край области — разделить; вне сцены — плавающая</span><span>Ctrl+S — сохранить</span>
@@ -130,9 +135,11 @@ export function LevelEditorApp() {
 
         <section id="panel-hierarchy" className="floating-panel" data-panel="hierarchy" aria-label="Иерархия объектов">
           <header className="window-titlebar"><span className="window-title">Иерархия <span id="object-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть" aria-expanded="true">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
-          <div className="window-content">
+          <div className="window-content hierarchy-content">
+            <div className="hierarchy-tools"><input id="object-search" type="search" placeholder="Найти объект…" aria-label="Поиск в иерархии" /><select id="object-filter" aria-label="Фильтр объектов"><option value="all">Все</option><option value="gameplay">Игровые роли</option><option value="models">Модели</option><option value="lights">Свет</option></select></div>
+            <div id="object-filter-count" className="hierarchy-filter-count" aria-live="polite" />
             <div id="object-list" className="object-list" />
-            <div className="actions" style={{ marginTop: 8 }}><button id="focus-selected">Фокус · F</button><button id="frame-level">Весь уровень · Home</button></div>
+            <div className="actions hierarchy-actions"><button id="focus-selected">Фокус · F</button><button id="frame-level">Весь уровень · Home</button></div>
           </div>
         </section>
 

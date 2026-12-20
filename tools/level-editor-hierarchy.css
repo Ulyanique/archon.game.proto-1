@@ -1,0 +1,10 @@
+.hierarchy-content{display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.hierarchy-tools{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:5px;flex:none}
+.hierarchy-tools input,.hierarchy-tools select{min-width:0;width:100%;height:26px}
+.hierarchy-filter-count{flex:none;min-height:12px;color:#858d93;font-size:9px;font-variant-numeric:tabular-nums}
+.hierarchy-content #object-list{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;padding-right:1px}
+.hierarchy-actions{flex:none;gap:4px}
+.hierarchy-actions button{min-width:0;overflow:hidden;text-overflow:ellipsis;padding-inline:5px}
+.hierarchy-empty{display:grid;justify-items:center;gap:6px;padding:18px 6px;color:#858d93;text-align:center;font-size:10px}
+.hierarchy-empty button{min-height:23px;padding:3px 7px;font-size:10px}
+.menu-grid .menu-divider,.menu-grid [data-command="reset-layout"]{grid-column:1/-1}
