@@ -12,6 +12,7 @@ import { ENEMIES, ITEMS } from '../src/game/data'
 import { DIALOGUES } from '../src/game/story'
 import { FACTIONS, SKILLS } from '../src/game/rules'
 import { GAME_MODEL_PREVIEWS, loadRuntimeModelPreview, runtimeModelPreviewInfo } from './level-editor-model-catalog'
+import { createEditorHistory, type EditorHistorySnapshot } from './level-editor-history'
 
 const KIT_MODELS: KitKind[] = [
   'workbench', 'partsBin', 'cableTray', 'flue', 'bench', 'civicBench', 'pallet', 'supplyStack',
@@ -214,8 +215,7 @@ let pendingGraphSource: { id: string; output: 'exec' | 'true' | 'false' } | null
 let dirty = false
 let idCounter = 1
 const roots = new Map<string, THREE.Group>()
-const undoStack: LevelDocument[] = []
-const redoStack: LevelDocument[] = []
+const history = createEditorHistory<LevelDocument>(copyDocument)
 let modelPreviewActive = false
 let modelPreviewRoot: THREE.Object3D | null = null
 const modelPreviewCache = new Map<string, { root: THREE.Object3D; release?: () => void }>()
@@ -238,8 +238,7 @@ let modelAuthoringSnapshot: {
   selectedMaterialId: string | null
   isolatedObjectId: string | null
   dirty: boolean
-  undo: LevelDocument[]
-  redo: LevelDocument[]
+  history: EditorHistorySnapshot<LevelDocument>
   levelName: string
   saveText: string
   saveColor: string
@@ -382,16 +381,14 @@ function setToolMode(mode: 'translate' | 'rotate' | 'scale') {
 function copyDocument(doc = documentState): LevelDocument { return JSON.parse(JSON.stringify(doc)) as LevelDocument }
 function changed() { dirty = true; setStatus(modelAuthoringActive ? 'Есть несохранённые изменения модели' : 'Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph() }
 function pushUndo() {
-  undoStack.push(copyDocument())
-  if (undoStack.length > 60) undoStack.shift()
-  redoStack.length = 0
+  history.push(documentState)
   updateHistoryButtons()
 }
 function updateHistoryButtons() {
-  ;(document.querySelector<HTMLButtonElement>('#undo')!).disabled = undoStack.length === 0
-  ;(document.querySelector<HTMLButtonElement>('#redo')!).disabled = redoStack.length === 0
-  document.querySelectorAll<HTMLButtonElement>('[data-command="undo"]').forEach((button) => { button.disabled = undoStack.length === 0 })
-  document.querySelectorAll<HTMLButtonElement>('[data-command="redo"]').forEach((button) => { button.disabled = redoStack.length === 0 })
+  ;(document.querySelector<HTMLButtonElement>('#undo')!).disabled = !history.canUndo
+  ;(document.querySelector<HTMLButtonElement>('#redo')!).disabled = !history.canRedo
+  document.querySelectorAll<HTMLButtonElement>('[data-command="undo"]').forEach((button) => { button.disabled = !history.canUndo })
+  document.querySelectorAll<HTMLButtonElement>('[data-command="redo"]').forEach((button) => { button.disabled = !history.canRedo })
 }
 function updateSpawnMarker() {
   spawnMarker.position.set(documentState.spawn[0], documentState.spawn[1] + 0.08, documentState.spawn[2])
@@ -796,7 +793,7 @@ function renderBlueprintGraph() {
         try { effects = JSON.parse(input.value) } catch { setStatus('В узле эффектов повреждён JSON', true); input.value = JSON.stringify(node.effects ?? [], null, 2); return }
         const previous = node.effects
         pushUndo(); node.effects = effects as LevelLogicNode['effects']
-        if (!isLevelDocument(documentState)) { node.effects = previous; undoStack.pop(); updateHistoryButtons(); setStatus('Эффекты не прошли проверку схемы', true); input.value = JSON.stringify(previous ?? [], null, 2); return }
+        if (!isLevelDocument(documentState)) { node.effects = previous; history.discardLast(); updateHistoryButtons(); setStatus('Эффекты не прошли проверку схемы', true); input.value = JSON.stringify(previous ?? [], null, 2); return }
         changed(); renderInspector()
       })
       body.append(input)
@@ -1101,7 +1098,7 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   roots.clear()
   modelAuthoringSnapshot = {
     document: documentState, roots: levelRoots, selectedId, selectedQuestId, selectedMaterialId, isolatedObjectId, dirty,
-    undo: [...undoStack], redo: [...redoStack], levelName: levelName.value, saveText: saveState.textContent ?? '', saveColor: saveState.style.color,
+    history: history.snapshot(), levelName: levelName.value, saveText: saveState.textContent ?? '', saveColor: saveState.style.color,
     background: scene.background, fog: scene.fog, visibility, cameraPosition: camera.position.clone(), cameraNear: camera.near,
     cameraFar: camera.far, orbitTarget: orbit.target.clone(),
   }
@@ -1118,7 +1115,7 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
     ...(model?.materials ? { materials: model.materials.map((material) => ({ ...material })) } : {}),
   }
   selectedId = null; selectedMaterialId = null; selectedQuestId = null; isolatedObjectId = null; dirty = false
-  undoStack.length = 0; redoStack.length = 0
+  history.clear()
   scene.background = defaultEditorBackground.clone(); scene.fog = null
   levelName.value = modelAuthoringName; levelSelect.disabled = true; levelName.disabled = true
   document.querySelector<HTMLButtonElement>('#save')!.textContent = 'Сохранить модель'
@@ -1150,7 +1147,7 @@ function closeModelAuthoring(discardChanges = false) {
   documentState = previous.document
   selectedId = previous.selectedId; selectedQuestId = previous.selectedQuestId; selectedMaterialId = previous.selectedMaterialId
   isolatedObjectId = previous.isolatedObjectId; dirty = previous.dirty
-  undoStack.splice(0, undoStack.length, ...previous.undo); redoStack.splice(0, redoStack.length, ...previous.redo)
+  history.restore(previous.history)
   levelName.value = previous.levelName; levelSelect.disabled = false; levelName.disabled = false
   document.querySelector<HTMLButtonElement>('#save')!.textContent = 'Сохранить'
   document.querySelector<HTMLButtonElement>('#playtest')!.disabled = false
@@ -2463,12 +2460,12 @@ function deleteSelected() {
   selectedId = null; changed(); selectObject(null)
 }
 function undo() {
-  const previous = undoStack.pop(); if (!previous) return
-  redoStack.push(copyDocument()); documentState = previous; dirty = true; selectedId = null; rebuildSceneObjects(); updateHistoryButtons(); changed()
+  const previous = history.undo(documentState); if (!previous) return
+  documentState = previous; dirty = true; selectedId = null; rebuildSceneObjects(); updateHistoryButtons(); changed()
 }
 function redo() {
-  const next = redoStack.pop(); if (!next) return
-  undoStack.push(copyDocument()); documentState = next; dirty = true; selectedId = null; rebuildSceneObjects(); updateHistoryButtons(); changed()
+  const next = history.redo(documentState); if (!next) return
+  documentState = next; dirty = true; selectedId = null; rebuildSceneObjects(); updateHistoryButtons(); changed()
 }
 function pointerSelect(event: PointerEvent) {
   if (modelPreviewActive || event.button !== 0 || transform.dragging) return
@@ -2644,7 +2641,7 @@ async function loadLevel(name = levelSelect.value) {
   try {
     const { document: loaded } = await api<{ document: LevelDocument }>(`/__level-editor/api/level?name=${encodeURIComponent(name)}`)
     if (!isLevelDocument(loaded)) throw new Error('Некорректный формат уровня')
-    documentState = loaded; levelName.value = name; dirty = false; selectedId = null; isolatedObjectId = null; undoStack.length = 0; redoStack.length = 0; idCounter = 1
+    documentState = loaded; levelName.value = name; dirty = false; selectedId = null; isolatedObjectId = null; history.clear(); idCounter = 1
     rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); frameLevel(); setStatus(`Загружен · levels/editor/${name}.json`)
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true) }
 }
