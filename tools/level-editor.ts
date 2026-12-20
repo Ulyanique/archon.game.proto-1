@@ -112,8 +112,8 @@ const blueprintEditorElement = document.querySelector<HTMLDivElement>('#blueprin
 const questEditorElement = document.querySelector<HTMLDivElement>('#quest-editor')!
 
 const scene = new THREE.Scene()
-const defaultEditorBackground = new THREE.Color('#252b29')
-const defaultEditorFog = new THREE.Fog('#252b29', 35, 120)
+const defaultEditorBackground = new THREE.Color('#0b0c0d')
+const defaultEditorFog = new THREE.Fog('#0b0c0d', 35, 120)
 const previewFog = new THREE.FogExp2('#9a9384', 0.0046)
 scene.background = defaultEditorBackground.clone()
 scene.fog = defaultEditorFog
