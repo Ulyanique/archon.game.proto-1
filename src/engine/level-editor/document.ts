@@ -85,6 +85,8 @@ export interface LevelObject {
   castShadow?: boolean
   receiveShadow?: boolean
   materialId?: string
+  /** Inline reusable assembly snapshot so saved levels render without a filesystem lookup. */
+  assembly?: { version: 1; name: string; parts: LevelObject[]; materials?: LevelMaterial[] }
   lightIntensity?: number
   lightDistance?: number
   lightAngle?: number
@@ -436,6 +438,13 @@ export function isLevelDocument(value: unknown): value is LevelDocument {
     if (item.metalness !== undefined && !inRange(item.metalness, 0, 1)) return false
     if (item.castShadow !== undefined && typeof item.castShadow !== 'boolean') return false
     if (item.receiveShadow !== undefined && typeof item.receiveShadow !== 'boolean') return false
+    if (item.assembly !== undefined) {
+      const assembly = item.assembly
+      if (!assembly || typeof assembly !== 'object' || assembly.version !== 1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(assembly.name) || !Array.isArray(assembly.parts) || assembly.parts.length < 1 || assembly.parts.length > 512) return false
+      if (!assembly.parts.every((part) => part && typeof part === 'object' && part.assembly === undefined)) return false
+      if (!isLevelDocument({ version: 1, name: assembly.name, spawn: [0, 0, 0], objects: assembly.parts, ...(assembly.materials !== undefined ? { materials: assembly.materials } : {}) })) return false
+      if (item.behavior !== undefined || item.materialId !== undefined || item.color !== undefined || item.roughness !== undefined || item.metalness !== undefined) return false
+    }
     const isLight = item.model === 'pointLight' || item.model === 'spotLight'
     if (item.lightIntensity !== undefined && (!isLight || !inRange(item.lightIntensity, 0, 20))) return false
     if (item.lightDistance !== undefined && (!isLight || !inRange(item.lightDistance, 0, 100))) return false

@@ -31,6 +31,11 @@ try {
   const loaded = await fetch(`${api}/model?name=test-assembly`).then((response) => response.json()) as { document: typeof model }
   assert.deepEqual(loaded.document, model)
   assert.equal((await readFile(join(root, 'assets/models/editor/test-assembly.json'), 'utf8')).endsWith('\n'), true)
+  const level = { version: 1, name: 'assembly-playtest', spawn: [0, 0, 0], objects: [{ id: 'placed-assembly', name: 'Test assembly', model: 'box', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], assembly: { version: 1, name: model.name, parts: model.parts } }] }
+  const savedLevel = await fetch(`${api}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: level.name, document: level }) })
+  assert.equal(savedLevel.status, 200, 'a level with an inline model assembly passes validation and persists')
+  const loadedLevel = await fetch(`${api}/level?name=assembly-playtest`).then((response) => response.json()) as { document: typeof level }
+  assert.deepEqual(loadedLevel.document, level, 'a playtest level round-trips its assembly snapshot')
   assert.equal((await fetch(`${api}/save-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '../escape', document: model }) })).status, 400)
   const behaviorModel = { ...model, parts: [{ ...model.parts[0], behavior: { kind: 'enemy', id: 'raider' } }] }
   assert.equal((await fetch(`${api}/save-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: model.name, document: behaviorModel }) })).status, 400)

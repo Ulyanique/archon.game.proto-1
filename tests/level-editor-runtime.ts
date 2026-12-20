@@ -58,6 +58,7 @@ const document: LevelDocument = {
     { id: 'decoration', name: 'non-colliding decoration', model: 'sphere', position: [20, 3, 20], rotation: [0, 0, 0], scale: [1, 1, 1], collider: false, roughness: 0.15, metalness: 0.85, castShadow: false, receiveShadow: false },
     { id: 'lamp', name: 'authored point light', model: 'pointLight', position: [30, 4, 30], rotation: [0, 0, 0], scale: [1, 1, 1], color: '#ffd49a', lightIntensity: 4, lightDistance: 15 },
     { id: 'spot', name: 'authored spotlight', model: 'spotLight', position: [35, 5, 30], rotation: [0, 0, 0], scale: [1, 1, 1], color: '#ffe0b0', lightIntensity: 3, lightDistance: 20, lightAngle: 45, lightPenumbra: 0.6 },
+    { id: 'assembly', name: 'saved workbench', model: 'box', position: [40, 0, 40], rotation: [0, 0.4, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'workbench-module', materials: [{ id: 'wood', name: 'Wood', color: '#604020', roughness: 0.7, metalness: 0.1 }], parts: [{ id: 'top', name: 'Workbench top', model: 'box', position: [0, 1, 0], rotation: [0, 0, 0], scale: [2, 0.2, 1], materialId: 'wood' }, { id: 'leg', name: 'Workbench leg', model: 'box', position: [0.8, 0.5, 0.3], rotation: [0, 0, 0], scale: [0.2, 1, 0.2], color: '#888888' }] } },
     { id: 'npc', name: 'npc', model: 'box', position: [2, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], behavior: { kind: 'npc', id: 'bollard' } },
     { id: 'door', name: 'door', model: 'box', position: [3, 1.1, 0], rotation: [0, 0, 0], scale: [1, 1, 1], behavior: { kind: 'door', id: 'hinged' } },
     { id: 'cache', name: 'cache', model: 'box', position: [4, 0.6, 0], rotation: [0, 0, 0], scale: [1, 1, 1], behavior: { kind: 'container', id: 'supply' } },
@@ -69,8 +70,13 @@ const document: LevelDocument = {
 }
 const built = buildLevelScene(document, scene, physics)
 assert.equal(scene.getObjectByName('editor-level:runtime-test'), built.root)
-assert.equal(built.root.children.length, 7, 'each placed model keeps an independent root')
-assert.equal(built.colliders.length, 4, 'static objects default to collidable while authored decoration can opt out')
+assert.equal(built.root.children.length, 8, 'each placed model and inline assembly keeps an independent root')
+assert.equal(built.colliders.length, 5, 'static objects and composed assemblies default to collidable while authored decoration can opt out')
+const assemblyPart = built.root.getObjectByName('top:model') as THREE.Mesh
+assert.ok(assemblyPart instanceof THREE.Mesh, 'inline model parts are built by the runtime level scene')
+assert.equal((assemblyPart.material as THREE.MeshStandardMaterial).color.getHexString(), '604020', 'assembly-owned materials resolve when the level is built')
+const assemblyWorldBounds = new THREE.Box3().setFromObject(built.root.getObjectByName('assembly:model')!)
+assert.ok(assemblyWorldBounds.min.x > 38 && assemblyWorldBounds.max.x < 42, 'assembly parts inherit the placed level object transform')
 const sharedMaterialMesh = built.root.getObjectByName('wall:model') as THREE.Mesh
 const sharedMaterialRuntime = sharedMaterialMesh.material as THREE.MeshStandardMaterial
 assert.equal(sharedMaterialRuntime.color.getHexString(), '465b70', 'shared material base color is used by the runtime preview')

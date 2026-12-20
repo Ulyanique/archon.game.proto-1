@@ -252,10 +252,12 @@ let modelAuthoringSnapshot: {
   orbitTarget: THREE.Vector3
 } | null = null
 let modelAuthoringName = ''
+let modelAuthoringOriginalName = ''
 
 type AssetBrowserItem = EditorModel | (string & {})
 const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight']
-const assetOptions: AssetBrowserItem[] = [...modelOptions, ...GAME_MODEL_PREVIEWS.map((asset) => asset.id)]
+let assetOptions: AssetBrowserItem[] = [...modelOptions, ...GAME_MODEL_PREVIEWS.map((asset) => asset.id)]
+const modelAssemblyCache = new Map<string, ModelDocument>()
 let selectedAsset: AssetBrowserItem = 'box'
 const addModelButton = document.querySelector<HTMLButtonElement>('#add-model')!
 const previewModelButton = document.querySelector<HTMLButtonElement>('#preview-model')!
@@ -267,8 +269,11 @@ for (const model of modelOptions) {
   modelPicker.append(option)
 }
 function isEditorModelAsset(model: AssetBrowserItem): model is EditorModel { return modelOptions.includes(model as EditorModel) }
-function assetLabel(model: AssetBrowserItem) { return MODEL_LABELS[model] ?? runtimeModelPreviewInfo.get(model)?.label ?? model }
+function isAssemblyAsset(model: AssetBrowserItem): boolean { return model.startsWith('assembly:') && modelAssemblyCache.has(model.slice('assembly:'.length)) }
+function canPlaceAsset(model: AssetBrowserItem): boolean { return isEditorModelAsset(model) || (!modelAuthoringActive && isAssemblyAsset(model)) }
+function assetLabel(model: AssetBrowserItem) { return isAssemblyAsset(model) ? modelAssemblyCache.get(model.slice('assembly:'.length))!.name : MODEL_LABELS[model] ?? runtimeModelPreviewInfo.get(model)?.label ?? model }
 function modelCategory(model: AssetBrowserItem): string {
+  if (isAssemblyAsset(model)) return 'kit'
   const gameAsset = runtimeModelPreviewInfo.get(model)
   if (gameAsset) return gameAsset.category === 'actor' ? 'actors' : gameAsset.category === 'weapon' ? 'weapons' : gameAsset.category === 'furniture' ? 'furniture' : gameAsset.category === 'device' ? 'devices' : gameAsset.category === 'prop' ? 'props' : 'vehicle'
   if (PRIMITIVE_MODELS.includes(model as typeof PRIMITIVE_MODELS[number])) return 'primitive'
@@ -287,7 +292,7 @@ function renderAssetBrowser() {
   const count = document.querySelector<HTMLElement>('#asset-count')
   if (count) count.textContent = String(filtered.length)
   for (const model of filtered) {
-    const canPlaceInLevel = isEditorModelAsset(model)
+    const canPlaceInLevel = canPlaceAsset(model)
     const label = assetLabel(model)
     const item = document.createElement('button')
     item.type = 'button'; item.className = `asset-card${selectedAsset === model ? ' selected' : ''}`; item.draggable = canPlaceInLevel
@@ -300,11 +305,11 @@ function renderAssetBrowser() {
     item.append(icon, name)
     item.addEventListener('click', () => {
       selectedAsset = model
-      if (canPlaceInLevel) modelPicker.value = model
+      if (isEditorModelAsset(model)) modelPicker.value = model
       addModelButton.disabled = modelPreviewActive || !canPlaceInLevel
       renderAssetBrowser()
     })
-    item.addEventListener('dblclick', () => modelPreviewActive || !canPlaceInLevel ? openModelPreview(model) : addModel(model))
+    item.addEventListener('dblclick', () => modelPreviewActive || !canPlaceInLevel ? openModelPreview(model) : addAsset(model))
     if (canPlaceInLevel) item.addEventListener('dragstart', (event) => { event.dataTransfer?.setData('application/x-archon-model', model); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy' })
     assetBrowser.append(item)
   }
@@ -339,7 +344,7 @@ function updateEditorStatus() {
   const tool = document.querySelector<HTMLElement>('#status-tool')
   const transformStatus = document.querySelector<HTMLElement>('#status-transform')
   const count = document.querySelector<HTMLElement>('#status-object-count')
-  if (selection) selection.textContent = object ? `${object.name} · ${MODEL_LABELS[object.model] ?? object.model} · ${object.id}` : 'ничего не выбрано'
+  if (selection) selection.textContent = object ? `${object.name} · ${object.assembly ? `Сборка: ${object.assembly.name}` : MODEL_LABELS[object.model] ?? object.model} · ${object.id}` : 'ничего не выбрано'
   if (tool) tool.textContent = ({ translate: 'Перемещение · W', rotate: 'Вращение · E', scale: 'Масштаб · R' } as const)[activeTool]
   if (transformStatus) {
     const vec = (values: Vec3Tuple) => values.map((value) => Number(value).toFixed(2)).join('  ')
@@ -917,6 +922,7 @@ function createVisual(object: LevelObject) {
   const sharedMaterial = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
   if (sharedMaterial) preview = { ...preview, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness }
   const root = createLevelObjectVisual(preview)
+  if (object.assembly) root.traverse((node) => { if (node.userData.levelObjectId) node.userData.levelObjectId = object.id })
   if (object.behavior?.kind === 'trigger') {
     const geometry = new THREE.SphereGeometry(object.behavior.radius ?? 2.5, 20, 14); geometry.userData.ownedAssemblyGeometry = true
     const material = new THREE.MeshBasicMaterial({ name: `level-editor:${object.id}:trigger-radius`, color: '#f1d35d', wireframe: true, transparent: true, opacity: 0.16, depthWrite: false })
@@ -955,6 +961,7 @@ function clearModelPreviewRoot() {
 }
 async function openModelPreview(asset: AssetBrowserItem) {
   if (modelAuthoringActive) { setStatus('Сначала завершите редактирование составной модели', true); return }
+  if (isAssemblyAsset(asset)) { const model = modelAssemblyCache.get(asset.slice('assembly:'.length))!; startModelAuthoring(model.name, model); return }
   selectedAsset = asset
   addModelButton.disabled = true
   if (!modelPreviewActive) {
@@ -1008,7 +1015,7 @@ function closeModelPreview() {
   delete document.body.dataset.modelPreview
   document.querySelector<HTMLElement>('#model-preview-overlay')!.hidden = true
   closeModelPreviewButton.hidden = true
-  addModelButton.disabled = !isEditorModelAsset(selectedAsset)
+  addModelButton.disabled = !canPlaceAsset(selectedAsset)
   if (modelPreviewSnapshot) {
     for (const [object, visible] of modelPreviewSnapshot.visibility) if (!rootsHasObject(object)) object.visible = visible
     scene.background = modelPreviewSnapshot.background
@@ -1045,6 +1052,7 @@ function startModelAuthoring(name: string, model?: ModelDocument) {
   }
   modelAuthoringActive = true
   modelAuthoringName = model?.name ?? name
+  modelAuthoringOriginalName = model?.name ?? name
   documentState = {
     version: 1, name: modelAuthoringName, spawn: [0, 0, 0],
     objects: model ? model.parts.map((part) => ({ ...part, position: [...part.position], rotation: [...part.rotation], scale: [...part.scale] })) : [],
@@ -1097,9 +1105,9 @@ function closeModelAuthoring(discardChanges = false) {
   document.querySelector<HTMLElement>('#model-library-controls')!.hidden = false
   document.querySelector<HTMLElement>('#model-authoring-controls')!.hidden = true
   document.querySelector<HTMLButtonElement>('#preview-model')!.disabled = false
-  addModelButton.textContent = '＋ В сцену'; addModelButton.disabled = !isEditorModelAsset(selectedAsset)
+  addModelButton.textContent = '＋ В сцену'; addModelButton.disabled = !canPlaceAsset(selectedAsset)
   applyEditorVisibility(); updateHistoryButtons(); renderSpawnFields(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor()
-  setStatus(previous.saveText || (previous.dirty ? 'Есть несохранённые изменения' : 'Готово'))
+  setStatus(previous.dirty ? 'Есть несохранённые изменения' : previous.saveText || 'Готово')
   saveState.style.color = previous.saveColor
   document.querySelector<HTMLButtonElement>('#model-preview-return')!.textContent = 'Вернуться к сцене уровня'
   renderAssetBrowser()
@@ -1201,7 +1209,8 @@ function renderObjectList() {
     if (kind === 'gameplay' && !object.behavior) return false
     if (kind === 'models' && (object.behavior || isLight)) return false
     if (kind === 'lights' && !isLight) return false
-    const searchText = `${object.name} ${object.id} ${MODEL_LABELS[object.model] ?? object.model} ${object.behavior?.kind ?? ''} ${object.behavior?.id ?? ''}`.toLocaleLowerCase('ru')
+    const modelLabel = object.assembly ? `Сборка: ${object.assembly.name}` : MODEL_LABELS[object.model] ?? object.model
+    const searchText = `${object.name} ${object.id} ${modelLabel} ${object.behavior?.kind ?? ''} ${object.behavior?.id ?? ''}`.toLocaleLowerCase('ru')
     return !query || searchText.includes(query)
   })
   const summary = document.querySelector<HTMLElement>('#object-filter-count')
@@ -1211,7 +1220,7 @@ function renderObjectList() {
     const button = document.createElement('button')
     button.className = `object-item${object.id === selectedId ? ' active' : ''}${object.editorHidden ? ' is-hidden' : ''}${object.editorLocked ? ' is-locked' : ''}${object.id === isolatedObjectId ? ' is-isolated' : ''}`
     button.title = `${object.name} · ${object.model}`
-    const type = document.createElement('span'); type.className = 'type'; type.textContent = MODEL_LABELS[object.model] ?? object.model
+    const type = document.createElement('span'); type.className = 'type'; type.textContent = modelLabel
     const name = document.createElement('span'); name.className = 'objname'; name.textContent = object.name
     button.append(type, name)
     button.addEventListener('click', () => selectObject(object.id))
@@ -1455,6 +1464,12 @@ function renderInspector() {
       openGraph.addEventListener('click', () => document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(4)')?.click())
       inspectorElement.append(openGraph)
     }
+  } else if (object.assembly) {
+    const assemblyLabel = document.createElement('div'); assemblyLabel.className = 'small'; assemblyLabel.textContent = `Составная модель · ${object.assembly.name} · ${object.assembly.parts.length} деталей`
+    inspectorElement.append(field('Модель', assemblyLabel))
+    const editAssembly = document.createElement('button'); editAssembly.type = 'button'; editAssembly.textContent = 'Редактировать составную модель'
+    editAssembly.addEventListener('click', () => startModelAuthoring(object.assembly!.name, object.assembly))
+    inspectorElement.append(editAssembly)
   } else {
     const model = document.createElement('select')
     for (const value of modelOptions) { const option = document.createElement('option'); option.value = value; option.textContent = MODEL_LABELS[value] ?? value; model.append(option) }
@@ -2332,6 +2347,23 @@ function addModel(model: EditorModel, at?: Vec3Tuple) {
   roots.set(object.id, createVisual(object)); scene.add(roots.get(object.id)!)
   changed(); selectObject(object.id)
 }
+function addAssemblyAsset(asset: AssetBrowserItem, at?: Vec3Tuple) {
+  if (!isAssemblyAsset(asset)) return
+  const assembly = modelAssemblyCache.get(asset.slice('assembly:'.length))!
+  pushUndo()
+  const object = makeObject('box')
+  object.name = assembly.name
+  object.scale = [1, 1, 1]
+  object.position = at ? [at[0], at[1], at[2]] : [orbit.target.x, 0, orbit.target.z]
+  object.assembly = JSON.parse(JSON.stringify(assembly)) as ModelDocument
+  documentState.objects.push(object)
+  roots.set(object.id, createVisual(object)); scene.add(roots.get(object.id)!)
+  changed(); selectObject(object.id)
+}
+function addAsset(asset: AssetBrowserItem, at?: Vec3Tuple) {
+  if (isEditorModelAsset(asset)) addModel(asset, at)
+  else addAssemblyAsset(asset, at)
+}
 function duplicateSelected() {
   const source = documentState.objects.find((object) => object.id === selectedId)
   if (!source) return
@@ -2380,15 +2412,15 @@ renderer.domElement.addEventListener('dragover', (event) => {
 })
 renderer.domElement.addEventListener('drop', (event) => {
   if (modelPreviewActive) return
-  const model = event.dataTransfer?.getData('application/x-archon-model') as EditorModel
-  if (!modelOptions.includes(model)) return
+  const asset = event.dataTransfer?.getData('application/x-archon-model') as AssetBrowserItem
+  if (!canPlaceAsset(asset)) return
   event.preventDefault()
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
   raycaster.setFromCamera(pointer, camera)
   const point = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
   const dropPoint = point ?? orbit.target.clone()
-  addModel(model, [dropPoint.x, 0, dropPoint.z])
+  addAsset(asset, [dropPoint.x, 0, dropPoint.z])
 })
 const objectContextMenu = document.createElement('div')
 objectContextMenu.className = 'context-menu'
@@ -2473,11 +2505,21 @@ async function refreshLevelList(selectName?: string) {
 }
 async function refreshModelList(selectName?: string) {
   const { models } = await api<{ models: string[] }>('/__level-editor/api/models')
+  modelAssemblyCache.clear()
+  const documents = await Promise.all(models.map(async (name) => {
+    try {
+      const { document: model } = await api<{ document: ModelDocument }>(`/__level-editor/api/model?name=${encodeURIComponent(name)}`)
+      return isModelDocument(model) ? [name, model] as const : null
+    } catch { return null }
+  }))
+  for (const entry of documents) if (entry) modelAssemblyCache.set(entry[0], entry[1])
+  assetOptions = [...modelOptions, ...GAME_MODEL_PREVIEWS.map((asset) => asset.id), ...[...modelAssemblyCache.keys()].map((name) => `assembly:${name}`)]
   const select = document.querySelector<HTMLSelectElement>('#saved-models')!
   select.replaceChildren()
   const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Мои модели…'; select.append(empty)
   for (const model of models) { const option = document.createElement('option'); option.value = model; option.textContent = model; select.append(option) }
   if (selectName && models.includes(selectName)) select.value = selectName
+  renderAssetBrowser()
 }
 async function loadModelAssembly(name = document.querySelector<HTMLSelectElement>('#saved-models')!.value) {
   if (!name) { setStatus('Выберите сохранённую модель', true); return }
@@ -2498,7 +2540,19 @@ async function saveModelAssembly(): Promise<boolean> {
   try {
     const result = await api<{ saved: string; path: string }>('/__level-editor/api/save-model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: model }) })
     dirty = false
+    const savedAssembly = JSON.parse(JSON.stringify(model)) as ModelDocument
+    const linkedLevel = modelAuthoringSnapshot?.document
+    let updatedInstances = 0
+    if (linkedLevel) for (const instance of linkedLevel.objects) {
+      if (instance.assembly?.name !== modelAuthoringOriginalName) continue
+      instance.assembly = JSON.parse(JSON.stringify(savedAssembly)) as ModelDocument
+      const oldRoot = modelAuthoringSnapshot!.roots.get(instance.id)
+      if (oldRoot) { disposeTree(oldRoot); modelAuthoringSnapshot!.roots.set(instance.id, createVisual(instance)) }
+      updatedInstances++
+    }
+    if (updatedInstances && modelAuthoringSnapshot) { modelAuthoringSnapshot.dirty = true; modelAuthoringOriginalName = name }
     document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${name}`
+    selectedAsset = `assembly:${name}`
     await refreshModelList(name)
     setStatus(`Модель сохранена · ${result.path}`)
     return true
@@ -2535,7 +2589,7 @@ document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click
   pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
   rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); setStatus('Новый уровень — сохраните его в репозиторий')
 })
-document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addModel(modelPicker.value as EditorModel))
+document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addAsset(selectedAsset))
 document.querySelector<HTMLButtonElement>('#spawn-from-selected')!.addEventListener('click', () => {
   const selected = selectedId ? roots.get(selectedId) : null
   if (!selected) { setStatus('Сначала выберите модель', true); return }

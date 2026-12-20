@@ -15,7 +15,15 @@ import { G, useGame } from '../../game/store'
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
 export function createLevelObjectVisual(object: LevelObject) {
   let visual: THREE.Object3D
-  if (object.model === 'box') {
+  if (object.assembly) {
+    const group = new THREE.Group()
+    for (const part of object.assembly.parts) {
+      const material = part.materialId ? object.assembly.materials?.find((item) => item.id === part.materialId) : undefined
+      const resolvedPart = material ? { ...part, color: material.color, roughness: material.roughness, metalness: material.metalness, materialId: undefined } : part
+      group.add(createLevelObjectVisual(resolvedPart))
+    }
+    visual = group
+  } else if (object.model === 'box') {
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     geometry.userData.ownedAssemblyGeometry = true
     visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:box', color: '#ffffff', roughness: 0.8 }))

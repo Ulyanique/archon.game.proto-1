@@ -10,6 +10,11 @@ const valid = {
   objects: [{ id: 'wall-1', name: 'North wall', model: 'box', position: [0, 2, -4], rotation: [0, 0, 0], scale: [8, 4, 0.2], color: '#84847a' }],
 }
 assert.equal(isLevelDocument(valid), true)
+const authoredAssembly = { version: 1 as const, name: 'workbench-module', parts: [{ ...valid.objects[0], id: 'assembly-part' }] }
+const assemblyRoot = { ...valid.objects[0], id: 'assembly-root', color: undefined }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, assembly: authoredAssembly }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, assembly: { ...authoredAssembly, parts: [{ ...authoredAssembly.parts[0], assembly: authoredAssembly }] } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, behavior: { kind: 'enemy', id: 'raider' }, assembly: authoredAssembly }] }), false)
 const validModel = { version: 1 as const, name: 'workbench-module', parts: [{ ...valid.objects[0], id: 'base-frame' }, { id: 'top-board', name: 'Top board', model: 'box' as const, position: [0, 1, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [2, 0.15, 1] as [number, number, number] }] }
 assert.equal(isModelDocument(validModel), true)
 assert.equal(isModelDocument({ ...validModel, name: '../starter-bunker' }), false)

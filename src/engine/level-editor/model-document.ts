@@ -14,7 +14,7 @@ export function isModelDocument(value: unknown): value is ModelDocument {
   const model = value as Partial<ModelDocument>
   if (model.version !== 1 || typeof model.name !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(model.name)) return false
   if (!Array.isArray(model.parts) || model.parts.length < 1 || model.parts.length > 512) return false
-  if (!model.parts.every((part) => part && typeof part === 'object' && part.behavior === undefined)) return false
+  if (!model.parts.every((part) => part && typeof part === 'object' && part.behavior === undefined && part.assembly === undefined)) return false
   return isLevelDocument({
     version: 1,
     name: model.name,
