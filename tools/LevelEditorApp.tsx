@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Box, GitBranch, Layers3, Palette, Play, Save, Gamepad2 } from 'lucide-react'
 
 export function LevelEditorApp() {
   const [workspaceMode, setWorkspaceMode] = useState<'level' | 'models' | 'model-preview' | 'model-edit' | 'materials' | 'logic'>('models')
@@ -120,17 +121,17 @@ export function LevelEditorApp() {
           </div></details>
         </nav>
         <nav className="workspace-modes" aria-label="Режим рабочей среды">
-          <button type="button" className={workspaceMode === 'level' ? 'active' : ''} aria-current={workspaceMode === 'level' ? 'page' : undefined} onClick={() => selectMode('level')}>Уровень</button>
-          <button type="button" className={workspaceMode === 'models' ? 'active' : ''} aria-current={workspaceMode === 'models' ? 'page' : undefined} onClick={() => selectMode('models')}>Модели</button>
-          <button type="button" className={workspaceMode === 'materials' ? 'active' : ''} aria-current={workspaceMode === 'materials' ? 'page' : undefined} onClick={() => selectMode('materials')}>Материалы</button>
-          <button type="button" className={workspaceMode === 'logic' ? 'active' : ''} aria-current={workspaceMode === 'logic' ? 'page' : undefined} onClick={() => selectMode('logic')}>Логика</button>
+          <button type="button" className={workspaceMode === 'level' ? 'active' : ''} aria-current={workspaceMode === 'level' ? 'page' : undefined} onClick={() => selectMode('level')}><Layers3 className="toolbar-icon" aria-hidden="true" />Уровень</button>
+          <button type="button" className={workspaceMode === 'models' ? 'active' : ''} aria-current={workspaceMode === 'models' ? 'page' : undefined} onClick={() => selectMode('models')}><Box className="toolbar-icon" aria-hidden="true" />Модели</button>
+          <button type="button" className={workspaceMode === 'materials' ? 'active' : ''} aria-current={workspaceMode === 'materials' ? 'page' : undefined} onClick={() => selectMode('materials')}><Palette className="toolbar-icon" aria-hidden="true" />Материалы</button>
+          <button type="button" className={workspaceMode === 'logic' ? 'active' : ''} aria-current={workspaceMode === 'logic' ? 'page' : undefined} onClick={() => selectMode('logic')}><GitBranch className="toolbar-icon" aria-hidden="true" />Логика</button>
         </nav>
         <span className="top-separator" />
         <select id="levels" aria-label="Уровень" title="Открыть уровень из репозитория" />
         <input id="level-name" defaultValue="starter-bunker" aria-label="Имя уровня" title="Имя файла в levels/editor" />
-        <button id="save" className="primary top-action" title="Сохранить в репозиторий">Сохранить</button>
-        <button id="playtest" className="top-action" title="Тестировать уровень">▶ Тест</button>
-        <button id="exit-workbench" className="top-action exit-workbench" type="button" title="Вернуться в игру">← Игра</button>
+        <button id="save" className="primary top-action" title="Сохранить в репозиторий"><Save className="toolbar-icon" aria-hidden="true" />Сохранить</button>
+        <button id="playtest" className="top-action" title="Тестировать уровень"><Play className="toolbar-icon" aria-hidden="true" />Тест</button>
+        <button id="exit-workbench" className="top-action exit-workbench" type="button" title="Вернуться в игру"><Gamepad2 className="toolbar-icon" aria-hidden="true" />Игра</button>
       </header>
       <main className="workspace">
         <section id="viewport" className="viewport" aria-label="3D-вид уровня">

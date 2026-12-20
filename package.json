@@ -117,6 +117,7 @@
     "@dimforge/rapier3d": "^0.21.0",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "clsx": "2.1.1",
+    "lucide-react": "^1.94.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tailwind-merge": "3.4.0",

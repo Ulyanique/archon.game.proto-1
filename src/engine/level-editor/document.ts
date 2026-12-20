@@ -2,6 +2,8 @@ import type { KitKind } from '../kit-contract'
 import { DIALOGUES, LORE, NPCS, QUESTS, SHOPS, TERMINALS, type AuthoredDialogue, type Cond, type Eff, type TermDef } from '../../game/story'
 import { BACKGROUNDS, FACTIONS, PERKS, SKILLS, SPECIAL_INFO } from '../../game/rules'
 import { ITEMS } from '../../game/data'
+import { RUNTIME_MODEL_COMPONENTS, isRuntimeModelComponent } from './model-source'
+export { RUNTIME_MODEL_COMPONENTS, isRuntimeModelComponent } from './model-source'
 
 export const PRIMITIVE_MODELS = ['box', 'cylinder', 'sphere'] as const
 export type EditorModel = typeof PRIMITIVE_MODELS[number] | KitKind | 'barrel' | 'crate' | 'pointLight' | 'spotLight'
@@ -163,17 +165,6 @@ const KIT_MODELS: readonly string[] = [
 ]
 const MODELS = new Set<string>([...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight'])
 export const MAX_LEVEL_LIGHTS = 32
-export const RUNTIME_MODEL_COMPONENTS: Readonly<Record<'vehicle:buggy' | 'vehicle:boat', ReadonlySet<string>>> = {
-  'vehicle:buggy': new Set([
-    'body-shell', 'lighting', 'cockpit', 'steering-wheel', 'speed-needle',
-    'wheel:0', 'wheel:1', 'wheel:2', 'wheel:3',
-    'suspension:0', 'suspension:1', 'suspension:2', 'suspension:3',
-  ]),
-  'vehicle:boat': new Set(['hull', 'outboard']),
-}
-export function isRuntimeModelComponent(source: string, component: string): boolean {
-  return source in RUNTIME_MODEL_COMPONENTS && RUNTIME_MODEL_COMPONENTS[source as keyof typeof RUNTIME_MODEL_COMPONENTS].has(component)
-}
 const ENEMY_IDS = new Set(['raider', 'raider_heavy', 'sentry', 'walker', 'turret', 'sniper_cult', 'swarm', 'keeper', 'echo', 'hound'])
 const NPC_IDS = new Set(['crowe', 'talia', 'oskar', 'mama', 'bollard', 'nul', 'max', 'op4', 'kira', 'nails', 'ivonne', 'tim', 'ruth', 'dash', 'marta', 'yan'])
 const ITEM_IDS = new Set(Object.keys(ITEMS))
