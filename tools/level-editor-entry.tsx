@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { LevelEditorApp } from './LevelEditorApp'
 import './level-editor.css'
 import './level-editor-blueprint.css'
+import './level-editor-ui.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Level editor root element is missing')

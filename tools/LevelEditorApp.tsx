@@ -6,7 +6,7 @@ export function LevelEditorApp() {
     setWorkspaceMode(mode)
     const panels: Record<typeof mode, string[]> = {
       level: ['panel-hierarchy', 'panel-inspector'],
-      models: ['panel-create', 'panel-hierarchy', 'panel-inspector', 'panel-history'],
+      models: ['panel-create', 'panel-hierarchy', 'panel-inspector'],
       materials: ['panel-hierarchy', 'panel-inspector', 'panel-materials'],
       logic: ['panel-hierarchy', 'panel-inspector', 'panel-graph'],
     }
@@ -92,17 +92,17 @@ export function LevelEditorApp() {
         </section>
 
         <section id="panel-create" className="floating-panel" data-panel="create" aria-label="Создание модели">
-          <header className="window-titlebar"><span className="window-title">Браузер содержимого <span id="asset-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Браузер содержимого <span id="asset-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content asset-browser-content">
             <div className="asset-browser-toolbar"><input id="asset-search" type="search" placeholder="Поиск объектов…" aria-label="Поиск объектов" /><select id="asset-category" aria-label="Категория объектов"><option value="all">Все категории</option><option value="primitive">Примитивы</option><option value="props">Предметы</option><option value="light">Освещение</option><option value="kit">Игровой набор</option></select><button id="add-model" title="Добавить выбранный объект">＋ В сцену</button></div>
-            <select id="model-picker" className="asset-picker-hidden" aria-label="Выбранный объект" />
+            <select id="model-picker" className="asset-picker-hidden" aria-label="Выбранный объект" hidden />
             <div id="asset-browser" className="asset-browser-grid" aria-label="Библиотека моделей" />
             <div className="small asset-browser-hint">Перетащите объект в сцену · двойной щелчок — добавить в центре сцены</div>
           </div>
         </section>
 
         <section id="panel-hierarchy" className="floating-panel" data-panel="hierarchy" aria-label="Иерархия объектов">
-          <header className="window-titlebar"><span className="window-title">Иерархия <span id="object-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Иерархия <span id="object-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content">
             <div id="object-list" className="object-list" />
             <div className="actions" style={{ marginTop: 8 }}><button id="focus-selected">Фокус · F</button><button id="frame-level">Весь уровень · Home</button></div>
@@ -110,12 +110,12 @@ export function LevelEditorApp() {
         </section>
 
         <section id="panel-inspector" className="floating-panel" data-panel="inspector" aria-label="Инспектор модели">
-          <header className="window-titlebar"><span className="window-title">Инспектор</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Инспектор</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content"><div id="inspector-content" className="empty">Выберите объект в иерархии или на сцене.</div></div>
         </section>
 
         <section id="panel-spawn" hidden className="floating-panel" data-panel="spawn" aria-label="Точка старта игрока">
-          <header className="window-titlebar"><span className="window-title">Точка старта игрока</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Точка старта игрока</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content">
             <div id="spawn-fields" />
             <button id="spawn-from-selected" className="full">Поставить у выбранной модели</button>
@@ -124,37 +124,37 @@ export function LevelEditorApp() {
         </section>
 
         <section id="panel-start" hidden className="floating-panel" data-panel="start" aria-label="Стартовые условия playtest">
-          <header className="window-titlebar"><span className="window-title">Стартовые условия</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Стартовые условия</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content"><div id="start-state-editor" className="small" /></div>
         </section>
 
         <section id="panel-lighting" hidden className="floating-panel" data-panel="lighting" aria-label="Освещение тестовой сцены">
-          <header className="window-titlebar"><span className="window-title">Освещение / атмосфера</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Освещение / атмосфера</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content"><div id="environment-editor" className="small" /></div>
         </section>
 
         <section id="panel-audio" hidden className="floating-panel" data-panel="audio" aria-label="Музыка и звук уровня">
-          <header className="window-titlebar"><span className="window-title">Звук уровня</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Звук уровня</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div id="audio-editor" className="window-content" />
         </section>
 
         <section id="panel-materials" hidden className="floating-panel" data-panel="materials" aria-label="Библиотека материалов">
-          <header className="window-titlebar"><span className="window-title">Материалы уровня <span id="material-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Материалы уровня <span id="material-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div id="material-editor" className="window-content" />
         </section>
 
         <section id="panel-graph" hidden className="floating-panel blueprint-panel" data-panel="graph" aria-label="Blueprint-граф логики">
-          <header className="window-titlebar"><span className="window-title">Blueprint · логика уровня</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Blueprint · логика уровня</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div id="blueprint-editor" className="window-content blueprint-content" />
         </section>
 
         <section id="panel-quests" hidden className="floating-panel" data-panel="quests" aria-label="Авторские квесты">
-          <header className="window-titlebar"><span className="window-title">Авторские квесты</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">Авторские квесты</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content"><div id="quest-editor" className="small">Добавьте квест для уровня.</div></div>
         </section>
 
         <section id="panel-history" hidden className="floating-panel" data-panel="history" aria-label="История редактирования">
-          <header className="window-titlebar"><span className="window-title">История / привязка</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <header className="window-titlebar"><span className="window-title">История / привязка</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content">
             <div className="actions"><button id="undo">↶ Отменить</button><button id="redo">↷ Повторить</button></div>
             <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 9 }}><input id="snap-toggle" type="checkbox" defaultChecked style={{ width: 'auto' }} /> Сетка: 0,25 м · угол: 15°</label>

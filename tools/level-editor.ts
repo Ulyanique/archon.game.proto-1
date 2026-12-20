@@ -226,8 +226,7 @@ function renderAssetBrowser() {
     const icon = document.createElement('span'); icon.className = `asset-icon asset-icon-${modelCategory(model)}`
     icon.textContent = model === 'pointLight' ? '✦' : model === 'spotLight' ? '◉' : model === 'box' ? '▧' : model === 'cylinder' ? '◍' : model === 'sphere' ? '●' : '⬡'
     const name = document.createElement('span'); name.className = 'asset-name'; name.textContent = MODEL_LABELS[model] ?? model
-    const type = document.createElement('small'); type.textContent = model
-    item.append(icon, name, type)
+    item.append(icon, name)
     item.addEventListener('click', () => { modelPicker.value = model; renderAssetBrowser() })
     item.addEventListener('dblclick', () => addModel(model))
     item.addEventListener('dragstart', (event) => { event.dataTransfer?.setData('application/x-archon-model', model); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy' })
@@ -823,7 +822,7 @@ function createVisual(object: LevelObject) {
       rangeGeometry.userData.ownedAssemblyGeometry = true
       if (isSpot) { rangeGeometry.rotateX(Math.PI / 2); rangeGeometry.translate(0, 0, -distance / 2) }
       const rangeMaterial = new THREE.MeshBasicMaterial({ name: `level-editor:${object.id}:light-range`, color: object.color ?? '#ffd49a', wireframe: true, transparent: true, opacity: 0.18, depthWrite: false })
-      const range = new THREE.Mesh(rangeGeometry, rangeMaterial); range.name = `${object.id}:light-range`; range.userData.levelObjectId = object.id; range.raycast = () => {}
+      const range = new THREE.Mesh(rangeGeometry, rangeMaterial); range.name = `${object.id}:light-range`; range.userData.levelObjectId = object.id; range.visible = selectedId === object.id; range.raycast = () => {}
       root.add(range)
     }
   }
@@ -868,6 +867,10 @@ function rebuildSceneObjects() {
 }
 function selectObject(id: string | null) {
   selectedId = id
+  for (const [objectId, objectRoot] of roots) {
+    const range = objectRoot.getObjectByName(`${objectId}:light-range`)
+    if (range) range.visible = objectId === id
+  }
   const root = id ? roots.get(id) : null
   if (root) {
     transform.attach(root)
@@ -2258,7 +2261,7 @@ function setupFloatingPanels() {
   const panels = [...document.querySelectorAll<HTMLElement>('.floating-panel')]
   const toggles = [...document.querySelectorAll<HTMLButtonElement>('[data-panel-toggle]')]
   const storageKey = 'archon.level-editor.panels.v2'
-  let saved: Record<string, { left?: number; top?: number; width?: number; height?: number; hidden?: boolean; collapsed?: boolean }> = {}
+  let saved: Record<string, { left?: number; top?: number; width?: number; height?: number; hidden?: boolean; collapsed?: boolean; pinned?: boolean }> = {}
   try { saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as typeof saved } catch { /* ignore invalid panel layout */ }
   let zIndex = 20
   let saveTimer = 0
@@ -2270,10 +2273,10 @@ function setupFloatingPanels() {
       for (const panel of panels) {
         const bounds = panel.getBoundingClientRect()
         if (panel.hidden) {
-          if (layout[panel.id]) layout[panel.id] = { ...layout[panel.id]!, hidden: true, collapsed: panel.classList.contains('collapsed') }
+          if (layout[panel.id]) layout[panel.id] = { ...layout[panel.id]!, hidden: true, collapsed: panel.classList.contains('collapsed'), pinned: panel.classList.contains('pinned') }
           continue
         }
-        layout[panel.id] = { left: Math.round(bounds.left - rect.left), top: Math.round(bounds.top - rect.top), width: Math.round(bounds.width), height: Math.round(bounds.height), hidden: false, collapsed: panel.classList.contains('collapsed') }
+        layout[panel.id] = { left: Math.round(bounds.left - rect.left), top: Math.round(bounds.top - rect.top), width: Math.round(bounds.width), height: Math.round(bounds.height), hidden: false, collapsed: panel.classList.contains('collapsed'), pinned: panel.classList.contains('pinned') }
       }
       saved = layout
       try { localStorage.setItem(storageKey, JSON.stringify(layout)) } catch { /* storage may be disabled */ }
@@ -2281,7 +2284,7 @@ function setupFloatingPanels() {
   }
   const hidePanel = (panel: HTMLElement) => {
     const bounds = panel.getBoundingClientRect(); const rect = workspace.getBoundingClientRect()
-    saved[panel.id] = { left: Math.round(bounds.left - rect.left), top: Math.round(bounds.top - rect.top), width: Math.round(bounds.width), height: Math.round(bounds.height), hidden: true, collapsed: panel.classList.contains('collapsed') }
+    saved[panel.id] = { left: Math.round(bounds.left - rect.left), top: Math.round(bounds.top - rect.top), width: Math.round(bounds.width), height: Math.round(bounds.height), hidden: true, collapsed: panel.classList.contains('collapsed'), pinned: panel.classList.contains('pinned') }
     panel.hidden = true
   }
   const updateToggleStates = () => {
@@ -2289,6 +2292,21 @@ function setupFloatingPanels() {
       const panel = document.getElementById(toggle.dataset.panelToggle ?? '')
       toggle.setAttribute('aria-pressed', String(!!panel && !panel.hidden))
     }
+  }
+  const snapPanel = (panel: HTMLElement) => {
+    const maxX = Math.max(0, workspace.clientWidth - panel.offsetWidth)
+    const maxY = Math.max(0, workspace.clientHeight - panel.offsetHeight)
+    let x = Math.max(0, Math.min(maxX, Number.parseFloat(panel.style.left) || 0))
+    let y = Math.max(0, Math.min(maxY, Number.parseFloat(panel.style.top) || 0))
+    const snap = 18
+    if (x < snap) x = 0
+    else if (maxX - x < snap) x = maxX
+    if (y < snap) y = 0
+    else if (maxY - y < snap) y = maxY
+    const grid = 8
+    if (x !== 0 && x !== maxX) x = Math.round(x / grid) * grid
+    if (y !== 0 && y !== maxY) y = Math.round(y / grid) * grid
+    panel.style.left = `${x}px`; panel.style.top = `${y}px`
   }
   for (const panel of panels) {
     const state = saved[panel.id]
@@ -2300,15 +2318,21 @@ function setupFloatingPanels() {
       if (typeof state.height === 'number') panel.style.height = `${Math.max(82, state.height)}px`
       if (typeof state.hidden === 'boolean') panel.hidden = state.hidden
       panel.classList.toggle('collapsed', state.collapsed === true)
+      panel.classList.toggle('pinned', state.pinned === true)
       const collapseButton = panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!
       collapseButton.textContent = panel.classList.contains('collapsed') ? '▢' : '−'
       collapseButton.title = panel.classList.contains('collapsed') ? 'Развернуть' : 'Свернуть'
+      const pinButton = panel.querySelector<HTMLButtonElement>('[data-panel-pin]')!
+      pinButton.textContent = panel.classList.contains('pinned') ? '◆' : '◇'
+      pinButton.title = panel.classList.contains('pinned') ? 'Открепить панель' : 'Закрепить панель в этом месте'
+      pinButton.setAttribute('aria-pressed', String(panel.classList.contains('pinned')))
     }
     panel.addEventListener('pointerdown', () => { panel.style.zIndex = String(++zIndex) })
     const titlebar = panel.querySelector<HTMLElement>('.window-titlebar')!
     titlebar.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+      if (event.button !== 0 || panel.classList.contains('pinned') || (event.target as HTMLElement).closest('button')) return
       const bounds = panel.getBoundingClientRect(); const workspaceBounds = workspace.getBoundingClientRect()
+      panel.style.width = `${bounds.width}px`; panel.style.height = `${bounds.height}px`
       panel.style.left = `${bounds.left - workspaceBounds.left}px`; panel.style.top = `${bounds.top - workspaceBounds.top}px`
       panel.style.right = 'auto'; panel.style.bottom = 'auto'; panel.style.zIndex = String(++zIndex)
       const startX = event.clientX; const startY = event.clientY; const originX = bounds.left - workspaceBounds.left; const originY = bounds.top - workspaceBounds.top
@@ -2316,7 +2340,7 @@ function setupFloatingPanels() {
       const move = (moveEvent: PointerEvent) => {
         if (moveEvent.pointerId !== event.pointerId) return
         const maxX = Math.max(0, workspace.clientWidth - panel.offsetWidth)
-        const maxY = Math.max(0, workspace.clientHeight - 34)
+        const maxY = Math.max(0, workspace.clientHeight - panel.offsetHeight)
         panel.style.left = `${Math.max(0, Math.min(maxX, originX + moveEvent.clientX - startX))}px`
         panel.style.top = `${Math.max(0, Math.min(maxY, originY + moveEvent.clientY - startY))}px`
       }
@@ -2324,10 +2348,20 @@ function setupFloatingPanels() {
         if (upEvent.pointerId !== event.pointerId) return
         titlebar.removeEventListener('pointermove', move); titlebar.removeEventListener('pointerup', finish); titlebar.removeEventListener('pointercancel', finish)
         if (titlebar.hasPointerCapture(event.pointerId)) titlebar.releasePointerCapture(event.pointerId)
+        snapPanel(panel)
         saveLayout()
       }
       titlebar.addEventListener('pointermove', move); titlebar.addEventListener('pointerup', finish); titlebar.addEventListener('pointercancel', finish)
       event.preventDefault()
+    })
+    panel.querySelector<HTMLButtonElement>('[data-panel-pin]')!.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const pinned = panel.classList.toggle('pinned')
+      const button = panel.querySelector<HTMLButtonElement>('[data-panel-pin]')!
+      button.textContent = pinned ? '◆' : '◇'
+      button.title = pinned ? 'Открепить панель' : 'Закрепить панель в этом месте'
+      button.setAttribute('aria-pressed', String(pinned))
+      saveLayout()
     })
     panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!.addEventListener('click', () => {
       panel.classList.toggle('collapsed')
@@ -2337,7 +2371,7 @@ function setupFloatingPanels() {
       saveLayout()
     })
     panel.querySelector<HTMLButtonElement>('[data-panel-close]')!.addEventListener('click', () => { hidePanel(panel); updateToggleStates(); saveLayout() })
-    new ResizeObserver(saveLayout).observe(panel)
+    new ResizeObserver(() => { clampPanels(); saveLayout() }).observe(panel)
   }
   for (const toggle of toggles) toggle.addEventListener('click', () => {
     const panel = document.getElementById(toggle.dataset.panelToggle ?? '')
@@ -2348,6 +2382,17 @@ function setupFloatingPanels() {
     if (menu) menu.open = false
     updateToggleStates(); saveLayout()
   })
+  const clampPanels = () => {
+    for (const panel of panels) {
+      if (panel.hidden || !panel.style.left || !panel.style.top) continue
+      const maxX = Math.max(0, workspace.clientWidth - panel.offsetWidth)
+      const maxY = Math.max(0, workspace.clientHeight - panel.offsetHeight)
+      panel.style.left = `${Math.max(0, Math.min(maxX, Number.parseFloat(panel.style.left) || 0))}px`
+      panel.style.top = `${Math.max(0, Math.min(maxY, Number.parseFloat(panel.style.top) || 0))}px`
+    }
+  }
+  clampPanels()
+  window.addEventListener('resize', () => { clampPanels(); saveLayout() })
   updateToggleStates()
 }
 setupFloatingPanels()
