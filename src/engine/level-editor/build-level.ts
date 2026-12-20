@@ -12,18 +12,19 @@ import { advanceQuest, applyEffects, flag, registerQuestDefinitions, setFlag } f
 import type { QuestDef } from '../../game/story'
 import { G, useGame } from '../../game/store'
 import { buggyModel } from '../vehicles/buggy/model'
+import { boatModel } from '../vehicles/boat/model'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
 export function createLevelObjectVisual(object: LevelObject) {
   let visual: THREE.Object3D
-  if (object.assembly?.source?.id === 'vehicle:buggy') {
-    const source = buggyModel()
+  if (object.assembly?.source) {
+    const source = object.assembly.source.id === 'vehicle:buggy' ? buggyModel() : boatModel()
     source.group.userData.levelEditorManaged = true
     source.group.userData.levelEditorDispose = source.dispose
     for (const part of object.assembly.parts) {
       if (!part.runtimeComponent) { source.group.add(createLevelObjectVisual(part)); continue }
       const component = source.group.getObjectByName(part.runtimeComponent)
-      if (!component) { source.dispose(); throw new Error(`Unknown buggy model component: ${part.runtimeComponent}`) }
+      if (!component) { source.dispose(); throw new Error(`Unknown ${object.assembly.source.id} model component: ${part.runtimeComponent}`) }
       component.position.set(...part.position)
       component.rotation.set(...part.rotation)
       component.scale.set(...part.scale)

@@ -3,8 +3,12 @@ import { Parts, batchStaticAssembly, disposeAssembly } from '../../assemblies'
 import { mat } from '../../materials'
 import { BOAT } from './config'
 export function boatModel() {
-  const p = new Parts(),
-    metal = mat('metal'),
+  const group = new THREE.Group()
+  group.name = BOAT.id
+  const p = new Parts()
+  p.g.name = 'hull'
+  group.add(p.g)
+  const metal = mat('metal'),
     dark = mat('dark'),
     wood = mat('wood')
   // Open, tapered hull: bottom, strakes and gunwales; not a solid visual box.
@@ -52,23 +56,24 @@ export function boatModel() {
   m.beam('tiller', dark, [0, 0.7, -2.4], [0.4, 0.62, -1.6], 0.025)
   batchStaticAssembly(m.g)
   const motor = new THREE.Group()
+  motor.name = 'outboard'
   motor.position.set(0, 0, -2.4)
   m.g.position.z = 2.4
   motor.add(m.g)
   for (const z of [-1.6, 1.6]) p.box('mooring-cleat', metal, [0.12, 0.08, 0.24], [0.75, 0.49, z])
   batchStaticAssembly(p.g)
-  p.g.add(motor)
+  group.add(motor)
   const ropes = new THREE.LineSegments(
     new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)),
     new THREE.LineBasicMaterial({ color: 0xa89c77 }),
   )
   ropes.frustumCulled = false
   return {
-    group: p.g,
+    group,
     motor,
     ropes,
     dispose: () => {
-      disposeAssembly(p.g)
+      disposeAssembly(group)
       hull.dispose()
       hullMat.dispose()
       ropes.geometry.dispose()

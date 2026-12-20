@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import type { KitKind } from '../src/engine/kit-contract'
 import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
-import { isLevelDocument, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS, RUNTIME_MODEL_COMPONENTS } from '../src/engine/level-editor/document'
+import { isLevelDocument, isRuntimeModelComponent, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
 import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelLogicGraph, LevelLogicNode, LevelLogicNodeType, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
 import { isModelDocument, type ModelDocument } from '../src/engine/level-editor/model-document'
 import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type TermDef, type TermEntry } from '../src/game/story'
@@ -323,11 +323,12 @@ assetCategory.addEventListener('change', renderAssetBrowser)
 modelPicker.addEventListener('change', () => { if (modelPicker.value) selectedAsset = modelPicker.value as EditorModel; renderAssetBrowser() })
 previewModelButton.addEventListener('click', () => openModelPreview(selectedAsset))
 document.querySelector<HTMLButtonElement>('#edit-runtime-model')!.addEventListener('click', () => {
-  const source = modelPreviewCache.get('vehicle:buggy')?.root
-  if (!source) { setStatus('Сначала дождитесь загрузки модели багги', true); return }
+  const sourceId = selectedAsset === 'vehicle:buggy' || selectedAsset === 'vehicle:boat' ? selectedAsset : null
+  const source = sourceId ? modelPreviewCache.get(sourceId)?.root : undefined
+  if (!sourceId || !source) { setStatus('Дождитесь загрузки исходной модели', true); return }
   const model: ModelDocument = {
-    version: 1, name: 'buggy-custom', source: { id: 'vehicle:buggy' },
-    parts: source.children.filter((component) => RUNTIME_MODEL_COMPONENTS.has(component.name)).map((component) => ({
+    version: 1, name: sourceId === 'vehicle:buggy' ? 'buggy-custom' : 'boat-custom', source: { id: sourceId },
+    parts: source.children.filter((component) => isRuntimeModelComponent(sourceId, component.name)).map((component) => ({
       id: component.name.replace(/[^a-zA-Z0-9_-]/g, '-'), name: component.name, model: 'box', runtimeComponent: component.name,
       position: component.position.toArray() as Vec3Tuple, rotation: [component.rotation.x, component.rotation.y, component.rotation.z], scale: component.scale.toArray() as Vec3Tuple,
     })),
@@ -1008,7 +1009,9 @@ async function openModelPreview(asset: AssetBrowserItem) {
   if (modelAuthoringActive) { setStatus('Сначала завершите редактирование составной модели', true); return }
   if (isAssemblyAsset(asset)) { const model = modelAssemblyCache.get(asset.slice('assembly:'.length))!; startModelAuthoring(model.name, model); return }
   selectedAsset = asset
-  document.querySelector<HTMLButtonElement>('#edit-runtime-model')!.hidden = asset !== 'vehicle:buggy'
+  const editRuntimeModel = document.querySelector<HTMLButtonElement>('#edit-runtime-model')!
+  editRuntimeModel.hidden = asset !== 'vehicle:buggy' && asset !== 'vehicle:boat'
+  editRuntimeModel.textContent = asset === 'vehicle:boat' ? 'Редактировать детали лодки' : 'Редактировать детали багги'
   addModelButton.disabled = true
   if (!modelPreviewActive) {
     modelPreviewActive = true
@@ -1084,8 +1087,8 @@ window.addEventListener('pagehide', () => {
 async function startModelAuthoring(name: string, model?: ModelDocument) {
   if (modelAuthoringActive && !closeModelAuthoring()) return
   let sourcePreview: Awaited<ReturnType<typeof loadRuntimeModelPreview>> | undefined
-  if (model?.source?.id === 'vehicle:buggy') {
-    try { sourcePreview = await loadRuntimeModelPreview('vehicle:buggy') }
+  if (model?.source) {
+    try { sourcePreview = await loadRuntimeModelPreview(model.source.id) }
     catch (error) { setStatus(error instanceof Error ? error.message : 'Не удалось загрузить исходную модель', true); return }
   }
   if (modelPreviewActive) closeModelPreview()

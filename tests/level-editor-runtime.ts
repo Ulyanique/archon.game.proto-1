@@ -124,6 +124,19 @@ assert.ok(sourceRoot.getObjectByName('wheel:0'), 'wheel component remains indepe
 assert.ok(sourceRoot.getObjectByName('custom-bumper-bolt:model'), 'standard authored parts can extend a runtime source assembly')
 disposeLevelScene(scene, physics, sourceBuilt)
 assert.equal(scene.getObjectByName('editor-level:source-buggy-test'), undefined, 'runtime source model and owned resources release with the level')
+const sourceBoat: LevelDocument = {
+  version: 1, name: 'source-boat-test', spawn: [0, 0, 0],
+  objects: [{ id: 'boat', name: 'Editable boat', model: 'box', position: [0, 0, 0], rotation: [0, 0.2, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'boat-custom', source: { id: 'vehicle:boat' }, parts: [
+    { id: 'hull', name: 'Hull', model: 'box', runtimeComponent: 'hull', position: [0.1, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    { id: 'outboard', name: 'Outboard motor', model: 'box', runtimeComponent: 'outboard', position: [0, 0, -2.4], rotation: [0, 0.1, 0], scale: [1, 1, 1] },
+  ] } }],
+}
+const boatBuilt = buildLevelScene(sourceBoat, scene, physics)
+const boatRoot = boatBuilt.root.getObjectByName('boat:model')!
+assert.deepEqual(boatRoot.getObjectByName('hull')!.position.toArray(), [0.1, 0, 0])
+assert.deepEqual(boatRoot.getObjectByName('outboard')!.rotation.toArray(), [0, 0.1, 0, 'XYZ'])
+disposeLevelScene(scene, physics, boatBuilt)
+assert.equal(scene.getObjectByName('editor-level:source-boat-test'), undefined)
 const trigger = { id: 'trigger-once', scope: 'runtime-test', position: [0, 0, 0] as [number, number, number], radius: 2.5, behavior: { kind: 'trigger' as const, id: 'message', text: 'Событие уровня' }, fired: false }
 const notesBefore = useGame.getState().notes.length
 stepLevelTriggers([trigger], new THREE.Vector3(0, 0, 0))
