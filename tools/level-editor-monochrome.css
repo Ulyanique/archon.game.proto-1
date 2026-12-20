@@ -1,51 +1,68 @@
-/* Near-black editor surfaces with a restrained orange interaction accent. */
-:root{--bg:#090a0b;--panel:#111315;--panel-raised:#181a1c;--line:#292c2f;--muted:#85898c;--text:#d8dadd;--accent:#ed8625;--accent-2:#ffad58;--ui-bg:#090a0b;--ui-panel:#111315;--ui-panel-raised:#181a1c;--ui-border:#292c2f;--ui-border-strong:#414548;--ui-text:#d8dadd;--ui-muted:#85898c;--ui-accent:#ed8625}
-body,.workspace,.dock-root{background:#090a0b}
-.viewport{background:#090a0b}
-button,input,select,textarea{background-color:#191b1d;border-color:#303336}
-button:hover{background-color:#222426;border-color:#54585b}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#ed8625}
-.workspace-modes{background:#0d0e0f;border-color:#292c2f}
-.workspace-modes button{color:#a4a7a9}
-.workspace-modes button:hover{background:#242628}
-.workspace-modes button.active,.top .primary,.primary{background:#382516;border-color:#8a501e;color:#ffd2a3}
-.workspace-modes button.active:hover,.top .primary:hover,.primary:hover{background:#4b2d17;border-color:#c5782c;color:#ffe0bf}
-.object-item.active,.asset-card.selected{background:#362516;border-color:#955a25;color:#ffe0bf}
-.object-item .type,.asset-icon,.asset-icon-primitive,.asset-icon-props,.asset-icon-light,.asset-icon-kit{color:#b7a18a}
-.status-dot{background:#ed8625;box-shadow:0 0 6px #ed862566}
-.dock-drop-preview{border-color:#ed8625;background:#ed862522;box-shadow:inset 0 0 0 1px #ffad5840}
-.dock-divider:hover,.dock-divider:focus-visible{background:#8e511e}
-.dock-divider:hover::after,.dock-divider:focus-visible::after{background:#ffad58}
-.menu-dropdown[open]>summary,.menu-dropdown>summary:hover{background:#242628;border-color:#484b4d;color:#f0f1f2}
-.menu-popover,.context-menu{background:#111315;border-color:#3a3d3f}
-.menu-popover button:hover,.context-menu button:hover{background:#282a2c;border-color:#424547}
-.window-title::before{background:#ed8625}
-.window-controls [data-panel-pin][aria-pressed="true"]{color:#ffbd7b;background:#3a2819}
-.dock-leaf{border-color:#202224;background:#111315}
-.dock-divider{background:#1b1d1f}
-.dock-divider-x{border-inline-color:#101112}
-.dock-divider-y{border-block-color:#101112}
-.dock-divider::after{background:#777b7e}
-.dock-empty-state{color:#8f9396}
-.dock-drop-preview,.dock-drag-ghost{border-color:#ed8625}
-.dock-drag-ghost{background:#1a1713e8;color:#e5e2de}
-.dock-drag-ghost span{color:#bdb4aa}
-.hierarchy-filter-count,.hierarchy-empty{color:#8f9396}
-.blueprint-wire{stroke:#ed8625;filter:drop-shadow(0 0 3px #ed862555)}
-.blueprint-wire.is-true{stroke:#b1b5b7}.blueprint-wire.is-false{stroke:#777b7e}
-.blueprint-node{border-color:#424547;background:#17191b}
-.blueprint-node.node-event,.blueprint-node.node-condition,.blueprint-node.node-action{border-color:#494c4e}
-.blueprint-node-title{background:linear-gradient(90deg,#252729,#1b1d1f);border-bottom-color:#343739}
-.blueprint-node-ports button:hover,.blueprint-node-ports button.is-pending{border-color:#ed8625;background:#3a2819;color:#ffe0bf}
-.blueprint-empty-action{background:radial-gradient(ellipse at center,#1a1c1e 0%,#111315 70%);border-color:#3b3e40}
-.blueprint-scroll{background:#0d0e0f}
-.blueprint-board{background-color:#101112;background-image:radial-gradient(#343638 0.7px,transparent 0.7px)}
-.workbench-loading{background:radial-gradient(ellipse at 50% 42%,#17191b 0%,#0b0c0d 58%,#070809 100%)}
-.workbench-loading-card{border-color:#343739;background:#111315e8}
-.workbench-loading-kicker{color:#ffad58}
-.workbench-loading-track{background:#2a2c2e}
-.workbench-loading-fill{background:linear-gradient(90deg,#aa5e1c,#ffad58);box-shadow:0 0 10px #ed862555}
-button:hover{border-color:#55595b}
-.object-row{display:flex;align-items:center;gap:2px;min-width:0}.object-row .object-item{flex:1;min-width:0}.object-row-action{width:23px;height:24px;flex:none;padding:0;border-color:transparent;background:transparent;color:#969a9c;font-size:11px}.object-row-action:hover,.object-row-action.active{background:#292a2b;border-color:#4a4c4e;color:#eceeef}.object-item.is-hidden{opacity:.52}.object-item.is-locked .objname::after{content:' · заблокирован';color:#8c9092;font-size:9px}.object-item.is-isolated{box-shadow:inset 2px 0 #ed8625}
-.asset-browser-actions{display:flex;gap:5px;flex:none}.asset-browser-actions button{flex:1;min-width:0;padding:4px 6px;font-size:10px}.asset-browser-actions #preview-model{border-color:#8a501e;background:#382516;color:#ffd2a3}.asset-browser-actions #preview-model:hover{background:#4b2d17}
-.model-preview-overlay{position:absolute;z-index:8;top:10px;left:50%;display:flex;align-items:center;gap:10px;max-width:calc(100% - 20px);transform:translateX(-50%);padding:6px 8px;border:1px solid #65421f;border-radius:3px;background:#111315ed;color:#e6ded5;box-shadow:0 5px 18px #0008}.model-preview-overlay[hidden]{display:none}.model-preview-overlay span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.model-preview-overlay small{color:#a4a7a9;font-size:9px;white-space:nowrap}.model-preview-overlay button{flex:none;padding:4px 8px;border-color:#8a501e;background:#382516;color:#ffd2a3;font-size:10px}body[data-model-preview="true"] .canvas-help{display:none}
+/* Strict grayscale editor surfaces and interaction states. */
+:root{--bg:#0a0a0a;--panel:#131313;--panel-raised:#1a1a1a;--line:#2c2c2c;--muted:#888888;--text:#dadada;--accent:#c4c4c4;--accent-2:#eeeeee;--ui-bg:#0a0a0a;--ui-panel:#131313;--ui-panel-raised:#1a1a1a;--ui-border:#2c2c2c;--ui-border-strong:#444444;--ui-text:#dadada;--ui-muted:#888888;--ui-accent:#c4c4c4}
+body,.workspace,.dock-root{background:#0a0a0a}
+.viewport{background:#0a0a0a}
+button,input,select,textarea{background-color:#1b1b1b;border-color:#333333}
+button:hover{background-color:#242424;border-color:#575757}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#c4c4c4}
+.workspace-modes{background:#0e0e0e;border-color:#2c2c2c}
+.workspace-modes button{color:#a7a7a7}
+.workspace-modes button:hover{background:#262626}
+.workspace-modes button.active,.top .primary,.primary{background:#2c2c2c;border-color:#6a6a6a;color:#f3f3f3}
+.workspace-modes button.active:hover,.top .primary:hover,.primary:hover{background:#3c3c3c;border-color:#959595;color:#ffffff}
+.object-item.active,.asset-card.selected{background:#2b2b2b;border-color:#8a8a8a;color:#ffffff}
+.object-item .type,.asset-icon,.asset-icon-primitive,.asset-icon-props,.asset-icon-light,.asset-icon-kit{color:#bbbbbb}
+.status-dot{background:#c4c4c4;box-shadow:0 0 6px #c4c4c466}
+.dock-drop-preview{border-color:#c4c4c4;background:#c4c4c422;box-shadow:inset 0 0 0 1px #eeeeee40}
+.dock-divider:hover,.dock-divider:focus-visible{background:#6b6b6b}
+.dock-divider:hover::after,.dock-divider:focus-visible::after{background:#eeeeee}
+.menu-dropdown[open]>summary,.menu-dropdown>summary:hover{background:#262626;border-color:#4b4b4b;color:#f1f1f1}
+.menu-popover,.context-menu{background:#131313;border-color:#3d3d3d}
+.menu-popover button:hover,.context-menu button:hover{background:#2a2a2a;border-color:#454545}
+.window-title::before{background:#c4c4c4}
+.window-controls [data-panel-pin][aria-pressed="true"]{color:#e4e4e4;background:#343434}
+.dock-leaf{border-color:#222222;background:#131313}
+.dock-divider{background:#1d1d1d}
+.dock-divider-x{border-inline-color:#111111}
+.dock-divider-y{border-block-color:#111111}
+.dock-divider::after{background:#7a7a7a}
+.dock-empty-state{color:#929292}
+.dock-drop-preview,.dock-drag-ghost{border-color:#c4c4c4}
+.dock-drag-ghost{background:#1c1c1ce8;color:#e6e6e6}
+.dock-drag-ghost span{color:#bbbbbb}
+.hierarchy-filter-count,.hierarchy-empty{color:#929292}
+.blueprint-wire{stroke:#c4c4c4;filter:drop-shadow(0 0 3px #c4c4c455)}
+.blueprint-wire.is-true{stroke:#b4b4b4}.blueprint-wire.is-false{stroke:#7a7a7a}
+.blueprint-node{border-color:#454545;background:#191919}
+.blueprint-node.node-event,.blueprint-node.node-condition,.blueprint-node.node-action{border-color:#4c4c4c}
+.blueprint-node-title{background:linear-gradient(90deg,#272727,#1d1d1d);border-bottom-color:#373737}
+.blueprint-node-ports button:hover,.blueprint-node-ports button.is-pending{border-color:#c4c4c4;background:#343434;color:#ffffff}
+.blueprint-empty-action{background:radial-gradient(ellipse at center,#1c1c1c 0%,#131313 70%);border-color:#3e3e3e}
+.blueprint-scroll{background:#0e0e0e}
+.blueprint-board{background-color:#111111;background-image:radial-gradient(#363636 0.7px,transparent 0.7px)}
+.workbench-loading{background:radial-gradient(ellipse at 50% 42%,#191919 0%,#0c0c0c 58%,#080808 100%)}
+.workbench-loading-card{border-color:#373737;background:#131313e8}
+.workbench-loading-kicker{color:#eeeeee}
+.workbench-loading-track{background:#2c2c2c}
+.workbench-loading-fill{background:linear-gradient(90deg,#7a7a7a,#eeeeee);box-shadow:0 0 10px #c4c4c455}
+button:hover{border-color:#585858}
+.object-row{display:flex;align-items:center;gap:2px;min-width:0}.object-row .object-item{flex:1;min-width:0}.object-row-action{width:23px;height:24px;flex:none;padding:0;border-color:transparent;background:transparent;color:#999999;font-size:11px}.object-row-action:hover,.object-row-action.active{background:#2a2a2a;border-color:#4c4c4c;color:#eeeeee}.object-item.is-hidden{opacity:.52}.object-item.is-locked .objname::after{content:' · заблокирован';color:#8f8f8f;font-size:9px}.object-item.is-isolated{box-shadow:inset 2px 0 #c4c4c4}
+.asset-browser-actions{display:flex;gap:5px;flex:none}.asset-browser-actions button{flex:1;min-width:0;padding:4px 6px;font-size:10px}.asset-browser-actions #preview-model{border-color:#6a6a6a;background:#2c2c2c;color:#f3f3f3}.asset-browser-actions #preview-model:hover{background:#3c3c3c}
+.model-preview-overlay{position:absolute;z-index:8;top:10px;left:50%;display:flex;align-items:center;gap:10px;max-width:calc(100% - 20px);transform:translateX(-50%);padding:6px 8px;border:1px solid #5c5c5c;border-radius:3px;background:#131313ed;color:#e7e7e7;box-shadow:0 5px 18px #0008}.model-preview-overlay[hidden]{display:none}.model-preview-overlay span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.model-preview-overlay small{color:#a7a7a7;font-size:9px;white-space:nowrap}.model-preview-overlay button{flex:none;padding:4px 8px;border-color:#6a6a6a;background:#2c2c2c;color:#f3f3f3;font-size:10px}body[data-model-preview="true"] .canvas-help{display:none}
+
+/* Keep every editor affordance achromatic, including styles shared from base sheets. */
+:root{--accent:#c4c4c4;--accent-2:#eeeeee;--danger:#c9c9c9;--ui-accent:#c4c4c4}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#c4c4c4}
+.primary,.top .primary,.workspace-modes button.active{background:#2c2c2c;border-color:#6a6a6a;color:#f3f3f3}
+.primary:hover,.top .primary:hover,.workspace-modes button.active:hover{background:#3c3c3c;border-color:#959595;color:#ffffff}
+.object-item.active,.asset-card.selected{background:#2b2b2b;border-color:#8a8a8a;color:#f3f3f3}
+.object-item .type,.asset-icon,.asset-icon-primitive,.asset-icon-props,.asset-icon-light,.asset-icon-kit{color:#bbbbbb}
+.status-dot{background:#c4c4c4;box-shadow:0 0 6px #c4c4c444}
+.dock-drop-preview,.dock-drop-preview.is-valid{border-color:#c4c4c4;background:#c4c4c411;box-shadow:inset 0 0 0 1px #eeeeee22}
+.blueprint-wire,.blueprint-wire.is-true,.blueprint-wire.is-false{stroke:#bbbbbb;filter:none}
+.blueprint-node.node-event,.blueprint-node.node-condition,.blueprint-node.node-action{border-color:#585858}
+.blueprint-node-ports button:hover,.blueprint-node-ports button.is-pending{border-color:#a0a0a0;background:#323232;color:#f3f3f3}
+.asset-browser-actions #preview-model,.asset-browser-actions #preview-model:hover,.model-preview-overlay button{border-color:#6a6a6a;background:#2c2c2c;color:#f3f3f3}
+.transform-preferences button[aria-pressed="true"]{border-color:#6a6a6a;background:#2c2c2c;color:#f3f3f3}
+.audio-slider-row input,.material-range-row input,.transform-preferences input{accent-color:#c4c4c4}
+.material-linked-note{border-left-color:#888888;background:#1d1d1d;color:#c4c4c4}

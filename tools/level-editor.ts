@@ -354,7 +354,7 @@ renderAssetBrowser()
 
 function setStatus(message: string, error = false) {
   saveState.textContent = message
-  saveState.style.color = error ? '#e49a83' : '#a5b7a4'
+  saveState.style.color = error ? '#dedede' : '#a5a5a5'
 }
 function updateEditorStatus() {
   const object = documentState.objects.find((item) => item.id === selectedId)
