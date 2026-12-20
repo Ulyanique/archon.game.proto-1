@@ -52,6 +52,18 @@ try {
     ])
     const { X, engine } = window.__archon
     const originalSourceChunk = X.world.chunks.get('0,0')
+    const authoredCrate = X.props.find((prop) => prop.id === 'hub:s286')
+    const rationPickup = X.interactables.find((item) => item.id === 'pk:hub:s367')
+    if (!originalSourceChunk || !authoredCrate || !rationPickup) throw new Error('QA fixture crate/pickup must be active in source chunk 0,0')
+    const rationBefore = window.__archon.G().inventory.f_ration ?? 0
+    rationPickup.act()
+    const rationAfter = window.__archon.G().inventory.f_ration ?? 0
+    const rationPickedFlag = window.__archon.G().flags['picked:hub:s367']
+    const authoredCrateHome = [...authoredCrate.home]
+    const authoredCrateTarget = { x: authoredCrate.home[0] + 6, y: authoredCrate.home[1], z: authoredCrate.home[2] + 5 }
+    authoredCrate.body.setTranslation(authoredCrateTarget, true)
+    authoredCrate.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    authoredCrate.mesh.position.set(authoredCrateTarget.x, authoredCrateTarget.y, authoredCrateTarget.z)
     X.world.setQuality(1, false)
     X.world.setStreamingLimit(null)
     window.__archon.G().flags.bunker_mode = false
@@ -80,7 +92,7 @@ try {
     // Board and physically drive the buggy across the same 64 m boundary.
     const buggy = currentBuggy()
     const vehicleX = boundaryX, vehicleY = heightAt(vehicleX, routeZ) + 0.8
-    const yaw = Math.PI / 4
+    const yaw = Math.PI / 2
     X.world.warm(vehicleX, routeZ, 1)
     buggy.physics.body.setTranslation({ x: vehicleX, y: vehicleY, z: routeZ }, true)
     buggy.physics.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true)
@@ -103,14 +115,20 @@ try {
     Input.keys.delete('KeyW')
 
     window.__archon.G().money = 1234
-    X.propMods['qa:authored-crate'] = [260, 0, 24]
     const snapshot = engine.snapshot()
     const sourceChunkEvicted = !X.world.chunks.has('0,0')
-    if (sourceChunkEvicted) X.world.warm(20, routeZ, 0)
+    const sourcePropMod = X.propMods['hub:s286']
+    const sourcePropGone = !X.props.some((prop) => prop.id === 'hub:s286')
     return {
       walkedTo,
+      rationBefore,
+      rationAfter,
+      rationPickedFlag,
       player: snapshot.pos,
-      prop: snapshot.propMods['qa:authored-crate'],
+      prop: snapshot.propMods['hub:s286'],
+      authoredCrateHome,
+      sourcePropMod,
+      sourcePropGone,
       vehicle: snapshot.vehicle,
       playerChunk: `${Math.floor(snapshot.pos.x / 64)},${Math.floor(snapshot.pos.z / 64)}`,
       vehicleChunk: `${Math.floor(snapshot.vehicle.pos[0] / 64)},${Math.floor(snapshot.vehicle.pos[2] / 64)}`,
@@ -123,12 +141,17 @@ try {
   assert.ok(captured.walkedTo > 256, 'player must physically cross the chunk boundary')
   assert.ok(captured.vehicle.pos[0] > 256, 'the occupied buggy must physically cross the chunk boundary')
   assert.equal(captured.vehicle.occupied, true)
+  assert.ok(captured.sourcePropGone, 'deactivating the source chunk should despawn its runtime crate')
+  assert.equal(captured.rationAfter, captured.rationBefore + 1, 'collecting the source pickup should add exactly one ration')
+  assert.equal(captured.rationPickedFlag, true, 'collecting the pickup should persist its world flag')
+  assert.ok(captured.prop, 'the moved procedural crate should be saved as a prop modification')
+  assert.deepEqual(captured.sourcePropMod, captured.prop, 'chunk deactivation should record the actual moved crate transform')
+  assert.ok(Math.hypot(captured.prop[0] - captured.authoredCrateHome[0], captured.prop[2] - captured.authoredCrateHome[2]) > 0.4, 'the persisted crate override should differ from its generated home')
   assert.ok(captured.player.x > 256, 'player must physically cross the 256 m chunk boundary')
   assert.ok(captured.chunks.includes(captured.playerChunk), 'streaming should have materialized the player destination chunk')
   assert.ok(captured.chunks.includes(captured.vehicleChunk), 'streaming should have materialized the vehicle destination chunk')
   assert.equal(captured.sourceChunkInitiallyLoaded, true, 'origin chunk should be loaded at game start')
   assert.equal(captured.sourceChunkEvicted, true, 'streaming should unload the distant origin chunk after the physical traversal')
-  assert.equal(captured.sourceChunkRegenerated, true, 'the previously unloaded origin chunk should be rebuilt on demand')
 
   // Remove both durable recovery records to prove this cold start really uses the synchronous
   // emergency checkpoint written by beforeunload/pagehide, not a stale IndexedDB copy.
@@ -151,14 +174,20 @@ try {
 
   const restored = await page.evaluate(async () => {
     const { currentBuggy } = await import('/src/engine/vehicles/buggy/runtime.ts')
+    const { X, engine } = window.__archon
     const vehicle = currentBuggy().save()
     const cx = Math.floor(vehicle.pos[0] / 64), cz = Math.floor(vehicle.pos[2] / 64)
-    const player = window.__archon.engine.snapshot().pos
+    const player = engine.snapshot().pos
     const playerChunk = `${Math.floor(player.x / 64)},${Math.floor(player.z / 64)}`
+    const sourceChunkAbsentOnResume = !X.world.chunks.has('0,0')
+    const prop = X.propMods['hub:s286']
     return {
       money: window.__archon.G().money,
+      rationCount: window.__archon.G().inventory.f_ration ?? 0,
+      rationPickedFlag: window.__archon.G().flags['picked:hub:s367'],
       pos: player,
-      prop: window.__archon.X.propMods['qa:authored-crate'],
+      prop,
+      sourceChunkAbsentOnResume,
       playerChunk,
       playerChunkLoaded: window.__archon.X.world.chunks.has(playerChunk),
       vehicle,
@@ -170,9 +199,12 @@ try {
     }
   })
   assert.equal(restored.money, 1234, 'player progress should be restored')
+  assert.equal(restored.rationCount, captured.rationAfter, 'picked item count should survive emergency recovery')
+  assert.equal(restored.rationPickedFlag, true, 'picked-item flag should survive emergency recovery')
   assert.ok(restored.pos.x > 256, 'player should resume beyond the chunk boundary')
   assert.equal(restored.playerChunkLoaded, true, 'the recovered player destination chunk should be loaded before play')
-  assert.deepEqual(restored.prop, captured.prop, 'world-object modifications should survive reload')
+  assert.deepEqual(restored.prop, captured.prop, 'the moved procedural prop override should survive reload')
+  assert.equal(restored.sourceChunkAbsentOnResume, true, 'the old source chunk should remain unloaded when the recovered session starts far away')
   assert.deepEqual(restored.vehicle.pos, captured.vehicle.pos, 'the physically moved vehicle should be restored')
   assert.equal(restored.vehicle.occupied, true, 'the driver seat/session should be restored')
   assert.equal(restored.vehicle.headlights, true)
@@ -181,12 +213,62 @@ try {
   assert.equal(restored.openWorldStreaming, true, 'open-world streaming should not revert to a sealed-region cap')
   assert.ok(restored.recoveryLog.includes('Восстановлена аварийная копия игровой сессии'), 'the session must be restored from its emergency checkpoint after durable records were removed')
   assert.equal(restored.active, 'true')
+
+  // Physically reverse along the same route; streaming must rebuild chunk 0,0 and apply the saved crate transform.
+  const returned = await page.evaluate(async () => {
+    const [{ Input }, { currentBuggy }, { useGame }] = await Promise.all([
+      import('/src/engine/player/input.ts'),
+      import('/src/engine/vehicles/buggy/runtime.ts'),
+      import('/src/game/store.ts'),
+    ])
+    const { X, engine } = window.__archon
+    const buggy = currentBuggy()
+    // Chromium cannot restore pointer lock across a reload; restore the gameplay input gate for this scripted route.
+    useGame.setState({ locked: true, paused: false })
+    X.world.setQuality(1, false)
+    Input.keys.add('KeyS')
+    let steps = 0
+    for (; steps < 5000; steps++) {
+      engine.fixedStep(1 / 60)
+      if (steps % 10 === 0) {
+        X.world.update(buggy.current.x, buggy.current.z, 4)
+        engine.chunkActivations.update(64)
+      }
+      if (buggy.current.x < 128 && X.world.chunks.has('0,0') && X.props.some((prop) => prop.id === 'hub:s286')) break
+    }
+    Input.keys.delete('KeyS')
+    const crate = X.props.find((prop) => prop.id === 'hub:s286')
+    const t = crate?.body.translation()
+    return {
+      steps,
+      x: buggy.current.x,
+      z: buggy.current.z,
+      velocity: buggy.physics.body.linvel(),
+      suspended: buggy.suspended,
+      dormant: buggy.dormant,
+      occupied: buggy.occupied,
+      sourceChunkLoaded: X.world.chunks.has('0,0'),
+      pickedItemReappeared: X.props.some((prop) => prop.id === 'hub:s367'),
+      pickedItemInteractableReappeared: X.interactables.some((item) => item.id === 'pk:hub:s367'),
+      cratePosition: t ? { x: t.x, y: t.y, z: t.z } : null,
+      propOverride: X.propMods['hub:s286'],
+    }
+  })
+  assert.ok(returned.steps < 5000, `the buggy should physically drive back into the origin streaming area: ${JSON.stringify(returned)}`)
+  assert.ok(returned.x < 128, 'reverse drive should reach the origin chunk neighborhood')
+  assert.equal(returned.occupied, true, 'the restored driver should remain seated while crossing back')
+  assert.equal(returned.sourceChunkLoaded, true, 'the origin chunk should stream in naturally along the return route')
+  assert.equal(returned.pickedItemReappeared, false, 'the collected ration should not respawn when the source chunk returns')
+  assert.equal(returned.pickedItemInteractableReappeared, false, 'the collected ration interaction should remain absent after streaming')
+  assert.ok(returned.cratePosition, 'the streamed source chunk should instantiate its moved procedural crate')
+  assert.deepEqual(returned.propOverride, restored.prop, 'the crate modification should remain stable on return')
+  assert.ok(Math.hypot(returned.cratePosition.x - restored.prop[0], returned.cratePosition.y - restored.prop[1], returned.cratePosition.z - restored.prop[2]) < 1e-4, 'the naturally streamed crate should use its saved authored transform')
   assert.deepEqual(errors, [], 'browser should report no page or console errors')
 
   await page.evaluate(() => window.__archon.engine.quitToTitle())
   await page.waitForFunction(() => window.__archon.G().screen === 'title')
   assert.equal(await page.evaluate(() => localStorage.getItem('archon.game.recovery.active.v1')), null, 'intentional return to title must stop auto-resume')
-  console.log('GAME RECOVERY BROWSER QA OK: physical crossing, origin chunk unload/rebuild, emergency-only cold reload, streamed state, and title return')
+  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop restore, collected pickup persistence, emergency-only cold reload, vehicle state, and title return')
 } finally {
   await browser.close()
 }
