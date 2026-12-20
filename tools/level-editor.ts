@@ -12,6 +12,7 @@ import { DIALOGUES } from '../src/game/story'
 import { FACTIONS, SKILLS } from '../src/game/rules'
 import { GAME_MODEL_PREVIEWS, loadRuntimeModelPreview, runtimeModelPreviewInfo } from './level-editor-model-catalog'
 import { createEditorHistory, type EditorHistorySnapshot } from './level-editor-history'
+import { createDefaultBlueprintNode, createLegacyTriggerGraph } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
@@ -558,36 +559,6 @@ function renderMaterialEditor() {
   const note = document.createElement('p'); note.className = 'small material-note'; note.textContent = `${references} объектов используют этот общий материал. Сохраняется внутри документа уровня.`
   materialEditorElement.append(note)
 }
-function legacyTriggerGraph(behavior: LevelBehavior): LevelLogicGraph {
-  const graph: LevelLogicGraph = { version: 1, entry: 'event_1', nodes: [{ id: 'event_1', type: 'event.proximity', position: [80, 170] }], links: [] }
-  let previous = 'event_1'
-  const add = (node: LevelLogicNode) => { graph.nodes.push(node); graph.links.push({ id: `link_${graph.links.length + 1}`, from: previous, to: node.id }); previous = node.id }
-  if (behavior.requiresFlag) add({ id: 'condition_1', type: 'condition.flag', position: [360, 170], flag: behavior.requiresFlag, expected: true })
-  const position: [number, number] = [660, 170]
-  if (behavior.id === 'message') add({ id: 'message_1', type: 'action.message', position, text: behavior.text || 'Событие активировано' })
-  else if (behavior.id === 'heal') add({ id: 'heal_1', type: 'action.heal', position })
-  else if (behavior.id === 'set_flag') add({ id: 'set_flag_1', type: 'action.setFlag', position, flag: behavior.flag || 'new_flag' })
-  else if (behavior.id === 'quest_stage') add({ id: 'quest_1', type: 'action.questStage', position, target: behavior.target!, stage: behavior.stage! })
-  else if (behavior.id === 'effects') add({ id: 'effects_1', type: 'action.effects', position, effects: behavior.effects ?? [{ t: 'msg', text: 'Событие активировано' }] })
-  else if (behavior.id === 'terminal') add({ id: 'terminal_1', type: 'action.terminal', position, target: behavior.target! })
-  delete behavior.requiresFlag
-  return graph
-}
-function graphNodeDefault(type: LevelLogicNodeType, index: number): LevelLogicNode {
-  const position: [number, number] = [90 + (index % 3) * 280, 90 + Math.floor(index / 3) * 210]
-  const id = `${type.split('.')[1]}_${index + 1}`
-  if (type === 'condition.flag') return { id, type, position, flag: 'local_flag', expected: true }
-  if (type === 'action.message') return { id, type, position, text: 'Событие активировано' }
-  if (type === 'action.setFlag') return { id, type, position, flag: 'local_flag' }
-  if (type === 'action.questStage') {
-    const target = Object.keys(questCatalog())[0]
-    return { id, type, position, target, stage: Object.keys(questCatalog()[target]!.stages)[0] }
-  }
-  if (type === 'action.effects') return { id, type, position, effects: [{ t: 'msg', text: 'Событие активировано' }] }
-  if (type === 'action.terminal') return { id, type, position, target: Object.keys(TERMINALS)[0] }
-  if (type === 'event.proximity') return { id, type, position }
-  return { id, type, position }
-}
 function renderBlueprintGraph() {
   if (!blueprintEditorElement) return
   blueprintEditorElement.replaceChildren()
@@ -606,7 +577,7 @@ function renderBlueprintGraph() {
   header.append(subtitle)
   if (!behavior.graph) {
     const create = document.createElement('button'); create.type = 'button'; create.className = 'primary'; create.textContent = 'Преобразовать триггер в Blueprint-граф'
-    create.addEventListener('click', () => { pushUndo(); behavior.graph = legacyTriggerGraph(behavior); changed(); renderInspector() })
+    create.addEventListener('click', () => { pushUndo(); behavior.graph = createLegacyTriggerGraph(behavior); delete behavior.requiresFlag; changed(); renderInspector() })
     header.append(create); blueprintEditorElement.append(header)
     const explanation = document.createElement('div'); explanation.className = 'blueprint-empty'; explanation.innerHTML = '<strong>Blueprint пока не создан</strong><span>Текущая логика сохраняется. Преобразование создаст редактируемые event, condition и action nodes в документе уровня.</span>'
     blueprintEditorElement.append(explanation); return
@@ -622,7 +593,11 @@ function renderBlueprintGraph() {
   for (const type of nodeTypes) { const option = document.createElement('option'); option.value = type; option.textContent = typeNames[type]; palette.append(option) }
   const add = document.createElement('button'); add.type = 'button'; add.textContent = '+ Добавить узел'; add.disabled = graph.nodes.length >= 32
   add.addEventListener('click', () => {
-    pushUndo(); const node = graphNodeDefault(palette.value as LevelLogicNodeType, graph.nodes.length)
+    pushUndo()
+    const quests = questCatalog(), questId = Object.keys(quests)[0]
+    const node = createDefaultBlueprintNode(palette.value as LevelLogicNodeType, graph.nodes.length, {
+      questId, questStage: questId ? Object.keys(quests[questId]!.stages)[0] : undefined, terminalId: Object.keys(TERMINALS)[0],
+    })
     while (graph.nodes.some((item) => item.id === node.id)) node.id = `${node.id}_x`
     graph.nodes.push(node); changed(); renderInspector()
   })
