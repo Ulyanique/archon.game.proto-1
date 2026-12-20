@@ -11,6 +11,10 @@ export function AudioManagerUpdate(this: AudioManager, dt: number, st: AudioStat
   const set = (n: string, v: number, tc = 1.5) => this.g[n].gain.setTargetAtTime(v, T, tc)
   const inSet = st.zone === 'settlement'
   const LV = ambienceLevels(st)
+  const musicMix = st.musicEnabled === false ? 0 : Math.max(0, Math.min(1, st.musicVolume ?? 1))
+  const ambienceMix = Math.max(0, Math.min(1, st.ambienceVolume ?? 1))
+  this.music.gain.setTargetAtTime(this.vol.music * musicMix, T, 1.2)
+  this.amb.gain.setTargetAtTime(this.vol.amb * ambienceMix, T, 1.5)
   set('drone', LV.drone, 1.2)
   set('pad', LV.pad, 2.5)
   set('arch', LV.arch, 2)

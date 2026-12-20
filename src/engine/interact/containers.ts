@@ -11,18 +11,20 @@ import { _p, addInteract, objs } from './registry'
 // ───────────── контейнеры ─────────────
 export function spawnContainer(s: Spec, key: string, O: ReturnType<typeof objs>) {
   if (s.hidden) return
+  const scale = s.scale ?? 1
   const g = lockerMesh()
+  g.scale.setScalar(scale)
   g.position.set(s.x, s.y, s.z)
   g.rotation.y = s.ry
   X.scene.add(g)
   O.meshes.push(g)
-  O.cols.push(X.phys.staticBox(s.x, s.y + 0.6, s.z, 0.45, 0.6, 0.3, s.ry, { kind: 'static' }))
+  O.cols.push(X.phys.staticBox(s.x, s.y + 0.6 * scale, s.z, 0.45 * scale, 0.6 * scale, 0.3 * scale, s.ry, { kind: 'static' }))
   const id = s.id
   addInteract(key, {
     id: 'c:' + id,
     kind: 'container',
-    radius: 0.9,
-    pos: () => _p.set(s.x, s.y + 0.7, s.z),
+    radius: 0.9 * scale,
+    pos: () => _p.set(s.x, s.y + 0.7 * scale, s.z),
     secret: !!s.secret,
     prompt: () => {
       if (flag('opened:' + id)) return null

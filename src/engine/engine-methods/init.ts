@@ -21,6 +21,12 @@ function* chunkActivationTasks(c: Chunk) {
 }
 
 export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promise<void> {
+  const report = (progress: number, label: string) => this.onLoadingProgress?.(progress, label)
+  const yieldToFrame = () => new Promise<void>((resolve) => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
+    else setTimeout(resolve, 0)
+  })
+  report(4, 'Подготовка графического контекста')
   this.canvas = canvas
   const s = G().settings
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: s.quality !== 'low', powerPreference: 'high-performance' })
@@ -65,6 +71,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.ts = 1
   X.now = 0
   X.raidAlarm = 0
+  report(18, 'Запуск физического движка')
+  await yieldToFrame()
   X.phys = await Physics.create()
   const k = X.phys.world.createCharacterController(0.02)
   k.setUp({ x: 0, y: 1, z: 0 })
@@ -76,6 +84,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   k.setCharacterMass(80)
   k.setSlideEnabled(true)
   X.ctrl = k
+  report(38, 'Сборка атмосферы и освещения')
+  await yieldToFrame()
   X.atmo = new Atmosphere(scene, 1024)
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
@@ -113,14 +123,19 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   )
   this.dust.frustumCulled = false
   scene.add(this.dust)
+  report(72, 'Подготовка игрока и камеры')
+  await yieldToFrame()
   createPlayer(0, 3, 58)
   initViewModel()
   this.worldPipeline = new WorldRenderPipeline(renderer, scene, camera)
   this.applyQuality()
   this.bindEvents()
-  this.ready = true
   ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G }
   this.resize()
-  this.startTitleBackdrop()
+  report(88, 'Загрузка стартовой сцены')
+  await yieldToFrame()
+  await this.startTitleBackdrop()
+  this.ready = true
+  report(92, 'Сцена готова')
   requestAnimationFrame(this.frame)
 }

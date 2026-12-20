@@ -13,14 +13,16 @@ export function spawnEnemy(spec: Spec, chunk: string): Actor | null {
   const base = ENEMIES[spec.type]
   if (!base) return null
   if (spec.guard === 'archive' && f.archive_dead) return null
-  const { def, tier, dmgMul } = scaleEnemy(base, spec)
+  const scaled = scaleEnemy(base, spec)
+  const actorScale = spec.scale ?? scaled.def.scale ?? 1
+  const def = { ...scaled.def, scale: actorScale, ...(spec.hp ? { hp: spec.hp } : {}) }
   const model = enemyModel(def)
   const y = spec.y + (spec.pad ? 1.2 : 0.15) + (def.kind === 'drone' ? 2.4 : 0)
-  const a = makeActor('enemy', spec.id, def.name, model, def.scale ?? 1, spec.x, y, spec.z, def.hp)
+  const a = makeActor('enemy', spec.id, spec.name || def.name, model, actorScale, spec.x, y, spec.z, def.hp)
   a.def = def
+  a.tier = scaled.tier
+  a.dmgMul = scaled.dmgMul
   a.chunk = chunk
-  a.tier = tier
-  a.dmgMul = dmgMul
   a.guard = spec.guard
   a.raid = !!spec.raid
   a.alertSpec = !!spec.alert

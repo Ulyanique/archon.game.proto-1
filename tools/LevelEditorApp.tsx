@@ -1,0 +1,189 @@
+import { useEffect, useState } from 'react'
+
+export function LevelEditorApp() {
+  const [workspaceMode, setWorkspaceMode] = useState<'level' | 'models' | 'materials' | 'logic'>('models')
+  const selectMode = (mode: 'level' | 'models' | 'materials' | 'logic') => {
+    setWorkspaceMode(mode)
+    const panels: Record<typeof mode, string[]> = {
+      level: ['panel-hierarchy', 'panel-inspector'],
+      models: ['panel-create', 'panel-hierarchy', 'panel-inspector', 'panel-history'],
+      materials: ['panel-hierarchy', 'panel-inspector', 'panel-materials'],
+      logic: ['panel-hierarchy', 'panel-inspector', 'panel-quests'],
+    }
+    document.querySelectorAll<HTMLElement>('.floating-panel').forEach((panel) => { panel.hidden = !panels[mode].includes(panel.id) })
+    document.body.dataset.workspaceMode = mode
+    const statusMode = document.querySelector<HTMLElement>('#status-workspace')
+    if (statusMode) statusMode.textContent = ({ level: 'УРОВЕНЬ', models: 'МОДЕЛИ', materials: 'МАТЕРИАЛЫ', logic: 'ЛОГИКА' } as const)[mode]
+  }
+  useEffect(() => {
+    // Mount the scene controller after React creates the workbench DOM, then show the object list by default.
+    void import('./level-editor').then(() => selectMode('models'))
+  }, [])
+
+  return (
+    <div className="app">
+      <header className="top">
+        <span className="brand"><span className="brand-mark">A</span><span>ARCHON</span></span>
+        <nav className="program-menus" aria-label="Главное меню редактора">
+          <details className="menu-dropdown"><summary>Файл</summary><div className="menu-popover">
+            <button id="new-level" type="button">Новый уровень <kbd>Ctrl+N</kbd></button>
+            <button id="load" type="button">Открыть уровень…</button>
+            <div className="menu-divider" />
+            <button type="button" data-command="save">Сохранить <kbd>Ctrl+S</kbd></button>
+            <button type="button" data-command="playtest">Тестировать уровень</button>
+          </div></details>
+          <details className="menu-dropdown"><summary>Правка</summary><div className="menu-popover">
+            <button type="button" data-command="undo">Отменить <kbd>Ctrl+Z</kbd></button>
+            <button type="button" data-command="redo">Повторить <kbd>Ctrl+Shift+Z</kbd></button>
+            <div className="menu-divider" />
+            <button type="button" data-command="duplicate">Дублировать <kbd>Ctrl+D</kbd></button>
+            <button type="button" data-command="delete">Удалить <kbd>Del</kbd></button>
+          </div></details>
+          <details className="menu-dropdown"><summary>Добавить</summary><div className="menu-popover">
+            <button type="button" data-add-model="box">Куб / блок</button>
+            <button type="button" data-add-model="cylinder">Цилиндр</button>
+            <button type="button" data-add-model="sphere">Сфера</button>
+            <button type="button" data-add-model="barrel">Бочка</button>
+            <button type="button" data-add-model="crate">Ящик</button>
+            <button type="button" data-show-panel="panel-create">Другие модели…</button>
+          </div></details>
+          <details className="menu-dropdown"><summary>Инструменты</summary><div className="menu-popover">
+            <button type="button" data-tool-mode="translate">Перемещение <kbd>W</kbd></button>
+            <button type="button" data-tool-mode="rotate">Вращение <kbd>E</kbd></button>
+            <button type="button" data-tool-mode="scale">Масштаб <kbd>R</kbd></button>
+            <div className="menu-divider" />
+            <button type="button" data-command="focus">Фокус на объекте <kbd>F</kbd></button>
+            <button type="button" data-command="frame">Показать весь уровень <kbd>Home</kbd></button>
+          </div></details>
+          <details id="window-menu" className="menu-dropdown"><summary>Окна</summary><div className="menu-popover menu-grid">
+            <button type="button" data-panel-toggle="panel-create">Создание модели</button>
+            <button type="button" data-panel-toggle="panel-hierarchy">Иерархия</button>
+            <button type="button" data-panel-toggle="panel-inspector">Инспектор</button>
+            <button type="button" data-panel-toggle="panel-spawn">Точка старта</button>
+            <button type="button" data-panel-toggle="panel-start">Стартовые условия</button>
+            <button type="button" data-panel-toggle="panel-lighting">Освещение</button>
+            <button type="button" data-panel-toggle="panel-audio">Музыка / звук уровня</button>
+            <button type="button" data-panel-toggle="panel-materials">Библиотека материалов</button>
+            <button type="button" data-panel-toggle="panel-quests">Квесты</button>
+            <button type="button" data-panel-toggle="panel-history">История / сетка</button>
+          </div></details>
+          <details className="menu-dropdown"><summary>Справка</summary><div className="menu-popover help-popover">
+            <span>ЛКМ — выбрать объект</span><span>ПКМ — контекстное меню</span><span>W / E / R — трансформ</span><span>F — фокус · Home — весь уровень</span><span>Ctrl+S — сохранить</span>
+          </div></details>
+        </nav>
+        <nav className="workspace-modes" aria-label="Режим рабочей среды">
+          <button type="button" className={workspaceMode === 'level' ? 'active' : ''} aria-current={workspaceMode === 'level' ? 'page' : undefined} onClick={() => selectMode('level')}>Уровень</button>
+          <button type="button" className={workspaceMode === 'models' ? 'active' : ''} aria-current={workspaceMode === 'models' ? 'page' : undefined} onClick={() => selectMode('models')}>Модели</button>
+          <button type="button" className={workspaceMode === 'materials' ? 'active' : ''} aria-current={workspaceMode === 'materials' ? 'page' : undefined} onClick={() => selectMode('materials')}>Материалы</button>
+          <button type="button" className={workspaceMode === 'logic' ? 'active' : ''} aria-current={workspaceMode === 'logic' ? 'page' : undefined} onClick={() => selectMode('logic')}>Логика</button>
+        </nav>
+        <span className="top-separator" />
+        <select id="levels" aria-label="Уровень" title="Открыть уровень из репозитория" />
+        <input id="level-name" defaultValue="starter-bunker" aria-label="Имя уровня" title="Имя файла в levels/editor" />
+        <button id="save" className="primary top-action" title="Сохранить в репозиторий">Сохранить</button>
+        <button id="playtest" className="top-action" title="Тестировать уровень">▶ Тест</button>
+        <button id="exit-workbench" className="top-action exit-workbench" type="button" title="Вернуться в игру">← Игра</button>
+      </header>
+      <main className="workspace">
+        <section id="viewport" className="viewport" aria-label="3D-вид уровня">
+          <div className="canvas-help">ЛКМ — выбрать · Gizmo — редактировать · колёсико — зум · ПКМ — орбита</div>
+        </section>
+
+        <section id="panel-create" className="floating-panel" data-panel="create" aria-label="Создание модели">
+          <header className="window-titlebar"><span className="window-title">Браузер содержимого <span id="asset-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content asset-browser-content">
+            <div className="asset-browser-toolbar"><input id="asset-search" type="search" placeholder="Поиск объектов…" aria-label="Поиск объектов" /><select id="asset-category" aria-label="Категория объектов"><option value="all">Все категории</option><option value="primitive">Примитивы</option><option value="props">Предметы</option><option value="light">Освещение</option><option value="kit">Игровой набор</option></select><button id="add-model" title="Добавить выбранный объект">＋ В сцену</button></div>
+            <select id="model-picker" className="asset-picker-hidden" aria-label="Выбранный объект" />
+            <div id="asset-browser" className="asset-browser-grid" aria-label="Библиотека моделей" />
+            <div className="small asset-browser-hint">Перетащите объект в сцену · двойной щелчок — добавить в центре сцены</div>
+          </div>
+        </section>
+
+        <section id="panel-hierarchy" className="floating-panel" data-panel="hierarchy" aria-label="Иерархия объектов">
+          <header className="window-titlebar"><span className="window-title">Иерархия <span id="object-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content">
+            <div id="object-list" className="object-list" />
+            <div className="actions" style={{ marginTop: 8 }}><button id="focus-selected">Фокус · F</button><button id="frame-level">Весь уровень · Home</button></div>
+          </div>
+        </section>
+
+        <section id="panel-inspector" className="floating-panel" data-panel="inspector" aria-label="Инспектор модели">
+          <header className="window-titlebar"><span className="window-title">Инспектор</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content"><div id="inspector-content" className="empty">Выберите объект в иерархии или на сцене.</div></div>
+        </section>
+
+        <section id="panel-spawn" hidden className="floating-panel" data-panel="spawn" aria-label="Точка старта игрока">
+          <header className="window-titlebar"><span className="window-title">Точка старта игрока</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content">
+            <div id="spawn-fields" />
+            <button id="spawn-from-selected" className="full">Поставить у выбранной модели</button>
+            <div className="small" style={{ marginTop: 6 }}>Маркер задаёт позицию и направление появления в playtest.</div>
+          </div>
+        </section>
+
+        <section id="panel-start" hidden className="floating-panel" data-panel="start" aria-label="Стартовые условия playtest">
+          <header className="window-titlebar"><span className="window-title">Стартовые условия</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content"><div id="start-state-editor" className="small" /></div>
+        </section>
+
+        <section id="panel-lighting" hidden className="floating-panel" data-panel="lighting" aria-label="Освещение тестовой сцены">
+          <header className="window-titlebar"><span className="window-title">Освещение / атмосфера</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content"><div id="environment-editor" className="small" /></div>
+        </section>
+
+        <section id="panel-audio" hidden className="floating-panel" data-panel="audio" aria-label="Музыка и звук уровня">
+          <header className="window-titlebar"><span className="window-title">Звук уровня</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div id="audio-editor" className="window-content" />
+        </section>
+
+        <section id="panel-materials" hidden className="floating-panel" data-panel="materials" aria-label="Библиотека материалов">
+          <header className="window-titlebar"><span className="window-title">Материалы уровня <span id="material-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div id="material-editor" className="window-content" />
+        </section>
+
+        <section id="panel-quests" hidden className="floating-panel" data-panel="quests" aria-label="Авторские квесты">
+          <header className="window-titlebar"><span className="window-title">Авторские квесты</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content"><div id="quest-editor" className="small">Добавьте квест для уровня.</div></div>
+        </section>
+
+        <section id="panel-history" hidden className="floating-panel" data-panel="history" aria-label="История редактирования">
+          <header className="window-titlebar"><span className="window-title">История / привязка</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content">
+            <div className="actions"><button id="undo">↶ Отменить</button><button id="redo">↷ Повторить</button></div>
+            <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 9 }}><input id="snap-toggle" type="checkbox" defaultChecked style={{ width: 'auto' }} /> Сетка: 0,25 м · угол: 15°</label>
+            <div className="small" style={{ marginTop: 8 }}>Ctrl/Cmd+S сохранить · Ctrl/Cmd+D дублировать · Delete удалить · W/E/R — трансформ · F — фокус · Home — весь уровень</div>
+          </div>
+        </section>
+      </main>
+      <footer className="statusbar" aria-label="Информация о сцене и выделении">
+        <span className="status-chip"><i className="status-dot" /> <span id="status-workspace">МОДЕЛИ</span></span>
+        <span className="status-item"><b>Объект</b><span id="status-selection">ничего не выбрано</span></span>
+        <span className="status-item status-transform"><b id="status-tool">Перемещение</b><span id="status-transform">X 0.00&nbsp; Y 0.00&nbsp; Z 0.00</span></span>
+        <span className="status-item"><b>Сцена</b><span id="status-object-count">0 объектов</span></span>
+        <span className="status-spacer" />
+        <span id="save-state" className="save-state">Подключение…</span>
+        <span className="status-coordinate" id="status-coordinate">Мир · метры</span>
+      </footer>
+      <div id="editor-loading" className="workbench-loading" role="status" aria-live="polite">
+        <div className="workbench-loading-card">
+          <div className="workbench-loading-kicker">ARCHON / EDITOR</div>
+          <div id="editor-loading-label" className="workbench-loading-label">Подготовка редактора…</div>
+          <div className="workbench-loading-track"><div id="editor-loading-progress" className="workbench-loading-fill" style={{ width: '4%' }} /></div>
+          <div id="editor-loading-percent" className="workbench-loading-percent">04%</div>
+        </div>
+      </div>
+      <div id="game-mode" className="game-mode" hidden>
+        <iframe id="game-preview" title="Игровой режим тестового уровня" allow="fullscreen; pointer-lock; gamepad" />
+        <div className="game-mode-bar"><span className="game-mode-label">PLAY MODE</span><button id="exit-playtest" type="button">⏹ Вернуться в редактор</button></div>
+        <div id="game-loading" className="workbench-loading game-loading" role="status" aria-live="polite" hidden>
+          <div className="workbench-loading-card">
+            <div className="workbench-loading-kicker">ARCHON / PLAY MODE</div>
+            <div id="game-loading-label" className="workbench-loading-label">Подготовка игрового уровня…</div>
+            <div className="workbench-loading-track"><div id="game-loading-progress" className="workbench-loading-fill" style={{ width: '4%' }} /></div>
+            <div id="game-loading-percent" className="workbench-loading-percent">04%</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

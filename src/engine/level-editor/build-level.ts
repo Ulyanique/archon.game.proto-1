@@ -1,8 +1,16 @@
 import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
-import type { LevelDocument, LevelObject } from './document'
+import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
 import { kitMesh } from '../assemblies/kit'
+import { barrelMesh } from '../models/props/barrel'
+import { crateMesh } from '../models/props/crate'
+import { spawnEnemy, spawnNpc } from '../actors'
+import { spawnSpec } from '../interact/spawning'
+import type { Spec } from '../sites'
+import { advanceQuest, applyEffects, flag, registerQuestDefinitions, setFlag } from '../../game/logic'
+import type { QuestDef } from '../../game/story'
+import { G, useGame } from '../../game/store'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
 export function createLevelObjectVisual(object: LevelObject) {
@@ -10,15 +18,26 @@ export function createLevelObjectVisual(object: LevelObject) {
   if (object.model === 'box') {
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     geometry.userData.ownedAssemblyGeometry = true
-    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:box', color: object.color ?? '#8d948c', roughness: 0.8 }))
+    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:box', color: '#ffffff', roughness: 0.8 }))
   } else if (object.model === 'cylinder') {
     const geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 24)
     geometry.userData.ownedAssemblyGeometry = true
-    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:cylinder', color: object.color ?? '#c77938', roughness: 0.55, metalness: 0.25 }))
+    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:cylinder', color: '#ffffff', roughness: 0.55, metalness: 0.25 }))
   } else if (object.model === 'sphere') {
     const geometry = new THREE.SphereGeometry(0.5, 24, 16)
     geometry.userData.ownedAssemblyGeometry = true
-    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:sphere', color: object.color ?? '#78906a', roughness: 0.7 }))
+    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:sphere', color: '#ffffff', roughness: 0.7 }))
+  } else if (object.model === 'barrel') visual = barrelMesh(object.variant ?? 'rust')
+  else if (object.model === 'crate') {
+    visual = crateMesh(1, object.variant ?? 'rust')
+    if (visual instanceof THREE.Mesh) visual.geometry.userData.ownedAssemblyGeometry = true
+  } else if (object.model === 'pointLight') {
+    visual = new THREE.PointLight(object.color ?? '#ffd49a', object.lightIntensity ?? 2, object.lightDistance ?? 12)
+  } else if (object.model === 'spotLight') {
+    const group = new THREE.Group()
+    const light = new THREE.SpotLight(object.color ?? '#ffd49a', object.lightIntensity ?? 2, object.lightDistance ?? 12, THREE.MathUtils.degToRad(object.lightAngle ?? 35), object.lightPenumbra ?? 0.3, 2)
+    const target = new THREE.Object3D(); target.position.set(0, 0, -1)
+    group.add(light, target); light.target = target; visual = group
   } else visual = kitMesh(object.model as KitKind)
 
   const root = new THREE.Group()
@@ -26,7 +45,21 @@ export function createLevelObjectVisual(object: LevelObject) {
   root.userData.levelObjectId = object.id
   visual.name = `${object.id}:model`
   visual.traverse((node) => {
-    if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true }
+    if (!(node instanceof THREE.Mesh)) return
+    node.castShadow = object.castShadow ?? true; node.receiveShadow = object.receiveShadow ?? true
+    const ownMaterial = (material: THREE.Material) => {
+      const owned = material.name.startsWith('level-editor:') ? material : material.clone()
+      const colorMaterial = owned as THREE.Material & { color?: THREE.Color; roughness?: number; metalness?: number }
+      const sourceColor = colorMaterial.color ? `#${colorMaterial.color.getHexString()}` : undefined
+      const baseColor = (owned.userData.levelEditorBaseColor as string | undefined) ?? sourceColor
+      if (baseColor) owned.userData.levelEditorBaseColor = baseColor
+      owned.name = `level-editor:${object.id}:${material.name || 'material'}`
+      if (object.color && colorMaterial.color && baseColor) colorMaterial.color.set(baseColor).multiply(new THREE.Color(object.color))
+      if (object.roughness !== undefined && typeof colorMaterial.roughness === 'number') colorMaterial.roughness = object.roughness
+      if (object.metalness !== undefined && typeof colorMaterial.metalness === 'number') colorMaterial.metalness = object.metalness
+      return owned
+    }
+    node.material = Array.isArray(node.material) ? node.material.map(ownMaterial) : ownMaterial(node.material)
   })
   root.add(visual)
   root.position.set(...object.position)
@@ -40,12 +73,17 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
   root.name = `editor-level:${document.name}`
   const colliders: ReturnType<Physics['staticBox']>[] = []
   for (const object of document.objects) {
-    const model = createLevelObjectVisual(object)
-    root.add(model)
+    if (object.behavior) continue // Native actors and interactives spawn through their gameplay systems.
+    const sharedMaterial = object.materialId ? document.materials?.find((material) => material.id === object.materialId) : undefined
+    const renderedObject = sharedMaterial ? { ...object, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness } : object
+    root.add(createLevelObjectVisual(renderedObject))
   }
   scene.add(root)
   root.updateMatrixWorld(true)
+  const authoredById = new Map(document.objects.map((object) => [object.id, object]))
   for (const object of root.children) {
+    const authored = authoredById.get(object.userData.levelObjectId as string)
+    if (authored?.collider === false || authored?.model === 'pointLight' || authored?.model === 'spotLight') continue
     const bounds = new THREE.Box3().setFromObject(object)
     if (bounds.isEmpty()) continue
     const center = bounds.getCenter(new THREE.Vector3())
@@ -54,6 +92,85 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     colliders.push(physics.staticBox(center.x, center.y, center.z, size.x / 2, size.y / 2, size.z / 2, 0, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
   }
   return { root, colliders }
+}
+
+export function registerLevelQuests(quests: LevelQuest[] = []) {
+  const definitions: Record<string, QuestDef> = Object.fromEntries(quests.map(({ id, title, cat, desc, stages, outcomes, marker }) => [id, { title, cat, desc, stages, ...(outcomes ? { outcomes } : {}), ...(marker ? { marker: () => [marker[0], marker[1]] as [number, number] } : {}) }]))
+  return registerQuestDefinitions(definitions)
+}
+
+export interface EditorLevelTrigger {
+  id: string
+  scope: string
+  position: Vec3Tuple
+  behavior: LevelBehavior
+  radius: number
+  fired: boolean
+}
+
+/** Spawn authored behavior through native game systems to preserve AI, dialogue, interactions and collision. */
+export function spawnLevelBehaviors(document: LevelDocument, chunkKey = `editor-level:${document.name}`) {
+  const actors = []
+  const triggers: EditorLevelTrigger[] = []
+  for (const object of document.objects) {
+    const behavior = object.behavior
+    if (!behavior) continue
+    if (behavior.kind === 'trigger') {
+      triggers.push({ id: `${chunkKey}:${object.id}`, scope: document.name, position: [...object.position], behavior: { ...behavior }, radius: behavior.radius ?? 2.5, fired: false })
+      continue
+    }
+    const spec: Spec = {
+      id: `${chunkKey}:${object.id}`,
+      k: behavior.kind,
+      x: object.position[0],
+      y: object.position[1] - (behavior.kind === 'door' ? (behavior.height ?? 2.2) / 2 : behavior.kind === 'container' ? 0.6 * (behavior.scale ?? 1) : behavior.kind === 'terminal' ? 0.75 * (behavior.scale ?? 1) : behavior.kind === 'device' ? 0.65 * (behavior.scale ?? 1) : behavior.kind === 'lift' ? 0.15 : 0),
+      z: object.position[2],
+      name: object.name,
+      ry: object.rotation[1],
+      ...(behavior.kind === 'enemy' ? {
+        type: behavior.id, scale: behavior.scale ?? 1, hp: behavior.hp, raid: behavior.raid, alert: behavior.alert, wander: behavior.wander,
+        ...(behavior.patrol ? { patrol: behavior.patrol.map(([dx, dz]) => [object.position[0] + dx, object.position[2] + dz]) } : {}),
+      } : {}),
+      ...(behavior.kind === 'npc' ? { npc: behavior.id, scale: behavior.scale ?? 1, hp: behavior.hp, hostile: behavior.hostile, generic: behavior.generic, node: behavior.dialogueNode, dialogueText: behavior.dialogueText, dialogueGraph: behavior.dialogueGraph, npcProfile: behavior.npcProfile, npcLoot: behavior.npcLoot } : {}),
+      ...(behavior.kind === 'pickup' ? { item: behavior.id, n: behavior.amount ?? 1 } : {}),
+      ...(behavior.kind === 'prop' ? { type: behavior.id, kind: behavior.variant ?? 'rust', size: behavior.scale ?? 1 } : {}),
+      ...(behavior.kind === 'door' ? {
+        mode: behavior.doorMode ?? 'hinge', variant: behavior.doorVariant ?? 'human', swing: behavior.swing ?? 1,
+        w: behavior.width ?? 1.2, h: behavior.height ?? 2.2, defaultOpen: behavior.defaultOpen ?? false,
+        ...(behavior.locked ? { lock: { pick: behavior.lockDifficulty ?? 35, ...(behavior.keyItem ? { key: behavior.keyItem } : {}) } } : {}),
+      } : {}),
+      ...(behavior.kind === 'container' ? { loot: behavior.loot ?? [['f_ration', 1]], scale: behavior.scale ?? 1 } : {}),
+      ...(behavior.kind === 'terminal' ? { term: behavior.terminalDef ? `${chunkKey}:${object.id}` : behavior.id, termDef: behavior.terminalDef, scale: behavior.scale ?? 1 } : {}),
+      ...(behavior.kind === 'device' ? { dev: behavior.id, node: 'door', scale: behavior.scale ?? 1 } : {}),
+      ...(behavior.kind === 'lift' ? { y1: object.position[1] + (behavior.travel ?? 2.7) + 0.15, size: behavior.size ?? 2.4 } : {}),
+    }
+    if (behavior.kind === 'enemy' || behavior.kind === 'npc') {
+      const actor = behavior.kind === 'enemy' ? spawnEnemy(spec, chunkKey) : spawnNpc(spec, chunkKey)
+      if (actor) {
+        actor.yaw = object.rotation[1]
+        actor.prevYaw = actor.yaw
+        actors.push(actor)
+      }
+    } else spawnSpec(spec, chunkKey)
+  }
+  return { chunkKey, actors, triggers }
+}
+
+export function stepLevelTriggers(triggers: EditorLevelTrigger[], player: THREE.Vector3) {
+  for (const trigger of triggers) {
+    if (trigger.fired) continue
+    const [x, y, z] = trigger.position
+    if ((x - player.x) ** 2 + (y - player.y) ** 2 + (z - player.z) ** 2 > 2.5 ** 2) continue
+    const scopedFlag = (name: string) => `editor-level:${trigger.scope}:${name}`
+    if (trigger.behavior.requiresFlag && !flag(scopedFlag(trigger.behavior.requiresFlag))) continue
+    trigger.fired = true
+    if (trigger.behavior.id === 'message') G().note(trigger.behavior.text || 'Событие активировано', 'info')
+    else if (trigger.behavior.id === 'terminal' && trigger.behavior.target) useGame.setState({ terminal: { id: trigger.behavior.target } })
+    else if (trigger.behavior.id === 'heal') applyEffects([{ t: 'heal' }])
+    else if (trigger.behavior.id === 'set_flag' && trigger.behavior.flag) setFlag(scopedFlag(trigger.behavior.flag), true)
+    else if (trigger.behavior.id === 'quest_stage' && trigger.behavior.target && trigger.behavior.stage) advanceQuest(trigger.behavior.target, trigger.behavior.stage)
+    else if (trigger.behavior.id === 'effects' && trigger.behavior.effects) applyEffects(trigger.behavior.effects)
+  }
 }
 
 export function disposeLevelScene(scene: THREE.Scene, physics: Physics, built: ReturnType<typeof buildLevelScene>) {

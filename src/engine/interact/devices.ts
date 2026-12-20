@@ -16,11 +16,13 @@ import { vendingAction } from './device-actions/vending'
 // ───────────── устройства ─────────────
 export function spawnDevice(s: Spec, key: string, O: ReturnType<typeof objs>) {
   const { g, size } = deviceMesh(s.dev)
+  const scale = s.scale ?? 1
+  g.scale.setScalar(scale)
   g.position.set(s.x, s.y, s.z)
   g.rotation.y = s.ry
   X.scene.add(g)
   O.meshes.push(g)
-  O.cols.push(X.phys.staticBox(s.x, s.y + size[1] / 2, s.z, size[0] / 2, size[1] / 2, size[2] / 2, s.ry, { kind: 'static' }))
+  O.cols.push(X.phys.staticBox(s.x, s.y + size[1] * scale / 2, s.z, size[0] * scale / 2, size[1] * scale / 2, size[2] * scale / 2, s.ry, { kind: 'static' }))
   const st = G
   const confirm = { t: 0 }
   const need2 = (msg: string) => {
@@ -46,8 +48,8 @@ export function spawnDevice(s: Spec, key: string, O: ReturnType<typeof objs>) {
   addInteract(key, {
     id: 'dev:' + s.id,
     kind: 'device',
-    radius: Math.max(0.9, size[0] * 0.55),
-    pos: () => _p.set(s.x, s.y + size[1] * 0.6, s.z),
+    radius: Math.max(0.9, size[0] * scale * 0.55),
+    pos: () => _p.set(s.x, s.y + size[1] * scale * 0.6, s.z),
     prompt: d.prompt,
     act: d.act,
   })

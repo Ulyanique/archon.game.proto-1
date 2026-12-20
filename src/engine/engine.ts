@@ -38,7 +38,9 @@ import * as THREE from 'three'
 import { type Character } from '../game/rules'
 import { standardCharacter } from '../game/creation/default-character'
 import type { LevelDocument } from './level-editor/document'
-import { buildLevelScene, disposeLevelScene } from './level-editor/build-level'
+import { buildLevelScene, disposeLevelScene, registerLevelQuests, spawnLevelBehaviors, stepLevelTriggers, type EditorLevelTrigger } from './level-editor/build-level'
+import { applyLevelEnvironment } from './level-editor/environment'
+import { despawnChunk } from './interact'
 import { X } from './ctx'
 import { type TabId } from '../game/store'
 import { WorldEvents } from './events'
@@ -53,8 +55,10 @@ export class Engine {
   readonly chunkActivations = new ChunkActivationQueue()
   ready = false
   running = false
+  onLoadingProgress?: (progress: number, label: string) => void
   editorLevelDocument: LevelDocument | null = null
   private editorLevelCleanup: (() => void) | null = null
+  private editorLevelTriggers: EditorLevelTrigger[] = []
   last = 0
   acc = 0
   lamps: THREE.PointLight[] = []
@@ -145,6 +149,7 @@ export class Engine {
   clearEditorLevelScene() {
     this.editorLevelCleanup?.()
     this.editorLevelCleanup = null
+    this.editorLevelTriggers = []
   }
 
   clearEditorLevelPreview() {
@@ -153,8 +158,30 @@ export class Engine {
   }
 
   buildEditorLevelPreview(document: LevelDocument) {
-    const built = buildLevelScene(document, X.scene, X.phys)
-    this.editorLevelCleanup = () => disposeLevelScene(X.scene, X.phys, built)
+    const unregisterQuests = registerLevelQuests(document.quests)
+    const restoreEnvironment = applyLevelEnvironment(document.environment)
+    try {
+      const built = buildLevelScene(document, X.scene, X.phys)
+      const chunkKey = `editor-level:${document.name}`
+      this.editorLevelCleanup = () => {
+        despawnChunk(chunkKey)
+        disposeLevelScene(X.scene, X.phys, built)
+        unregisterQuests()
+        restoreEnvironment()
+      }
+    } catch (error) {
+      unregisterQuests()
+      restoreEnvironment()
+      throw error
+    }
+  }
+
+  spawnEditorLevelBehaviors(document: LevelDocument) {
+    this.editorLevelTriggers = spawnLevelBehaviors(document).triggers
+  }
+
+  stepEditorLevelTriggers() {
+    stepLevelTriggers(this.editorLevelTriggers, X.player.pos)
   }
 
   reset(p: { x: number; y: number; z: number; yaw: number; pitch: number }, propMods: Record<string, [number, number, number]>) {

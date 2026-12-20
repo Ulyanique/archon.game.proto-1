@@ -66,6 +66,36 @@ export interface Dialogue {
   nodes: Record<string, DNode>
 }
 
+/** Serializable branching dialogue authored in a level document. */
+export interface AuthoredDialogueChoice {
+  text: string
+  next?: string
+  partial?: string
+  fail?: string
+  end?: boolean
+  requiresFlag?: string
+  requiresItem?: string
+  requiresSkill?: { skill: SkillId; level: number }
+  requiresQuest?: { id: string; stage: string }
+  requiresMoney?: number
+  check?: { skill: SkillId; difficulty: number; id: string }
+  effects?: Eff[]
+  partialEffects?: Eff[]
+  failEffects?: Eff[]
+  setFlag?: string
+}
+
+export interface AuthoredDialogueNode {
+  text: string
+  speaker?: string
+  choices: AuthoredDialogueChoice[]
+}
+
+export interface AuthoredDialogue {
+  entry: string
+  nodes: Record<string, AuthoredDialogueNode>
+}
+
 export type NpcPoint = [number, number] | [number, number, number]
 
 // ───────────────────────────── NPC ─────────────────────────────

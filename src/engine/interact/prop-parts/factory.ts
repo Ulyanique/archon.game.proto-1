@@ -36,8 +36,9 @@ export function spawnProp(
   } else if (type === 'barrel') {
     explosive = kind === 'fuel' || (kind !== 'rad' && hash2(Math.floor(x), Math.floor(z), 3) < 0.28)
     const k = explosive ? 'fuel' : kind
-    desc = RAPIER.ColliderDesc.cylinder(0.45, 0.3).setDensity(220)
+    desc = RAPIER.ColliderDesc.cylinder(0.45 * size, 0.3 * size).setDensity(220)
     mesh = barrelMesh(k)
+    mesh.scale.multiplyScalar(size)
     if (explosive) hp = 45
   } else if (type === 'grenade') {
     desc = RAPIER.ColliderDesc.ball(0.07).setDensity(5000).setRestitution(0.45)

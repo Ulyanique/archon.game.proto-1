@@ -9,6 +9,9 @@ export { QUESTS } from './story/quests'
 export { SHOPS } from './story/shops'
 export { TERMINALS } from './story/terminals'
 export {
+  type AuthoredDialogue,
+  type AuthoredDialogueChoice,
+  type AuthoredDialogueNode,
   type Choice,
   type Cond,
   type DNode,

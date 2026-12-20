@@ -1,19 +1,21 @@
 import { rollCheck, SKILLS } from '../../rules'
 import { G, useGame } from '../../store'
-import { DIALOGUES, NPCS } from '../../story'
+import { NPCS } from '../../story'
 import { applyEffects } from '../effects'
 import { setFlag } from '../flags'
 import { gainXp } from '../progression'
 import { extraSkill } from '../skills'
 
-import { closeDialogue, nodeText } from './session'
+import { closeDialogue, dialogueForState, nodeText } from './session'
 
 export function chooseDialogue(idx: number) {
   const s = G()
   const dlg = s.dialogue
   if (!dlg) return
-  const d = DIALOGUES[dlg.npc]
+  const d = dialogueForState()
+  if (!d) return
   const node = d.nodes[dlg.node]
+  if (!node) return
   const c = node.c[idx]
   if (!c) return
   // история: реплика собеседника + наш ответ (нужно, чтобы перечитать разговор)
@@ -61,7 +63,7 @@ export function chooseDialogue(idx: number) {
     closeDialogue()
     return
   }
-  useGame.setState({ dialogue: { npc: dlg.npc, node: target, lastCheck, history } })
+  useGame.setState({ dialogue: { npc: dlg.npc, node: target, lastCheck, history, ...(dlg.customGraph ? { customGraph: dlg.customGraph } : {}), ...(dlg.displayName ? { displayName: dlg.displayName } : {}), ...(dlg.displayRole ? { displayRole: dlg.displayRole } : {}) } })
   applyEffects(nn.eff)
   if (c.end) closeDialogue()
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { engine } from '../../../engine/engine'
 import { applyEffects, extraSkill, setFlag, skillNow } from '../../../game/logic'
 import { rollCheck, SKILLS } from '../../../game/rules'
@@ -7,14 +7,16 @@ import { type TermDef, type TermEntry } from '../../../game/story'
 import { getTerm } from '../hacking'
 export function useTerminalController() {
   const id = useGame((s) => s.terminal!.id)
+  const custom = useGame((s) => s.terminal!.custom)
 
   const hacked = useGame((s) => s.hacked)
 
   const s = useGame()
 
-  const def = getTerm(id)
+  const def = getTerm(id, custom)
 
   const [sel, setSel] = useState<string | null>(def.entries[0]?.id ?? null)
+  useEffect(() => setSel(def.entries[0]?.id ?? null), [id, custom])
 
   const needHack = def.hack && !hacked[id]
 

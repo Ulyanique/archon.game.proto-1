@@ -7,6 +7,8 @@ import { _p, addInteract, objs, terminals } from './registry'
 
 export function spawnTerminal(s: Spec, key: string, O: ReturnType<typeof objs>) {
   const { g, screen, light } = terminalMesh()
+  const scale = s.scale ?? 1
+  g.scale.setScalar(scale)
   g.position.set(s.x, s.y, s.z)
   g.rotation.y = s.ry
   X.scene.add(g)
@@ -18,7 +20,7 @@ export function spawnTerminal(s: Spec, key: string, O: ReturnType<typeof objs>) 
     [0.92, 0.29, 0.4, 0.04, 0.2],
   ]) {
     O.cols.push(
-      X.phys.staticBox(s.x + Math.sin(s.ry) * z, s.y + y, s.z + Math.cos(s.ry) * z, hx, hy, hz, s.ry, {
+      X.phys.staticBox(s.x + Math.sin(s.ry) * z * scale, s.y + y * scale, s.z + Math.cos(s.ry) * z * scale, hx * scale, hy * scale, hz * scale, s.ry, {
         kind: 'static',
         surface: 'metal',
       }),
@@ -28,12 +30,12 @@ export function spawnTerminal(s: Spec, key: string, O: ReturnType<typeof objs>) 
   addInteract(key, {
     id: s.id,
     kind: 'terminal',
-    radius: 0.8,
-    pos: () => _p.set(s.x, s.y + 0.9, s.z),
+    radius: 0.8 * scale,
+    pos: () => _p.set(s.x, s.y + 0.9 * scale, s.z),
     prompt: () => 'Использовать терминал',
     act: () => {
       audio.sfx('term')
-      useGame.setState({ terminal: { id: s.term } })
+      useGame.setState({ terminal: { id: s.term, ...(s.termDef ? { custom: s.termDef } : {}) } })
     },
   })
 }

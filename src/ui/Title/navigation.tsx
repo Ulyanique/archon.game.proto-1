@@ -72,8 +72,8 @@ export function Navigation({ ctx }: { ctx: TitleViewState }) {
           <MenuRow
             i={6}
             hotkey="E"
-            label="Редактор уровней"
-            hint="Открыть 3D-редактор сцен и сохранять уровни в репозиторий"
+            label="Редактор ARCHON"
+            hint="Открыть рабочую среду сцен и моделей без выхода из игры"
             focused={sel === 6}
             onFocus={() => setSel(6)}
             onClick={rows[6].act}

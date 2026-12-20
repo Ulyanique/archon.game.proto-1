@@ -1,5 +1,6 @@
 import { PROC_LOGS, TERMINALS, type TermDef } from '../../../game/story'
-export function getTerm(id: string): TermDef {
+export function getTerm(id: string, custom?: TermDef): TermDef {
+  if (custom) return custom
   if (TERMINALS[id]) return TERMINALS[id]
   if (id.startsWith('proc:')) {
     const [, a, b] = id.split(':').map(Number) as any

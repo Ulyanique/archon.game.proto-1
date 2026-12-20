@@ -1,4 +1,5 @@
 import { type Character } from '../rules'
+import { type Dialogue, type TermDef } from '../story'
 
 export type TabId =
   | 'character'
@@ -63,6 +64,10 @@ export interface DialogueState {
   npc: string
   node: string
   lastCheck?: string
+  custom?: { speaker: string; text: string }
+  customGraph?: Dialogue
+  displayName?: string
+  displayRole?: string
   /** история реплик текущего разговора */ history?: { name: string; text: string }[]
 }
 
@@ -78,7 +83,7 @@ export interface GameState {
   menu: TabId | null
   paused: boolean
   dialogue: DialogueState | null
-  terminal: { id: string } | null
+  terminal: { id: string; custom?: TermDef } | null
   shop: ShopState | null
   /** открыта доска работ */
   jobsOpen: boolean

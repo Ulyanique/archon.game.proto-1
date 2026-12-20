@@ -10,6 +10,7 @@ import { Title } from './ui/Title'
 import { isLevelDocument } from './engine/level-editor/document'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
+import { LoadingOverlay } from './ui/LoadingOverlay'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
 
 let started = false
@@ -27,8 +28,24 @@ export default function App() {
   const ref = useRef<HTMLCanvasElement>(null)
   const editorPreviewStarted = useRef(false)
   const [ready, setReady] = useState(false)
+  const [loading, setLoading] = useState({ visible: true, leaving: false, progress: 0, label: 'Подготовка ARCHON' })
+  const [editorOpen, setEditorOpen] = useState(false)
+  const loadingStartedAt = useRef(0)
   const [err, setErr] = useState<string | null>(null)
   const [swUpdate, setSwUpdate] = useState<SwUpdateHandle | null>(null)
+  const reportLoading = (progress: number, label: string, complete = false) => {
+    setLoading((previous) => ({ visible: true, leaving: false, progress: Math.max(previous.progress, progress), label }))
+    if (window.parent !== window) window.parent.postMessage({ channel: 'archon-loading', progress, label, complete }, window.location.origin)
+  }
+  const finishLoading = () => {
+    reportLoading(100, 'Готово', true)
+    setLoading((previous) => ({ ...previous, progress: 100, label: 'Готово', leaving: true }))
+    window.setTimeout(() => setLoading((previous) => ({ ...previous, visible: false })), 300)
+  }
+  const ensureLoadingMinimum = async (duration = 550) => {
+    const remaining = duration - (performance.now() - loadingStartedAt.current)
+    if (remaining > 0) await new Promise((resolve) => window.setTimeout(resolve, remaining))
+  }
   // Только сессионные поля: иначе весь App перерендерился бы на каждый тик
   // HUD (pose/radar/threat 10–20 Гц). Остальное дерево подписано само.
   const { screen, menu, dialogue, shop, terminal, jobsOpen, homeUi, paused, gameOver } = useGame(
@@ -50,7 +67,21 @@ export default function App() {
   useEffect(() => {
     if (!ref.current || started) return
     started = true
-    engine.init(ref.current).then(() => setReady(true)).catch((e) => { console.error(e); setErr(String(e?.message ?? e)) })
+    loadingStartedAt.current = performance.now()
+    const onProgress = (progress: number, label: string) => reportLoading(progress, label)
+    engine.onLoadingProgress = onProgress
+    reportLoading(2, 'Подготовка графического контекста')
+    void (async () => {
+      try {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        await engine.init(ref.current!)
+        setReady(true)
+        const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview')
+        if (!isEditorPreview) { await ensureLoadingMinimum(); finishLoading() }
+      } catch (e) {
+        console.error(e); setErr(e instanceof Error ? e.message : String(e)); await ensureLoadingMinimum(350); finishLoading()
+      }
+    })()
     registerServiceWorker((handle) => {
       setSwUpdate(handle)
       useGame.getState().note('Доступна новая версия игры — обновите при удобном случае', 'warn')
@@ -63,15 +94,54 @@ export default function App() {
     editorPreviewStarted.current = true
     void (async () => {
       try {
+        reportLoading(94, 'Проверка документа уровня')
         const response = await fetch(`/__level-editor/api/level?name=${encodeURIComponent(levelName)}`)
         const payload = await response.json() as { document?: unknown; error?: string }
         if (!response.ok || !isLevelDocument(payload.document)) throw new Error(payload.error ?? 'Некорректный файл уровня')
+        reportLoading(97, 'Подготовка физики и геометрии уровня')
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         engine.startEditorLevel(payload.document)
+        reportLoading(99, 'Первый кадр готов')
+        await ensureLoadingMinimum(650)
+        finishLoading()
       } catch (error) {
         useGame.getState().note(`Не удалось открыть тест уровня: ${error instanceof Error ? error.message : 'ошибка загрузки'}`, 'bad')
+        reportLoading(100, 'Не удалось загрузить уровень')
+        await ensureLoadingMinimum(450)
+        finishLoading()
       }
     })()
   }, [ready])
+  useEffect(() => {
+    const suspendGameAudio = (suspend: boolean) => {
+      void import('./engine/audio').then(({ audio }) => audio.suspend(suspend))
+    }
+    const closeEditor = () => { setEditorOpen(false); suspendGameAudio(false) }
+    const openEditor = () => { setEditorOpen(true); suspendGameAudio(true) }
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin === window.location.origin && event.data?.channel === 'archon-editor-exit') closeEditor()
+    }
+    window.addEventListener('archon:open-editor', openEditor)
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('archon:open-editor', openEditor)
+      window.removeEventListener('message', onMessage)
+    }
+  }, [])
+  useEffect(() => {
+    const onStart = (event: Event) => {
+      const detail = (event as CustomEvent<{ label?: string }>).detail
+      loadingStartedAt.current = performance.now()
+      setLoading({ visible: true, leaving: false, progress: 82, label: detail?.label ?? 'Подготовка игрового мира' })
+    }
+    const onFinish = () => finishLoading()
+    window.addEventListener('archon:loading-start', onStart)
+    window.addEventListener('archon:loading-finish', onFinish)
+    return () => {
+      window.removeEventListener('archon:loading-start', onStart)
+      window.removeEventListener('archon:loading-finish', onFinish)
+    }
+  }, [])
   useEffect(() => watchReducedMotion(), [])
   // Масштаб интерфейса: Tailwind задает размеры в rem, поэтому меняем базовый
   // размер шрифта документа — панели и кнопки растут вместе с ним.
@@ -135,6 +205,12 @@ export default function App() {
         )}
         {err && <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center text-center p-8"><div><div className="text-red-500 text-xl mb-2">Не удалось запустить движок</div><div className="text-stone-400 text-sm">{err}</div><div className="text-stone-500 text-xs mt-3">Проверьте поддержку WebGL2 и WebAssembly в браузере.</div></div></div>}
       </ErrorBoundary>
+      {editorOpen && (
+        <section className="fixed inset-0 z-[90] bg-[#0d1116]" aria-label="Редактор ARCHON">
+          <iframe title="Редактор ARCHON" src="/tools/level-editor.html" allow="fullscreen; gamepad" className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]" />
+        </section>
+      )}
+      {loading.visible && <LoadingOverlay progress={loading.progress} label={loading.label} leaving={loading.leaving} />}
     </div>
   )
 }

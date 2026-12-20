@@ -30,13 +30,13 @@ export function DialogueUI() {
   })
   if (!dlg || !node) return null
   const npc = NPCS[dlg.npc]
-  const name = node.who ?? npc?.name ?? dlg.npc
+  const name = node.who ?? dlg.displayName ?? npc?.name ?? dlg.npc
   return (
     <div ref={card} className="fixed inset-x-0 bottom-0 flex justify-center pointer-events-auto p-4 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-24">
       <div className="panel w-full max-w-4xl p-4">
         <div className="flex items-baseline gap-3 mb-2">
           <div className="text-xl text-amber-300">{name}</div>
-          {npc && <div className="text-xs text-stone-500 uppercase tracking-widest">{npc.role}</div>}
+          {(dlg.displayRole || npc?.role) && <div className="text-xs text-stone-500 uppercase tracking-widest">{dlg.displayRole ?? npc?.role}</div>}
         </div>
         {dlg.lastCheck && <div className="text-[11px] text-sky-300 mb-1 font-mono">{dlg.lastCheck}</div>}
         {hist.length > 0 && (

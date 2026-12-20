@@ -3,8 +3,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import type { KitKind } from '../src/engine/kit-contract'
 import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
-import { isLevelDocument, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
-import type { EditorModel, LevelDocument, LevelObject, Vec3Tuple } from '../src/engine/level-editor/document'
+import { isLevelDocument, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
+import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
+import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type TermDef, type TermEntry } from '../src/game/story'
+import { ENEMIES, ITEMS } from '../src/game/data'
+import { DIALOGUES } from '../src/game/story'
+import { FACTIONS, SKILLS } from '../src/game/rules'
 
 const KIT_MODELS: KitKind[] = [
   'workbench', 'partsBin', 'cableTray', 'flue', 'bench', 'civicBench', 'pallet', 'supplyStack',
@@ -12,7 +16,70 @@ const KIT_MODELS: KitKind[] = [
   'streetLamp', 'planter', 'bin', 'marketStall', 'waitingCanopy', 'tree', 'poplar', 'downpipe', 'drainChannel', 'roadsideRubble',
   'sign-workshop', 'sign-clinic', 'sign-admin', 'sign-market', 'sign-bar', 'sign-gate', 'sign-residential',
 ]
+const ENEMY_OPTIONS: Array<[string, string]> = [
+  ['raider', 'Налётчик'], ['raider_heavy', 'Тяжёлый налётчик'], ['sentry', 'Часовой'], ['walker', 'Шагоход'],
+  ['turret', 'Турель'], ['sniper_cult', 'Культист-снайпер'], ['swarm', 'Рой'], ['keeper', 'Хранитель'], ['echo', 'Эхо'], ['hound', 'Гончая'],
+]
+const ITEM_OPTIONS: Array<[string, string]> = Object.entries(ITEMS).map(([id, item]) => [id, item.name])
+const EFFECT_TYPES: Array<[Eff['t'], string]> = [
+  ['flag', 'Установить флаг'], ['give', 'Выдать предмет'], ['take', 'Забрать предмет'], ['money', 'Кредиты'], ['xp', 'Опыт'],
+  ['rep', 'Репутация фракции'], ['quest', 'Перевести квест на этап'], ['done', 'Завершить квест'], ['approval', 'Одобрение Киры'],
+  ['recruit', 'Присоединить Киру'], ['dismiss', 'Отпустить Киру'], ['shop', 'Открыть торговлю'], ['msg', 'Показать сообщение'],
+  ['lore', 'Открыть запись лора'], ['hostile', 'Сделать NPC враждебным'], ['power', 'Установить питание'], ['econ', 'Изменить запасы'],
+  ['heal', 'Полностью вылечить'], ['terminal', 'Открыть терминал'], ['secret', 'Засчитать секрет'], ['peace', 'Установить мир с машинами'],
+]
+function defaultEffect(type: Eff['t']): Eff {
+  const firstItem = ITEM_OPTIONS[0]?.[0] ?? 'f_ration'
+  const questDefs = questCatalog()
+  const firstQuest = Object.keys(questDefs)[0]
+  const firstStage = Object.keys(questDefs[firstQuest].stages)[0]
+  switch (type) {
+    case 'flag': return { t: type, k: 'new_flag', v: true }
+    case 'give': case 'take': return { t: type, id: firstItem, n: 1 }
+    case 'money': case 'xp': case 'approval': return { t: type, n: 1 }
+    case 'rep': return { t: type, f: FACTIONS[0].id, n: 1 }
+    case 'quest': return { t: type, id: firstQuest, stage: firstStage }
+    case 'done': return { t: type, id: firstQuest, outcome: 'completed' }
+    case 'recruit': case 'dismiss': case 'heal': case 'secret': case 'peace': return { t: type }
+    case 'shop': return { t: type, id: Object.keys(SHOPS)[0] }
+    case 'msg': return { t: type, text: 'Сообщение игроку' }
+    case 'lore': return { t: type, id: Object.keys(LORE)[0] }
+    case 'hostile': return { t: type, npc: Object.keys(NPCS)[0] }
+    case 'power': return { t: type, v: 1 }
+    case 'econ': return { t: type, res: 'energy', n: 1 }
+    case 'terminal': return { t: type, id: Object.keys(TERMINALS)[0] }
+  }
+}
+function effectFieldOptions(effect: Eff, key: string): Array<[string, string]> | null {
+  if (effect.t === 'flag' && key === 'v') return [['true', 'Включить'], ['false', 'Выключить']]
+  if (key === 'f') return FACTIONS.map((faction) => [faction.id, faction.name])
+  if (key === 'npc' && effect.t === 'hostile') return Object.entries(NPCS).map(([id, npc]) => [id, npc.name])
+  if (key === 'res' && effect.t === 'econ') return [['energy', 'Энергия'], ['food', 'Еда'], ['water', 'Вода'], ['metal', 'Металл'], ['electronics', 'Электроника'], ['medical', 'Медицина']]
+  if (key !== 'id') return null
+  if (effect.t === 'give' || effect.t === 'take') return ITEM_OPTIONS
+  if (effect.t === 'quest' || effect.t === 'done') return Object.entries(questCatalog()).map(([id, quest]) => [id, `${quest.cat} · ${quest.title}`])
+  if (effect.t === 'shop') return Object.entries(SHOPS).map(([id, shop]) => [id, shop.name])
+  if (effect.t === 'lore') return Object.entries(LORE).map(([id, entry]) => [id, entry.title])
+  if (effect.t === 'terminal') return Object.entries(TERMINALS).map(([id, terminal]) => [id, terminal.title])
+  return null
+}
+const EFFECT_FIELD_LABELS: Record<string, string> = { t: 'Тип', k: 'Ключ флага', v: 'Значение', id: 'Каталог', n: 'Количество', f: 'Фракция', stage: 'Этап квеста', outcome: 'Исход', text: 'Текст', npc: 'NPC', res: 'Ресурс' }
+const INTERACTIVE_OPTIONS: Record<'prop' | 'door' | 'container' | 'terminal' | 'device' | 'lift' | 'trigger', Array<[string, string]>> = {
+  prop: [['crate', 'Физический ящик'], ['barrel', 'Физическая бочка']],
+  door: [['hinged', 'Дверь на петлях']],
+  container: [['supply', 'Ящик припасов']],
+  terminal: [['admin', 'Административный'], ['church', 'Церковный'], ['raider', 'Рейдерский'], ['gen', 'Генераторный'], ['archive_door', 'Шлюзовой'], ['archive_main', 'Главный архив'], ['relay', 'Ретранслятор'], ['mine_board', 'Доска шахты'], ['mine_record', 'Запись шахты'], ['residential_log', 'Журнал жилого сектора'], ['home_order', 'Заказ для дома']],
+  device: [['generator', 'Генератор'], ['jobs', 'Доска работ'], ['vending', 'Торговый автомат'], ['medstation', 'Медстанция'], ['intercom', 'Переговорное устройство'], ['breaker_ext', 'Внешний щит'], ['breaker_main', 'Главный рубильник'], ['router', 'Маршрутизатор питания']],
+  lift: [['cargo', 'Грузовой подъёмник']],
+  trigger: [['message', 'Показать сообщение'], ['terminal', 'Открыть терминал'], ['heal', 'Восстановить здоровье'], ['set_flag', 'Установить флаг уровня'], ['quest_stage', 'Обновить этап квеста'], ['effects', 'Выполнить игровые эффекты']],
+}
+const NPC_OPTIONS: Array<[string, string]> = [
+  ['bollard', 'Сержант Боллард'], ['crowe', 'Ф. Кроув'], ['talia', 'Талия Рейн'], ['oskar', 'Оскар Дубль'],
+  ['mama', 'Мама Шов'], ['nul', 'Брат Нуль'], ['max', 'Макс «Почтальон»'], ['op4', 'ОП-4'], ['kira', 'Кира'],
+  ['nails', 'Гвоздь'], ['ivonne', 'Ивонн'], ['tim', 'Рабочий Тим'], ['ruth', 'Старуха Рут'], ['dash', 'Дэш'], ['marta', 'Марта'], ['yan', 'Ян'],
+]
 const MODEL_LABELS: Record<string, string> = {
+  barrel: 'Бочка', crate: 'Ящик', pointLight: 'Точечный свет', spotLight: 'Прожектор',
   box: 'Коробка', cylinder: 'Цилиндр', sphere: 'Сфера', workbench: 'Верстак', partsBin: 'Ящик деталей',
   cableTray: 'Кабельный лоток', flue: 'Воздуховод', bench: 'Скамья', civicBench: 'Скамья убежища',
   pallet: 'Поддон', supplyStack: 'Ящики пайков', medicalCabinet: 'Медшкаф', medicalBed: 'Медкровать',
@@ -24,6 +91,9 @@ const MODEL_LABELS: Record<string, string> = {
   'sign-bar': 'Табличка бара', 'sign-gate': 'Табличка ворот', 'sign-residential': 'Табличка жилого дома',
 }
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
+const assetBrowser = document.querySelector<HTMLDivElement>('#asset-browser')!
+const assetSearch = document.querySelector<HTMLInputElement>('#asset-search')!
+const assetCategory = document.querySelector<HTMLSelectElement>('#asset-category')!
 const listElement = document.querySelector<HTMLDivElement>('#object-list')!
 const inspectorElement = document.querySelector<HTMLDivElement>('#inspector-content')!
 const levelSelect = document.querySelector<HTMLSelectElement>('#levels')!
@@ -31,10 +101,18 @@ const levelName = document.querySelector<HTMLInputElement>('#level-name')!
 const saveState = document.querySelector<HTMLSpanElement>('#save-state')!
 const viewport = document.querySelector<HTMLDivElement>('#viewport')!
 const spawnFields = document.querySelector<HTMLDivElement>('#spawn-fields')!
+const environmentEditorElement = document.querySelector<HTMLDivElement>('#environment-editor')!
+const startStateEditorElement = document.querySelector<HTMLDivElement>('#start-state-editor')!
+const audioEditorElement = document.querySelector<HTMLDivElement>('#audio-editor')!
+const materialEditorElement = document.querySelector<HTMLDivElement>('#material-editor')!
+const questEditorElement = document.querySelector<HTMLDivElement>('#quest-editor')!
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color('#252b29')
-scene.fog = new THREE.Fog('#252b29', 35, 120)
+const defaultEditorBackground = new THREE.Color('#252b29')
+const defaultEditorFog = new THREE.Fog('#252b29', 35, 120)
+const previewFog = new THREE.FogExp2('#9a9384', 0.0046)
+scene.background = defaultEditorBackground.clone()
+scene.fog = defaultEditorFog
 const camera = new THREE.PerspectiveCamera(52, 1, 0.05, 500)
 camera.position.set(12, 10, 14)
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -67,7 +145,10 @@ const grid = new THREE.GridHelper(100, 100, '#8e9165', '#424d47')
 scene.add(grid)
 const axes = new THREE.AxesHelper(1.2)
 scene.add(axes)
-scene.add(new THREE.HemisphereLight('#e4e8dc', '#48524d', 2.0))
+const hemi = new THREE.HemisphereLight('#e4e8dc', '#48524d', 2.0)
+scene.add(hemi)
+const ambient = new THREE.AmbientLight('#9fb0c0', 0.3)
+scene.add(ambient)
 const sun = new THREE.DirectionalLight('#fff0d1', 3.0)
 sun.position.set(-8, 18, 9)
 sun.castShadow = true
@@ -93,32 +174,99 @@ spawnMarker.name = 'editor:player-spawn-marker'
 const spawnRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 32), new THREE.MeshStandardMaterial({ color: '#e5ae4c', emissive: '#b37520', emissiveIntensity: 0.7 }))
 spawnRing.rotation.x = Math.PI / 2
 const spawnArrow = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 8), new THREE.MeshStandardMaterial({ color: '#f0cf7b', emissive: '#ce9a34', emissiveIntensity: 0.55 }))
-spawnArrow.position.y = 0.22
+spawnArrow.rotation.x = -Math.PI / 2
+spawnArrow.position.set(0, 0.16, -0.22)
 spawnMarker.add(spawnRing, spawnArrow)
 scene.add(spawnMarker)
 
 let documentState: LevelDocument = { version: 1, name: 'starter-bunker', spawn: [0, 0, 0], objects: [] }
+function questCatalog() {
+  return { ...QUESTS, ...Object.fromEntries((documentState.quests ?? []).map((quest) => [quest.id, quest])) }
+}
+let selectedQuestId: string | null = null
+let selectedMaterialId: string | null = null
 let selectedId: string | null = null
+let activeTool: 'translate' | 'rotate' | 'scale' = 'translate'
 let dirty = false
 let idCounter = 1
 const roots = new Map<string, THREE.Group>()
 const undoStack: LevelDocument[] = []
 const redoStack: LevelDocument[] = []
 
-const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS]
+const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight']
 for (const model of modelOptions) {
   const option = document.createElement('option')
   option.value = model
   option.textContent = MODEL_LABELS[model] ?? model
   modelPicker.append(option)
 }
+function modelCategory(model: EditorModel): string {
+  if (PRIMITIVE_MODELS.includes(model as typeof PRIMITIVE_MODELS[number])) return 'primitive'
+  if (model === 'pointLight' || model === 'spotLight') return 'light'
+  if (model === 'barrel' || model === 'crate') return 'props'
+  return 'kit'
+}
+function renderAssetBrowser() {
+  const query = assetSearch.value.trim().toLocaleLowerCase('ru')
+  const category = assetCategory.value
+  const filtered = modelOptions.filter((model) => {
+    const label = MODEL_LABELS[model] ?? model
+    return (category === 'all' || modelCategory(model) === category) && `${label} ${model}`.toLocaleLowerCase('ru').includes(query)
+  })
+  assetBrowser.replaceChildren()
+  const count = document.querySelector<HTMLElement>('#asset-count')
+  if (count) count.textContent = String(filtered.length)
+  for (const model of filtered) {
+    const item = document.createElement('button')
+    item.type = 'button'; item.className = `asset-card${modelPicker.value === model ? ' selected' : ''}`; item.draggable = true
+    item.setAttribute('aria-label', `${MODEL_LABELS[model] ?? model}, перетащить в сцену`)
+    item.dataset.model = model
+    const icon = document.createElement('span'); icon.className = `asset-icon asset-icon-${modelCategory(model)}`
+    icon.textContent = model === 'pointLight' ? '✦' : model === 'spotLight' ? '◉' : model === 'box' ? '▧' : model === 'cylinder' ? '◍' : model === 'sphere' ? '●' : '⬡'
+    const name = document.createElement('span'); name.className = 'asset-name'; name.textContent = MODEL_LABELS[model] ?? model
+    const type = document.createElement('small'); type.textContent = model
+    item.append(icon, name, type)
+    item.addEventListener('click', () => { modelPicker.value = model; renderAssetBrowser() })
+    item.addEventListener('dblclick', () => addModel(model))
+    item.addEventListener('dragstart', (event) => { event.dataTransfer?.setData('application/x-archon-model', model); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy' })
+    assetBrowser.append(item)
+  }
+  if (!filtered.length) { const empty = document.createElement('div'); empty.className = 'asset-empty'; empty.textContent = 'Ничего не найдено'; assetBrowser.append(empty) }
+}
+assetSearch.addEventListener('input', renderAssetBrowser)
+assetCategory.addEventListener('change', renderAssetBrowser)
+modelPicker.addEventListener('change', renderAssetBrowser)
+renderAssetBrowser()
 
 function setStatus(message: string, error = false) {
   saveState.textContent = message
   saveState.style.color = error ? '#e49a83' : '#a5b7a4'
 }
+function updateEditorStatus() {
+  const object = documentState.objects.find((item) => item.id === selectedId)
+  const selection = document.querySelector<HTMLElement>('#status-selection')
+  const tool = document.querySelector<HTMLElement>('#status-tool')
+  const transformStatus = document.querySelector<HTMLElement>('#status-transform')
+  const count = document.querySelector<HTMLElement>('#status-object-count')
+  if (selection) selection.textContent = object ? `${object.name} · ${MODEL_LABELS[object.model] ?? object.model} · ${object.id}` : 'ничего не выбрано'
+  if (tool) tool.textContent = ({ translate: 'Перемещение · W', rotate: 'Вращение · E', scale: 'Масштаб · R' } as const)[activeTool]
+  if (transformStatus) {
+    const vec = (values: Vec3Tuple) => values.map((value) => Number(value).toFixed(2)).join('  ')
+    transformStatus.textContent = object ? `P ${vec(object.position)} · R ${vec(object.rotation)} · S ${vec(object.scale)}` : 'P 0.00  0.00  0.00'
+    transformStatus.title = object ? `Позиция ${object.position.join(', ')} · Поворот ${object.rotation.join(', ')} · Масштаб ${object.scale.join(', ')}` : ''
+  }
+  if (count) {
+    const n = documentState.objects.length
+    count.textContent = `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'объект' : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? 'объекта' : 'объектов'}`
+  }
+}
+function setToolMode(mode: 'translate' | 'rotate' | 'scale') {
+  activeTool = mode
+  transform.setMode(mode)
+  updateEditorStatus()
+}
 function copyDocument(doc = documentState): LevelDocument { return JSON.parse(JSON.stringify(doc)) as LevelDocument }
-function changed() { dirty = true; setStatus('Есть несохранённые изменения') }
+function changed() { dirty = true; setStatus('Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor() }
 function pushUndo() {
   undoStack.push(copyDocument())
   if (undoStack.length > 60) undoStack.shift()
@@ -128,8 +276,13 @@ function pushUndo() {
 function updateHistoryButtons() {
   ;(document.querySelector<HTMLButtonElement>('#undo')!).disabled = undoStack.length === 0
   ;(document.querySelector<HTMLButtonElement>('#redo')!).disabled = redoStack.length === 0
+  document.querySelectorAll<HTMLButtonElement>('[data-command="undo"]').forEach((button) => { button.disabled = undoStack.length === 0 })
+  document.querySelectorAll<HTMLButtonElement>('[data-command="redo"]').forEach((button) => { button.disabled = redoStack.length === 0 })
 }
-function updateSpawnMarker() { spawnMarker.position.set(documentState.spawn[0], documentState.spawn[1] + 0.08, documentState.spawn[2]) }
+function updateSpawnMarker() {
+  spawnMarker.position.set(documentState.spawn[0], documentState.spawn[1] + 0.08, documentState.spawn[2])
+  spawnMarker.rotation.y = (documentState.spawnYaw ?? 0) * Math.PI / 180
+}
 function renderSpawnFields() {
   spawnFields.replaceChildren()
   const values = document.createElement('div'); values.className = 'triplet'
@@ -143,7 +296,264 @@ function renderSpawnFields() {
     values.append(input)
   })
   spawnFields.append(values)
+  const yaw = document.createElement('input'); yaw.type = 'number'; yaw.min = '-360'; yaw.max = '360'; yaw.step = '1'; yaw.value = String(documentState.spawnYaw ?? 0); yaw.title = 'Направление взгляда игрока в градусах'
+  yaw.addEventListener('change', () => {
+    const next = Number(yaw.value)
+    if (!Number.isFinite(next) || next < -360 || next > 360) { yaw.value = String(documentState.spawnYaw ?? 0); return }
+    pushUndo(); documentState.spawnYaw = next; updateSpawnMarker(); changed()
+  })
+  spawnFields.append(field('Направление °', yaw))
   updateSpawnMarker()
+}
+const START_STATE_FIELDS: Array<{ key: keyof LevelStartState; label: string; min: number; max: number; step: number }> = [
+  { key: 'time', label: 'Время суток · ч', min: 0, max: 24, step: 0.1 },
+  { key: 'power', label: 'Запас энергии · 0–1', min: 0, max: 1, step: 0.05 },
+  { key: 'radiation', label: 'Радиация игрока · 0–100', min: 0, max: 100, step: 1 },
+]
+function renderStartStateEditor() {
+  startStateEditorElement.replaceChildren()
+  for (const descriptor of START_STATE_FIELDS) {
+    const input = document.createElement('input'); input.type = 'number'; input.min = String(descriptor.min); input.max = String(descriptor.max); input.step = String(descriptor.step)
+    const value = documentState.startState?.[descriptor.key]
+    input.value = value === undefined ? '' : String(value); input.placeholder = 'игровое значение'
+    input.addEventListener('change', () => {
+      const raw = input.value.trim()
+      const next = raw === '' ? undefined : Number(raw)
+      if (next !== undefined && (!Number.isFinite(next) || next < descriptor.min || next > descriptor.max)) {
+        setStatus(`${descriptor.label}: значение от ${descriptor.min} до ${descriptor.max}`, true)
+        input.value = value === undefined ? '' : String(value)
+        return
+      }
+      if (next === value) return
+      pushUndo()
+      const startState = { ...documentState.startState }
+      if (next === undefined) delete startState[descriptor.key]
+      else startState[descriptor.key] = next
+      documentState.startState = Object.keys(startState).length ? startState : undefined
+      changed()
+    })
+    startStateEditorElement.append(field(descriptor.label, input))
+  }
+  const note = document.createElement('div'); note.className = 'small'; note.textContent = 'Пустые поля сохраняют значения новой игры по умолчанию.'
+  startStateEditorElement.append(note)
+}
+const ENVIRONMENT_FIELDS: Array<{ key: keyof LevelEnvironment; label: string; kind: 'color' | 'number'; fallback?: string; min?: number; max?: number; step?: number }> = [
+  { key: 'fogColor', label: 'Цвет тумана', kind: 'color', fallback: '#9a9384' },
+  { key: 'fogDensity', label: 'Плотность тумана', kind: 'number', min: 0, max: 0.05, step: 0.001 },
+  { key: 'ambientColor', label: 'Цвет ambient', kind: 'color', fallback: '#9fb0c0' },
+  { key: 'ambientIntensity', label: 'Сила ambient', kind: 'number', min: 0, max: 10, step: 0.1 },
+  { key: 'sunColor', label: 'Цвет солнца', kind: 'color', fallback: '#fff0d1' },
+  { key: 'sunIntensity', label: 'Сила солнца', kind: 'number', min: 0, max: 10, step: 0.1 },
+  { key: 'hemiColor', label: 'Цвет неба', kind: 'color', fallback: '#e4e8dc' },
+  { key: 'groundColor', label: 'Цвет земли', kind: 'color', fallback: '#48524d' },
+  { key: 'hemiIntensity', label: 'Сила hemi', kind: 'number', min: 0, max: 10, step: 0.1 },
+]
+function applyEnvironmentPreview() {
+  const environment = documentState.environment ?? {}
+  if (environment.fogColor !== undefined || environment.fogDensity !== undefined) {
+    previewFog.color.set(environment.fogColor ?? '#9a9384')
+    previewFog.density = environment.fogDensity ?? 0.0046
+    scene.fog = previewFog
+    scene.background = new THREE.Color(environment.fogColor ?? '#9a9384')
+  } else {
+    scene.fog = defaultEditorFog
+    scene.background = defaultEditorBackground.clone()
+  }
+  ambient.color.set(environment.ambientColor ?? '#9fb0c0')
+  ambient.intensity = environment.ambientIntensity ?? 0.3
+  sun.color.set(environment.sunColor ?? '#fff0d1')
+  sun.intensity = environment.sunIntensity ?? 3.0
+  hemi.color.set(environment.hemiColor ?? '#e4e8dc')
+  hemi.groundColor.set(environment.groundColor ?? '#48524d')
+  hemi.intensity = environment.hemiIntensity ?? 2.0
+}
+function renderEnvironmentEditor() {
+  if (!environmentEditorElement) return
+  applyEnvironmentPreview()
+  environmentEditorElement.replaceChildren()
+  for (const descriptor of ENVIRONMENT_FIELDS) {
+    const input = document.createElement('input')
+    input.type = descriptor.kind === 'color' ? 'color' : 'number'
+    input.placeholder = descriptor.kind === 'number' ? 'по умолчанию' : ''
+    input.setAttribute('aria-label', descriptor.label)
+    if (descriptor.kind === 'color') { input.style.height = '34px'; input.style.padding = '3px' }
+    if (descriptor.kind === 'number') {
+      input.min = String(descriptor.min); input.max = String(descriptor.max); input.step = String(descriptor.step)
+    }
+    const value = documentState.environment?.[descriptor.key]
+    input.value = value === undefined ? descriptor.fallback ?? '' : String(value)
+    input.addEventListener('change', () => {
+      const raw = input.value.trim()
+      let next: string | number | undefined
+      if (raw) {
+        if (descriptor.kind === 'color') {
+          if (!/^#[0-9a-fA-F]{6}$/.test(raw)) { setStatus(`${descriptor.label}: используйте формат #RRGGBB`, true); input.value = String(value ?? descriptor.fallback ?? ''); return }
+          next = raw
+        } else {
+          next = Number(raw)
+          if (!Number.isFinite(next) || next < descriptor.min! || next > descriptor.max!) { setStatus(`${descriptor.label}: значение от ${descriptor.min} до ${descriptor.max}`, true); input.value = String(value ?? ''); return }
+        }
+      }
+      pushUndo()
+      const environment = { ...documentState.environment }
+      if (next === undefined) delete environment[descriptor.key]
+      else Object.assign(environment, { [descriptor.key]: next })
+      documentState.environment = Object.keys(environment).length ? environment : undefined
+      changed()
+    })
+    const label = document.createElement('span'); label.textContent = descriptor.label
+    const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = '↺'; reset.title = 'Сбросить переопределение'; reset.setAttribute('aria-label', `Сбросить: ${descriptor.label}`)
+    reset.disabled = value === undefined
+    reset.addEventListener('click', () => {
+      if (value === undefined) return
+      pushUndo()
+      const environment = { ...documentState.environment }
+      delete environment[descriptor.key]
+      documentState.environment = Object.keys(environment).length ? environment : undefined
+      changed()
+    })
+    const row = document.createElement('div'); row.className = 'field environment-field'; row.append(label, input, reset)
+    environmentEditorElement.append(row)
+  }
+  const note = document.createElement('div'); note.textContent = 'Пустое числовое поле или сброс ↺ оставляет игровое значение без изменений.'; note.className = 'small'
+  environmentEditorElement.append(note)
+}
+function nextMaterialId() {
+  let index = (documentState.materials?.length ?? 0) + 1
+  let id = `material_${index}`
+  while (documentState.materials?.some((material) => material.id === id)) id = `material_${++index}`
+  return id
+}
+function replaceMaterialInstances(materialId: string) {
+  const affected = documentState.objects.filter((object) => object.materialId === materialId)
+  for (const object of affected) {
+    const previous = roots.get(object.id)
+    if (previous) { scene.remove(previous); disposeTree(previous) }
+    const root = createVisual(object)
+    roots.set(object.id, root); scene.add(root)
+  }
+  if (selectedId) selectObject(selectedId)
+  else renderObjectList()
+}
+function createMaterialFromSelection() {
+  const object = documentState.objects.find((item) => item.id === selectedId)
+  if (!object || object.behavior || object.model === 'pointLight' || object.model === 'spotLight') {
+    setStatus('Выберите статическую модель, чтобы создать общий материал', true); return
+  }
+  pushUndo()
+  const material: LevelMaterial = {
+    id: nextMaterialId(), name: `${object.name} · материал`,
+    color: object.color ?? '#b9b6a7', roughness: object.roughness ?? 0.8, metalness: object.metalness ?? 0.1,
+  }
+  documentState.materials ??= []
+  documentState.materials.push(material)
+  object.materialId = material.id
+  delete object.color; delete object.roughness; delete object.metalness
+  selectedMaterialId = material.id
+  changed(); replaceVisual(object); renderInspector(); renderMaterialEditor()
+}
+function renderMaterialEditor() {
+  if (!materialEditorElement) return
+  materialEditorElement.replaceChildren()
+  const materials = documentState.materials ?? []
+  const count = document.querySelector<HTMLElement>('#material-count')
+  if (count) count.textContent = String(materials.length)
+  const toolbar = document.createElement('div'); toolbar.className = 'material-toolbar'
+  const picker = document.createElement('select'); picker.setAttribute('aria-label', 'Общий материал')
+  const empty = document.createElement('option'); empty.value = ''; empty.textContent = materials.length ? 'Выберите материал…' : 'Нет общих материалов'; picker.append(empty)
+  for (const material of materials) { const option = document.createElement('option'); option.value = material.id; option.textContent = material.name; picker.append(option) }
+  if (!selectedMaterialId || !materials.some((material) => material.id === selectedMaterialId)) selectedMaterialId = materials[0]?.id ?? null
+  picker.value = selectedMaterialId ?? ''
+  picker.addEventListener('change', () => { selectedMaterialId = picker.value || null; renderMaterialEditor() })
+  toolbar.append(picker)
+  const add = document.createElement('button'); add.type = 'button'; add.textContent = '+ Новый'
+  add.addEventListener('click', () => {
+    pushUndo()
+    const material: LevelMaterial = { id: nextMaterialId(), name: 'Новый материал', color: '#8d948c', roughness: 0.8, metalness: 0.1 }
+    documentState.materials ??= []; documentState.materials.push(material); selectedMaterialId = material.id
+    changed(); renderMaterialEditor()
+  })
+  toolbar.append(add)
+  const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Удалить'; remove.disabled = !selectedMaterialId
+  remove.addEventListener('click', () => {
+    if (!selectedMaterialId) return
+    const id = selectedMaterialId
+    pushUndo()
+    for (const object of documentState.objects) if (object.materialId === id) delete object.materialId
+    documentState.materials = materials.filter((material) => material.id !== id)
+    if (!documentState.materials.length) delete documentState.materials
+    selectedMaterialId = documentState.materials?.[0]?.id ?? null
+    rebuildSceneObjects(); changed(); renderMaterialEditor()
+  })
+  toolbar.append(remove); materialEditorElement.append(toolbar)
+  const material = materials.find((item) => item.id === selectedMaterialId)
+  const selectedObject = documentState.objects.find((object) => object.id === selectedId)
+  const assign = document.createElement('button'); assign.type = 'button'; assign.className = 'material-assign'; assign.textContent = selectedObject?.materialId === material?.id ? '✓ Назначен выбранному объекту' : 'Назначить выбранному объекту'
+  assign.disabled = !material || !selectedObject || !!selectedObject.behavior || selectedObject.model === 'pointLight' || selectedObject.model === 'spotLight'
+  assign.addEventListener('click', () => {
+    if (!material || !selectedObject) return
+    pushUndo(); selectedObject.materialId = material.id
+    delete selectedObject.color; delete selectedObject.roughness; delete selectedObject.metalness
+    changed(); replaceVisual(selectedObject); renderInspector(); renderMaterialEditor()
+  })
+  materialEditorElement.append(assign)
+  if (!material) {
+    const note = document.createElement('p'); note.className = 'small material-note'; note.textContent = 'Создайте общий материал и назначьте его нескольким моделям. Изменение цвета и параметров обновит все связанные экземпляры.'
+    materialEditorElement.append(note); return
+  }
+  const references = documentState.objects.filter((object) => object.materialId === material.id).length
+  const name = document.createElement('input'); name.value = material.name; name.maxLength = 100
+  name.addEventListener('change', () => { const next = name.value.trim(); if (!next || next === material.name) { name.value = material.name; return }; pushUndo(); material.name = next; changed(); renderInspector(); renderMaterialEditor() })
+  materialEditorElement.append(field('Имя материала', name))
+  const color = document.createElement('input'); color.type = 'color'; color.value = material.color
+  let colorUndoCaptured = false
+  color.addEventListener('input', () => {
+    if (!colorUndoCaptured) { pushUndo(); colorUndoCaptured = true }
+    material.color = color.value; replaceMaterialInstances(material.id); setStatus(`Материал обновлён · ${material.name}`)
+  })
+  color.addEventListener('change', () => { colorUndoCaptured = false; changed(); renderInspector() })
+  materialEditorElement.append(field('Базовый цвет', color, 'material-color-field'))
+  for (const [key, label] of [['roughness', 'Шероховатость'], ['metalness', 'Металличность']] as const) {
+    const input = document.createElement('input'); input.type = 'range'; input.min = '0'; input.max = '1'; input.step = '0.01'; input.value = String(material[key])
+    const output = document.createElement('output'); output.textContent = Number(material[key]).toFixed(2)
+    let rangeUndoCaptured = false
+    input.addEventListener('input', () => {
+      if (!rangeUndoCaptured) { pushUndo(); rangeUndoCaptured = true }
+      const next = Number(input.value); material[key] = next; output.textContent = next.toFixed(2); replaceMaterialInstances(material.id)
+    })
+    input.addEventListener('change', () => { rangeUndoCaptured = false; material[key] = Number(input.value); changed(); renderInspector() })
+    const row = document.createElement('div'); row.className = 'material-range-row'; const caption = document.createElement('span'); caption.textContent = label; row.append(caption, input, output); materialEditorElement.append(row)
+  }
+  const note = document.createElement('p'); note.className = 'small material-note'; note.textContent = `${references} объектов используют этот общий материал. Сохраняется внутри документа уровня.`
+  materialEditorElement.append(note)
+}
+function renderAudioEditor() {
+  audioEditorElement.replaceChildren()
+  const audio = documentState.audio ?? {}
+  const enabled = document.createElement('input'); enabled.type = 'checkbox'; enabled.checked = audio.musicEnabled !== false
+  enabled.addEventListener('change', () => {
+    pushUndo(); documentState.audio = { ...documentState.audio, musicEnabled: enabled.checked }; changed()
+  })
+  const musicToggle = document.createElement('label'); musicToggle.className = 'audio-toggle'; musicToggle.append(enabled, document.createTextNode(' Динамическая музыка уровня'))
+  audioEditorElement.append(musicToggle)
+  const addSlider = (key: 'musicVolume' | 'ambienceVolume', label: string) => {
+    const value = audio[key] ?? 1
+    const input = document.createElement('input'); input.type = 'range'; input.min = '0'; input.max = '1'; input.step = '0.01'; input.value = String(value); input.setAttribute('aria-label', label)
+    const output = document.createElement('output'); output.textContent = `${Math.round(value * 100)}%`
+    input.addEventListener('input', () => { output.textContent = `${Math.round(Number(input.value) * 100)}%` })
+    input.addEventListener('change', () => {
+      const next = Number(input.value)
+      if (!Number.isFinite(next) || next < 0 || next > 1 || next === value) return
+      pushUndo(); documentState.audio = { ...documentState.audio, [key]: next }; changed()
+    })
+    const row = document.createElement('label'); row.className = 'audio-slider-row'
+    const caption = document.createElement('span'); caption.textContent = label
+    row.append(caption, input, output); audioEditorElement.append(row)
+  }
+  addSlider('musicVolume', 'Музыка')
+  addSlider('ambienceVolume', 'Атмосфера')
+  const note = document.createElement('p'); note.className = 'small audio-note'; note.textContent = 'Редактор остаётся беззвучным. Настройки звучат только в тесте уровня; общий звук игрока учитывается отдельно.'
+  audioEditorElement.append(note)
 }
 function uniqueId() {
   let id: string
@@ -155,15 +565,66 @@ function primitiveColor(model: EditorModel) {
 }
 function makeObject(model: EditorModel): LevelObject {
   const index = documentState.objects.length + 1
-  const size: Vec3Tuple = model === 'box' ? [2, 1, 0.25] : model === 'cylinder' ? [0.65, 1.3, 0.65] : [1, 1, 1]
+  const size: Vec3Tuple = model === 'box' ? [2, 1, 0.25] : model === 'cylinder' ? [0.65, 1.3, 0.65] : model === 'barrel' ? [0.8, 1.8, 0.8] : [1, 1, 1]
   return {
     id: uniqueId(), name: `${MODEL_LABELS[model] ?? model} ${index}`, model,
     position: [0, 0.7, 0], rotation: [0, 0, 0], scale: size,
     ...(PRIMITIVE_MODELS.includes(model as typeof PRIMITIVE_MODELS[number]) ? { color: primitiveColor(model) } : {}),
+    ...(model === 'barrel' || model === 'crate' ? { variant: 'rust' as const } : {}),
+    ...(model === 'pointLight' ? { color: '#ffd49a', lightIntensity: 2, lightDistance: 12 } : model === 'spotLight' ? { color: '#ffd49a', lightIntensity: 2, lightDistance: 12, lightAngle: 35, lightPenumbra: 0.3 } : {}),
   }
 }
 function createVisual(object: LevelObject) {
-  return createLevelObjectVisual(object)
+  let preview = object
+  if (object.behavior) {
+    const behavior = object.behavior
+    const factor = behavior.scale ?? 1
+    const model: EditorModel = behavior.kind === 'enemy' || behavior.kind === 'trigger' || behavior.kind === 'pickup' ? 'sphere' : behavior.kind === 'npc' || behavior.kind === 'prop' && behavior.id === 'barrel' ? 'cylinder' : 'box'
+    const size: Vec3Tuple = behavior.kind === 'enemy' ? [0.7 * factor, factor, 0.7 * factor]
+      : behavior.kind === 'trigger' ? [0.45, 0.45, 0.45]
+        : behavior.kind === 'pickup' ? [0.3, 0.3, 0.3]
+          : behavior.kind === 'npc' ? [0.6 * factor, 1.4 * factor, 0.6 * factor]
+            : behavior.kind === 'prop' && behavior.id === 'barrel' ? [0.6 * factor, 1.8 * factor, 0.6 * factor]
+              : behavior.kind === 'prop' ? [factor, factor, factor]
+          : behavior.kind === 'door' ? [behavior.width ?? 1.2, behavior.height ?? 2.2, 0.12]
+            : behavior.kind === 'terminal' ? [0.8 * factor, 1.5 * factor, 0.6 * factor]
+              : behavior.kind === 'device' ? [0.9 * factor, 1.2 * factor, 0.7 * factor]
+                : behavior.kind === 'lift' ? [behavior.size ?? 2.4, 0.3, behavior.size ?? 2.4]
+                  : [0.8 * factor, 1.1 * factor, 0.6 * factor]
+    const color = behavior.kind === 'enemy' ? '#d55b3f' : behavior.kind === 'trigger' ? '#f1d35d' : behavior.kind === 'pickup' ? '#e5bf52' : behavior.kind === 'prop' ? behavior.variant === 'fuel' ? '#d4772b' : behavior.variant === 'rad' ? '#a5a122' : behavior.variant === 'mil' ? '#64804b' : '#8b684b' : behavior.kind === 'npc' ? behavior.npcProfile?.color ?? '#70a779' : behavior.kind === 'door' ? '#8293a0' : behavior.kind === 'terminal' ? '#55a9ad' : behavior.kind === 'device' ? '#c6a04a' : behavior.kind === 'lift' ? '#747e84' : '#b47a45'
+    preview = { ...object, model, scale: size, color }
+  }
+  const sharedMaterial = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
+  if (sharedMaterial) preview = { ...preview, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness }
+  const root = createLevelObjectVisual(preview)
+  if (!object.behavior && (object.model === 'pointLight' || object.model === 'spotLight')) {
+    const geometry = new THREE.SphereGeometry(0.16, 16, 12); geometry.userData.ownedAssemblyGeometry = true
+    const material = new THREE.MeshBasicMaterial({ name: `level-editor:${object.id}:light-marker`, color: object.color ?? '#ffd49a' })
+    const marker = new THREE.Mesh(geometry, material); marker.name = `${object.id}:light-marker`; marker.userData.levelObjectId = object.id
+    root.add(marker)
+    const distance = object.lightDistance ?? 12
+    if (distance > 0) {
+      const isSpot = object.model === 'spotLight'
+      const radius = isSpot ? Math.tan(THREE.MathUtils.degToRad(object.lightAngle ?? 35)) * distance : distance
+      const rangeGeometry = isSpot ? new THREE.ConeGeometry(radius, distance, 24, 1, true) : new THREE.SphereGeometry(distance, 20, 12)
+      rangeGeometry.userData.ownedAssemblyGeometry = true
+      if (isSpot) { rangeGeometry.rotateX(Math.PI / 2); rangeGeometry.translate(0, 0, -distance / 2) }
+      const rangeMaterial = new THREE.MeshBasicMaterial({ name: `level-editor:${object.id}:light-range`, color: object.color ?? '#ffd49a', wireframe: true, transparent: true, opacity: 0.18, depthWrite: false })
+      const range = new THREE.Mesh(rangeGeometry, rangeMaterial); range.name = `${object.id}:light-range`; range.userData.levelObjectId = object.id; range.raycast = () => {}
+      root.add(range)
+    }
+  }
+  if (object.behavior) {
+    root.children[0]?.scale.set(...preview.scale)
+    root.scale.set(...object.scale)
+  }
+  return root
+}
+function replaceVisual(object: LevelObject) {
+  const oldRoot = roots.get(object.id)
+  if (oldRoot) { scene.remove(oldRoot); disposeTree(oldRoot) }
+  const root = createVisual(object)
+  roots.set(object.id, root); scene.add(root); selectObject(object.id)
 }
 function applyTransform(root: THREE.Object3D, object: LevelObject) {
   root.position.set(...object.position)
@@ -174,8 +635,8 @@ function disposeTree(object: THREE.Object3D) {
   object.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
     if (node.geometry.userData.ownedAssemblyGeometry) node.geometry.dispose()
-    if (Array.isArray(node.material)) node.material.forEach((material) => material.dispose())
-    else if (node.material !== undefined && node.material.name.startsWith('editor:')) node.material.dispose()
+    if (Array.isArray(node.material)) node.material.filter((material) => material.name.startsWith('level-editor:')).forEach((material) => material.dispose())
+    else if (node.material !== undefined && node.material.name.startsWith('level-editor:')) node.material.dispose()
   })
 }
 function rebuildSceneObjects() {
@@ -206,6 +667,31 @@ function selectObject(id: string | null) {
   renderObjectList()
   renderInspector()
 }
+function focusBounds(bounds: THREE.Box3) {
+  const target = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3())
+  const size = bounds.isEmpty() ? new THREE.Vector3(8, 4, 8) : bounds.getSize(new THREE.Vector3())
+  const direction = camera.position.clone().sub(orbit.target)
+  if (direction.lengthSq() < 1e-6) direction.set(1, 0.8, 1)
+  direction.normalize()
+  const distance = Math.max(3, size.length() * 1.35)
+  orbit.target.copy(target)
+  camera.position.copy(target).addScaledVector(direction, distance)
+  camera.near = Math.max(0.05, distance / 1000)
+  camera.far = Math.max(500, distance * 20)
+  camera.lookAt(target)
+  camera.updateProjectionMatrix()
+  orbit.update()
+}
+function focusSelected() {
+  const root = selectedId ? roots.get(selectedId) : null
+  if (!root) { setStatus('Выберите объект для фокусировки', true); return }
+  focusBounds(new THREE.Box3().setFromObject(root))
+}
+function frameLevel() {
+  const bounds = new THREE.Box3()
+  for (const root of roots.values()) bounds.expandByObject(root)
+  focusBounds(bounds)
+}
 function renderObjectList() {
   listElement.replaceChildren()
   document.querySelector('#object-count')!.textContent = String(documentState.objects.length)
@@ -217,9 +703,11 @@ function renderObjectList() {
     const name = document.createElement('span'); name.className = 'objname'; name.textContent = object.name
     button.append(type, name)
     button.addEventListener('click', () => selectObject(object.id))
+    button.addEventListener('contextmenu', (event) => { event.preventDefault(); event.stopPropagation(); selectObject(object.id); showObjectContextMenu(event.clientX, event.clientY) })
     listElement.append(button)
   }
   if (!documentState.objects.length) listElement.innerHTML = '<div class="empty">Уровень пока пуст.</div>'
+  updateEditorStatus()
 }
 function field(label: string, content: HTMLElement, id?: string) {
   const row = document.createElement('div')
@@ -228,6 +716,164 @@ function field(label: string, content: HTMLElement, id?: string) {
   const caption = document.createElement('label'); caption.textContent = label
   row.append(caption, content)
   return row
+}
+function updateQuestReferences(oldId: string, nextId: string | null) {
+  const fallbackId = nextId ?? Object.keys(QUESTS)[0]
+  const fallbackStage = Object.keys(questCatalog()[fallbackId].stages)[0]
+  for (const object of documentState.objects) {
+    const behavior = object.behavior
+    if (!behavior) continue
+    if (behavior.kind === 'trigger' && behavior.id === 'quest_stage' && behavior.target === oldId) {
+      if (nextId) behavior.target = nextId
+      else { behavior.target = fallbackId; behavior.stage = fallbackStage }
+    }
+    if (behavior.kind !== 'npc' || !behavior.dialogueGraph) continue
+    for (const node of Object.values(behavior.dialogueGraph.nodes)) for (const choice of node.choices) {
+      if (choice.requiresQuest?.id === oldId) {
+        if (nextId) choice.requiresQuest.id = nextId
+        else delete choice.requiresQuest
+      }
+      for (const effects of [choice.effects, choice.partialEffects, choice.failEffects]) {
+        if (!effects) continue
+        for (let index = effects.length - 1; index >= 0; index--) {
+          const effect = effects[index]
+          if ((effect.t === 'quest' || effect.t === 'done') && effect.id === oldId) {
+            if (nextId) effect.id = nextId
+            else effects.splice(index, 1)
+          }
+        }
+      }
+    }
+  }
+}
+function updateStageReferences(questId: string, oldStage: string, nextStage: string) {
+  for (const object of documentState.objects) {
+    const behavior = object.behavior
+    if (!behavior) continue
+    if (behavior.kind === 'trigger' && behavior.id === 'quest_stage' && behavior.target === questId && behavior.stage === oldStage) behavior.stage = nextStage
+    if (behavior.kind !== 'npc' || !behavior.dialogueGraph) continue
+    for (const node of Object.values(behavior.dialogueGraph.nodes)) for (const choice of node.choices) {
+      if (choice.requiresQuest?.id === questId && choice.requiresQuest.stage === oldStage) choice.requiresQuest.stage = nextStage
+      for (const effects of [choice.effects, choice.partialEffects, choice.failEffects]) for (const effect of effects ?? []) if (effect.t === 'quest' && effect.id === questId && effect.stage === oldStage) effect.stage = nextStage
+    }
+  }
+}
+function updateOutcomeReferences(questId: string, oldOutcome: string, nextOutcome: string) {
+  for (const object of documentState.objects) {
+    const behavior = object.behavior
+    if (behavior?.kind !== 'npc' || !behavior.dialogueGraph) continue
+    for (const node of Object.values(behavior.dialogueGraph.nodes)) for (const choice of node.choices) {
+      for (const effects of [choice.effects, choice.partialEffects, choice.failEffects]) for (const effect of effects ?? []) if (effect.t === 'done' && effect.id === questId && effect.outcome === oldOutcome) effect.outcome = nextOutcome
+    }
+  }
+}
+function renderQuestEditor() {
+  if (!questEditorElement) return
+  questEditorElement.replaceChildren()
+  const questChanged = () => { changed(); renderInspector() }
+  const quests = documentState.quests ?? []
+  const toolbar = document.createElement('div'); toolbar.className = 'grid gap-1'
+  const picker = document.createElement('select')
+  const none = document.createElement('option'); none.value = ''; none.textContent = quests.length ? 'Выберите квест уровня' : 'Нет авторских квестов'; picker.append(none)
+  for (const quest of quests) { const option = document.createElement('option'); option.value = quest.id; option.textContent = `${quest.cat} · ${quest.title}`; picker.append(option) }
+  if (!selectedQuestId || !quests.some((quest) => quest.id === selectedQuestId)) selectedQuestId = quests[0]?.id ?? null
+  picker.value = selectedQuestId ?? ''
+  picker.addEventListener('change', () => { selectedQuestId = picker.value || null; renderQuestEditor() })
+  toolbar.append(picker)
+  const buttons = document.createElement('div'); buttons.className = 'flex gap-1'
+  const addQuest = document.createElement('button'); addQuest.type = 'button'; addQuest.textContent = '+ Новый квест'
+  addQuest.addEventListener('click', () => {
+    pushUndo(); const list = documentState.quests ??= []
+    let index = list.length + 1; while (QUESTS[`level_quest_${index}`] || list.some((quest) => quest.id === `level_quest_${index}`)) index++
+    const quest: LevelQuest = { id: `level_quest_${index}`, title: 'Новый квест', cat: 'Побочное', desc: 'Описание авторского квеста.', stages: { start: 'Начать квест.' }, outcomes: {} }
+    list.push(quest); selectedQuestId = quest.id; questChanged()
+  })
+  buttons.append(addQuest)
+  const removeQuest = document.createElement('button'); removeQuest.type = 'button'; removeQuest.textContent = 'Удалить'; removeQuest.disabled = !selectedQuestId
+  removeQuest.addEventListener('click', () => {
+    if (!selectedQuestId) return
+    pushUndo(); const oldId = selectedQuestId; documentState.quests = (documentState.quests ?? []).filter((quest) => quest.id !== oldId)
+    if (documentState.quests.length === 0) delete documentState.quests
+    updateQuestReferences(oldId, null); selectedQuestId = documentState.quests?.[0]?.id ?? null; questChanged()
+  })
+  buttons.append(removeQuest); toolbar.append(buttons); questEditorElement.append(toolbar)
+  const quest = quests.find((item) => item.id === selectedQuestId)
+  if (!quest) return
+  const idInput = document.createElement('input'); idInput.value = quest.id; idInput.maxLength = 60; idInput.pattern = '[a-zA-Z0-9_-]+'
+  idInput.addEventListener('change', () => {
+    const next = idInput.value.trim()
+    if (!/^[a-zA-Z0-9_-]{1,60}$/.test(next) || !!QUESTS[next] || quests.some((item) => item !== quest && item.id === next)) { idInput.value = quest.id; return }
+    if (next === quest.id) return
+    pushUndo(); const old = quest.id; quest.id = next; updateQuestReferences(old, next); selectedQuestId = next; questChanged()
+  })
+  questEditorElement.append(field('ID квеста', idInput))
+  const title = document.createElement('input'); title.value = quest.title; title.maxLength = 120
+  title.addEventListener('change', () => { pushUndo(); quest.title = title.value; questChanged() })
+  questEditorElement.append(field('Название', title))
+  const category = document.createElement('input'); category.value = quest.cat; category.maxLength = 80
+  category.addEventListener('change', () => { pushUndo(); quest.cat = category.value; questChanged() })
+  questEditorElement.append(field('Категория', category))
+  const description = document.createElement('textarea'); description.rows = 3; description.maxLength = 2000; description.value = quest.desc
+  description.addEventListener('change', () => { pushUndo(); quest.desc = description.value; questChanged() })
+  questEditorElement.append(field('Описание', description))
+  const markerRow = document.createElement('div'); markerRow.className = 'triplet'
+  const markerInputs = ([0, 1] as const).map((axis) => {
+    const input = document.createElement('input'); input.type = 'number'; input.step = '0.5'; input.min = '-10000'; input.max = '10000'; input.value = quest.marker ? String(quest.marker[axis]) : ''; input.placeholder = axis === 0 ? 'X' : 'Z'; input.title = axis === 0 ? 'Маркер X' : 'Маркер Z'
+    input.addEventListener('change', () => {
+      if (markerInputs.every((field) => field.value === '')) { pushUndo(); delete quest.marker; questChanged(); return }
+      const values = markerInputs.map((field) => field.value === '' ? 0 : Number(field.value))
+      if (values.some((value) => !Number.isFinite(value) || Math.abs(value) > 10000)) { input.value = quest.marker ? String(quest.marker[axis]) : ''; return }
+      pushUndo(); quest.marker = [values[0], values[1]]; questChanged()
+    })
+    return input
+  })
+  markerRow.append(...markerInputs); questEditorElement.append(field('Маркер карты X/Z', markerRow))
+  const stagesHeader = document.createElement('strong'); stagesHeader.textContent = 'Этапы'; questEditorElement.append(stagesHeader)
+  for (const [stageId, text] of Object.entries(quest.stages)) {
+    const stagePanel = document.createElement('div'); stagePanel.className = 'grid gap-1 border-l-2 border-amber-700/50 pl-2'
+    const key = document.createElement('input'); key.value = stageId; key.maxLength = 60; key.pattern = '[a-zA-Z0-9_-]+'
+    key.addEventListener('change', () => {
+      const next = key.value.trim()
+      if (!/^[a-zA-Z0-9_-]{1,60}$/.test(next) || (next !== stageId && Object.prototype.hasOwnProperty.call(quest.stages, next))) { key.value = stageId; return }
+      if (next === stageId) return
+      pushUndo(); const reordered = Object.fromEntries(Object.entries(quest.stages).map(([id, value]) => [id === stageId ? next : id, value])); quest.stages = reordered; updateStageReferences(quest.id, stageId, next); questChanged()
+    })
+    stagePanel.append(field('ID этапа', key))
+    const stageText = document.createElement('textarea'); stageText.rows = 2; stageText.maxLength = 1000; stageText.value = text
+    stageText.addEventListener('change', () => { pushUndo(); quest.stages[stageId] = stageText.value; questChanged() })
+    stagePanel.append(field('Текст этапа', stageText))
+    const removeStage = document.createElement('button'); removeStage.type = 'button'; removeStage.textContent = 'Удалить этап'; removeStage.disabled = Object.keys(quest.stages).length <= 1
+    removeStage.addEventListener('click', () => {
+      pushUndo(); const next = Object.keys(quest.stages).find((id) => id !== stageId)!
+      updateStageReferences(quest.id, stageId, next); delete quest.stages[stageId]; questChanged()
+    })
+    stagePanel.append(removeStage); questEditorElement.append(stagePanel)
+  }
+  const addStage = document.createElement('button'); addStage.type = 'button'; addStage.textContent = '+ Добавить этап'; addStage.disabled = Object.keys(quest.stages).length >= 50
+  addStage.addEventListener('click', () => { pushUndo(); let index = Object.keys(quest.stages).length + 1; while (quest.stages[`stage_${index}`]) index++; quest.stages[`stage_${index}`] = 'Описание этапа.'; questChanged() })
+  questEditorElement.append(addStage)
+  const outcomesHeader = document.createElement('strong'); outcomesHeader.textContent = 'Исходы'; questEditorElement.append(outcomesHeader)
+  const outcomes = quest.outcomes ?? {}
+  for (const [outcomeId, text] of Object.entries(outcomes)) {
+    const outcomePanel = document.createElement('div'); outcomePanel.className = 'grid gap-1 border-l-2 border-sky-800/60 pl-2'
+    const key = document.createElement('input'); key.value = outcomeId; key.maxLength = 60; key.pattern = '[a-zA-Z0-9_-]+'
+    key.addEventListener('change', () => {
+      const next = key.value.trim()
+      if (!/^[a-zA-Z0-9_-]{1,60}$/.test(next) || (next !== outcomeId && Object.prototype.hasOwnProperty.call(outcomes, next))) { key.value = outcomeId; return }
+      if (next === outcomeId) return
+      pushUndo(); const reordered = Object.fromEntries(Object.entries(outcomes).map(([id, value]) => [id === outcomeId ? next : id, value])); quest.outcomes = reordered; updateOutcomeReferences(quest.id, outcomeId, next); questChanged()
+    })
+    outcomePanel.append(field('ID исхода', key))
+    const outcomeText = document.createElement('textarea'); outcomeText.rows = 2; outcomeText.maxLength = 1000; outcomeText.value = text
+    outcomeText.addEventListener('change', () => { pushUndo(); (quest.outcomes ??= {})[outcomeId] = outcomeText.value; questChanged() })
+    outcomePanel.append(field('Описание исхода', outcomeText))
+    const removeOutcome = document.createElement('button'); removeOutcome.type = 'button'; removeOutcome.textContent = 'Удалить исход'
+    removeOutcome.addEventListener('click', () => { pushUndo(); delete outcomes[outcomeId]; if (Object.keys(outcomes).length === 0) delete quest.outcomes; questChanged() })
+    outcomePanel.append(removeOutcome); questEditorElement.append(outcomePanel)
+  }
+  const addOutcome = document.createElement('button'); addOutcome.type = 'button'; addOutcome.textContent = '+ Добавить исход'; addOutcome.disabled = Object.keys(outcomes).length >= 50
+  addOutcome.addEventListener('click', () => { pushUndo(); let index = Object.keys(outcomes).length + 1; while (outcomes[`outcome_${index}`]) index++; (quest.outcomes ??= {})[`outcome_${index}`] = 'Описание исхода.'; questChanged() })
+  questEditorElement.append(addOutcome)
 }
 function renderInspector() {
   const object = documentState.objects.find((item) => item.id === selectedId)
@@ -241,11 +887,825 @@ function renderInspector() {
   const name = document.createElement('input'); name.value = object.name; name.maxLength = 120
   name.addEventListener('change', () => { pushUndo(); object.name = name.value || object.model; const root = roots.get(object.id); if (root) root.name = object.name; renderObjectList(); changed() })
   inspectorElement.append(field('Имя', name))
-  const model = document.createElement('div'); model.className = 'small'; model.textContent = MODEL_LABELS[object.model] ?? object.model
-  inspectorElement.append(field('Модель', model))
+  const objectId = document.createElement('input'); objectId.value = object.id; objectId.maxLength = 80; objectId.pattern = '[a-zA-Z0-9_-]+'
+  objectId.addEventListener('change', () => {
+    const nextId = objectId.value.trim()
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(nextId) || documentState.objects.some((candidate) => candidate !== object && candidate.id === nextId)) { objectId.value = object.id; return }
+    if (nextId === object.id) return
+    pushUndo()
+    const oldRoot = roots.get(object.id)
+    if (oldRoot) { scene.remove(oldRoot); disposeTree(oldRoot); roots.delete(object.id) }
+    object.id = nextId
+    const nextRoot = createVisual(object); roots.set(nextId, nextRoot); scene.add(nextRoot); selectedId = nextId
+    changed(); selectObject(nextId)
+  })
+  inspectorElement.append(field('ID объекта', objectId))
+  if (object.behavior) {
+    const model = document.createElement('div'); model.className = 'small'; model.textContent = 'Игровой объект (эскиз в редакторе)'
+    inspectorElement.append(field('Модель', model))
+  } else {
+    const model = document.createElement('select')
+    for (const value of modelOptions) { const option = document.createElement('option'); option.value = value; option.textContent = MODEL_LABELS[value] ?? value; model.append(option) }
+    model.value = object.model
+    model.addEventListener('change', () => {
+      const oldIsLight = object.model === 'pointLight' || object.model === 'spotLight'
+      const nextIsLight = model.value === 'pointLight' || model.value === 'spotLight'
+      if (nextIsLight && !oldIsLight && documentState.objects.filter((item) => item.model === 'pointLight' || item.model === 'spotLight').length >= MAX_LEVEL_LIGHTS) {
+        model.value = object.model; setStatus(`Лимит источников света: ${MAX_LEVEL_LIGHTS}`, true); return
+      }
+      pushUndo(); object.model = model.value as EditorModel
+      if (nextIsLight) {
+        delete object.materialId
+        object.scale = [1, 1, 1]
+        object.color = '#ffd49a'; object.lightIntensity = 2; object.lightDistance = 12
+        if (object.model === 'spotLight') { object.lightAngle = 35; object.lightPenumbra = 0.3 }
+        else { delete object.lightAngle; delete object.lightPenumbra }
+      } else {
+        delete object.lightIntensity; delete object.lightDistance; delete object.lightAngle; delete object.lightPenumbra
+        if (PRIMITIVE_MODELS.includes(object.model as typeof PRIMITIVE_MODELS[number])) object.color = primitiveColor(object.model)
+        else object.color ??= '#ffffff'
+      }
+      if (object.model === 'barrel' || object.model === 'crate') object.variant = 'rust'
+      else delete object.variant
+      changed(); replaceVisual(object); renderObjectList()
+    })
+    inspectorElement.append(field('Модель', model))
+    if (object.model !== 'pointLight' && object.model !== 'spotLight') {
+      const material = document.createElement('select')
+      const instance = document.createElement('option'); instance.value = ''; instance.textContent = 'Экземпляр · локальные свойства'; material.append(instance)
+      for (const asset of documentState.materials ?? []) { const option = document.createElement('option'); option.value = asset.id; option.textContent = `${asset.name} · общий`; material.append(option) }
+      material.value = object.materialId ?? ''
+      material.addEventListener('change', () => {
+        pushUndo()
+        if (material.value) { object.materialId = material.value; delete object.color; delete object.roughness; delete object.metalness }
+        else delete object.materialId
+        changed(); replaceVisual(object)
+      })
+      inspectorElement.append(field('Материал', material))
+      if (object.materialId) { const linked = document.createElement('p'); linked.className = 'small material-linked-note'; linked.textContent = 'Общие параметры редактируются во вкладке «Материалы» и обновляют все связанные объекты.'; inspectorElement.append(linked) }
+      const createShared = document.createElement('button'); createShared.type = 'button'; createShared.textContent = object.materialId ? 'Открыть общий материал' : 'Создать общий материал из объекта'
+      createShared.addEventListener('click', () => {
+        if (object.materialId) { selectedMaterialId = object.materialId; document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(3)')?.click() }
+        else createMaterialFromSelection()
+      })
+      inspectorElement.append(createShared)
+    }
+    const collider = document.createElement('input'); collider.type = 'checkbox'; collider.checked = object.collider !== false
+    collider.addEventListener('change', () => {
+      pushUndo()
+      if (collider.checked) delete object.collider
+      else object.collider = false
+      changed()
+    })
+    if (object.model !== 'pointLight' && object.model !== 'spotLight') inspectorElement.append(field('Твёрдая коллизия', collider))
+    if (object.model !== 'pointLight' && object.model !== 'spotLight') for (const [key, label] of [['castShadow', 'Отбрасывает тень'], ['receiveShadow', 'Принимает тень']] as const) {
+      const shadow = document.createElement('input'); shadow.type = 'checkbox'; shadow.checked = object[key] ?? true
+      shadow.addEventListener('change', () => {
+        pushUndo()
+        if (shadow.checked) delete object[key]
+        else object[key] = false
+        changed(); replaceVisual(object)
+      })
+      inspectorElement.append(field(label, shadow))
+    }
+    if (object.model !== 'pointLight' && object.model !== 'spotLight') for (const [key, label] of [['roughness', 'Шероховатость'], ['metalness', 'Металличность']] as const) {
+      const value = object[key]
+      const input = document.createElement('input'); input.type = 'number'; input.min = '0'; input.max = '1'; input.step = '0.05'; input.value = value === undefined ? '' : String(value); input.placeholder = 'материал по умолчанию'; input.disabled = !!object.materialId
+      input.addEventListener('change', () => {
+        const raw = input.value.trim()
+        const next = raw === '' ? undefined : Number(raw)
+        if (next !== undefined && (!Number.isFinite(next) || next < 0 || next > 1)) { input.value = value === undefined ? '' : String(value); return }
+        if (next === value) return
+        pushUndo()
+        if (next === undefined) delete object[key]
+        else object[key] = next
+        changed(); replaceVisual(object)
+      })
+      inspectorElement.append(field(label, input))
+    }
+    if (object.model === 'pointLight' || object.model === 'spotLight') {
+      for (const [key, label, max, fallback, step] of [['lightIntensity', 'Интенсивность света', 20, 2, 0.1], ['lightDistance', 'Дальность света · 0 = бесконечно', 100, 12, 0.5]] as const) {
+        const value = object[key]
+        const input = document.createElement('input'); input.type = 'number'; input.min = '0'; input.max = String(max); input.step = String(step); input.value = String(value ?? fallback)
+        input.addEventListener('change', () => {
+          const raw = input.value.trim(); const next = raw === '' ? undefined : Number(raw)
+          if (next !== undefined && (!Number.isFinite(next) || next < 0 || next > max)) { input.value = String(value ?? fallback); return }
+          if (next === value) return
+          pushUndo()
+          if (next === undefined) delete object[key]
+          else object[key] = next
+          changed(); replaceVisual(object)
+        })
+        inspectorElement.append(field(label, input))
+      }
+      if (object.model === 'spotLight') {
+        for (const [key, label, max, fallback, step] of [['lightAngle', 'Угол конуса °', 90, 35, 1], ['lightPenumbra', 'Мягкость края', 1, 0.3, 0.05]] as const) {
+          const value = object[key]
+          const input = document.createElement('input'); input.type = 'number'; input.min = key === 'lightAngle' ? '5' : '0'; input.max = String(max); input.step = String(step); input.value = String(value ?? fallback)
+          input.addEventListener('change', () => {
+            const raw = input.value.trim(); const next = raw === '' ? undefined : Number(raw); const min = key === 'lightAngle' ? 5 : 0
+            if (next !== undefined && (!Number.isFinite(next) || next < min || next > max)) { input.value = String(value ?? fallback); return }
+            if (next === value) return
+            pushUndo()
+            if (next === undefined) delete object[key]
+            else object[key] = next
+            changed(); replaceVisual(object)
+          })
+          inspectorElement.append(field(label, input))
+        }
+      }
+    }
+    if (object.model === 'barrel' || object.model === 'crate') {
+      const variant = document.createElement('select')
+      const variants: Array<[string, string]> = object.model === 'barrel' ? [['rust', 'Ржавая'], ['fuel', 'Топливная'], ['rad', 'Радиационная']] : [['rust', 'Деревянная'], ['mil', 'Военная']]
+      for (const [id, label] of variants) { const option = document.createElement('option'); option.value = id; option.textContent = label; variant.append(option) }
+      variant.value = object.variant ?? 'rust'
+      variant.addEventListener('change', () => { pushUndo(); object.variant = variant.value as LevelObject['variant']; changed(); replaceVisual(object) })
+      inspectorElement.append(field('Вариант', variant))
+    }
+  }
+  const role = document.createElement('select')
+  for (const [value, label] of [['static', 'Статичная модель'], ['enemy', 'Враг из каталога'], ['npc', 'NPC из каталога'], ['pickup', 'Подбираемый предмет'], ['prop', 'Физический объект'], ['door', 'Дверь'],  ['container', 'Ящик припасов'], ['terminal', 'Терминал'], ['device', 'Устройство'], ['lift', 'Грузовой подъёмник'], ['trigger', 'Триггер события']]) {
+    const option = document.createElement('option'); option.value = value; option.textContent = label; role.append(option)
+  }
+  role.value = object.behavior?.kind ?? 'static'
+  role.addEventListener('change', () => {
+    pushUndo()
+    if (role.value === 'static') delete object.behavior
+    else {
+      const kind = role.value as LevelBehavior['kind']
+      const choices = kind === 'enemy' ? ENEMY_OPTIONS : kind === 'npc' ? NPC_OPTIONS : kind === 'pickup' ? ITEM_OPTIONS : INTERACTIVE_OPTIONS[kind]
+      object.behavior = { kind, id: choices[0][0] }
+      object.name = choices[0][1]
+      if (kind === 'enemy') object.behavior.scale = ENEMIES[object.behavior.id]?.scale ?? 1
+      if (kind === 'npc') object.behavior.scale = NPCS[object.behavior.id]?.scale ?? 1
+      if (kind === 'container' || kind === 'terminal' || kind === 'device') object.behavior.scale = 1
+      if (kind === 'door') Object.assign(object.behavior, { width: 1.2, height: 2.2, doorMode: 'hinge', doorVariant: 'human', swing: 1, defaultOpen: false, locked: false })
+      if (kind === 'container') object.behavior.loot = [['f_ration', 1]]
+      if (kind === 'lift') Object.assign(object.behavior, { size: 2.4, travel: 2.7 })
+      if (kind === 'trigger') object.behavior.radius = 2.5
+      if (kind === 'pickup') object.behavior.amount = 1
+      if (kind === 'prop') { object.behavior.scale = 1; object.behavior.variant = 'rust' }
+      object.scale = [1, 1, 1]
+      object.rotation[0] = 0; object.rotation[2] = 0
+    }
+    changed(); replaceVisual(object)
+  })
+  inspectorElement.append(field('Игровая роль', role))
+  if (object.behavior) {
+    const actorType = document.createElement('select')
+    const choices = object.behavior.kind === 'enemy' ? ENEMY_OPTIONS : object.behavior.kind === 'npc' ? NPC_OPTIONS : object.behavior.kind === 'pickup' ? ITEM_OPTIONS : INTERACTIVE_OPTIONS[object.behavior.kind]
+    for (const [id, label] of choices) { const option = document.createElement('option'); option.value = id; option.textContent = label; actorType.append(option) }
+    actorType.value = object.behavior.id
+    actorType.addEventListener('change', () => {
+      const oldId = object.behavior!.id
+      const oldLabel = choices.find(([id]) => id === oldId)?.[1]
+      const oldDefinition = object.behavior!.kind === 'enemy' ? ENEMIES[oldId] : object.behavior!.kind === 'npc' ? NPCS[oldId] : undefined
+      const hadDefaultScale = oldDefinition !== undefined && object.behavior!.scale === (oldDefinition.scale ?? 1)
+      const newLabel = choices.find(([id]) => id === actorType.value)?.[1]
+      pushUndo(); object.behavior!.id = actorType.value
+      if (oldLabel && object.name === oldLabel && newLabel) object.name = newLabel
+      if (hadDefaultScale && newLabel && (object.behavior!.kind === 'enemy' || object.behavior!.kind === 'npc')) {
+        const nextDefinition = object.behavior!.kind === 'enemy' ? ENEMIES[actorType.value] : NPCS[actorType.value]
+        object.behavior!.scale = nextDefinition?.scale ?? 1
+      }
+      if (object.behavior!.kind === 'prop') object.behavior!.variant = 'rust'
+      if (object.behavior!.kind === 'npc' && object.behavior!.dialogueNode && !DIALOGUES[actorType.value]?.nodes[object.behavior!.dialogueNode]) delete object.behavior!.dialogueNode
+      if (object.behavior!.kind === 'trigger') {
+        if (actorType.value === 'terminal') object.behavior!.target = 'admin'
+        else if (actorType.value === 'quest_stage') { object.behavior!.target = 'main_power'; object.behavior!.stage = 'search' }
+        else delete object.behavior!.target
+        if (actorType.value !== 'message') delete object.behavior!.text
+        if (actorType.value === 'set_flag') object.behavior!.flag = `flag_${object.id.slice(0, 50)}`
+        else delete object.behavior!.flag
+        if (actorType.value === 'effects') object.behavior!.effects = [{ t: 'msg', text: 'Событие активировано' }]
+        else delete object.behavior!.effects
+        if (actorType.value !== 'quest_stage') delete object.behavior!.stage
+      }
+      changed(); renderInspector()
+    })
+    const kindLabel = object.behavior.kind === 'enemy' ? 'Тип врага' : object.behavior.kind === 'npc' ? 'Персонаж' : object.behavior.kind === 'trigger' ? 'Действие триггера' : object.behavior.kind === 'pickup' ? 'Предмет' : 'Тип объекта'
+    inspectorElement.append(field(kindLabel, actorType))
+    const addBehaviorNumber = (label: string, key: 'width' | 'height' | 'size' | 'travel' | 'radius' | 'scale' | 'lockDifficulty' | 'hp' | 'amount', fallback: number, min: number, max: number, step: number) => {
+      const input = document.createElement('input'); input.type = 'number'; input.min = String(min); input.max = String(max); input.step = String(step); input.value = String(object.behavior![key] ?? fallback)
+      input.addEventListener('change', () => {
+        const value = Number(input.value)
+        if (!Number.isFinite(value) || value < min || value > max) { input.value = String(object.behavior![key] ?? fallback); return }
+        pushUndo(); object.behavior![key] = value; changed(); replaceVisual(object)
+      })
+      inspectorElement.append(field(label, input))
+    }
+    const addBehaviorToggle = (label: string, key: 'defaultOpen' | 'locked' | 'raid' | 'alert' | 'wander' | 'hostile' | 'generic') => {
+      const input = document.createElement('input'); input.type = 'checkbox'; input.checked = object.behavior![key] ?? false
+      input.addEventListener('change', () => {
+        pushUndo(); object.behavior![key] = input.checked
+        if (key === 'locked' && !input.checked) { delete object.behavior!.lockDifficulty; delete object.behavior!.keyItem }
+        changed(); renderInspector()
+      })
+      inspectorElement.append(field(label, input))
+    }
+    const addDoorChoice = (label: string, key: 'doorMode' | 'doorVariant' | 'swing', choices: Array<[string, string]>, fallback: string) => {
+      const input = document.createElement('select')
+      for (const [value, text] of choices) { const option = document.createElement('option'); option.value = value; option.textContent = text; input.append(option) }
+      input.value = String(object.behavior![key] ?? fallback)
+      input.addEventListener('change', () => {
+        pushUndo()
+        if (key === 'doorMode') object.behavior!.doorMode = input.value as 'hinge' | 'slide' | 'up'
+        else if (key === 'doorVariant') object.behavior!.doorVariant = input.value as 'human' | 'apartment' | 'interior'
+        else object.behavior!.swing = Number(input.value) as -1 | 1
+        changed(); replaceVisual(object)
+      })
+      inspectorElement.append(field(label, input))
+    }
+    if (object.behavior.kind === 'pickup') addBehaviorNumber('Количество предметов', 'amount', 1, 1, 99, 1)
+    if (object.behavior.kind === 'prop') {
+      addBehaviorNumber('Размер', 'scale', 1, 0.5, 2.5, 0.1)
+      const variant = document.createElement('select')
+      const variants: Array<[string, string]> = object.behavior.id === 'barrel' ? [['rust', 'Ржавая'], ['fuel', 'Топливная'], ['rad', 'Радиационная']] : [['rust', 'Деревянная'], ['mil', 'Военная']]
+      for (const [id, label] of variants) { const option = document.createElement('option'); option.value = id; option.textContent = label; variant.append(option) }
+      variant.value = object.behavior.variant ?? 'rust'
+      variant.addEventListener('change', () => { pushUndo(); object.behavior!.variant = variant.value as LevelBehavior['variant']; changed(); replaceVisual(object) })
+      inspectorElement.append(field('Вариант физической модели', variant))
+    }
+    if (object.behavior.kind === 'enemy' || object.behavior.kind === 'npc') {
+      const base = object.behavior.kind === 'enemy' ? ENEMIES[object.behavior.id] : NPCS[object.behavior.id]
+      addBehaviorNumber('Масштаб актора', 'scale', base?.scale ?? 1, 0.5, 2.5, 0.1)
+      addBehaviorNumber('Здоровье', 'hp', base?.hp ?? 50, 1, 5000, 1)
+      if (object.behavior.kind === 'enemy') {
+        addBehaviorToggle('Рейдовый враг', 'raid')
+        addBehaviorToggle('Сразу настороже', 'alert')
+        addBehaviorToggle('Свободно перемещается', 'wander')
+        const route = document.createElement('div'); route.style.display = 'grid'; route.style.gap = '5px'
+        const points = object.behavior.patrol ?? []
+        points.forEach((point, pointIndex) => {
+          const row = document.createElement('div'); row.style.display = 'grid'; row.style.gridTemplateColumns = '1fr 1fr 30px'; row.style.gap = '4px'
+          point.forEach((coordinate, axis) => {
+            const input = document.createElement('input'); input.type = 'number'; input.step = '0.5'; input.value = String(coordinate); input.title = axis === 0 ? 'Смещение X' : 'Смещение Z'
+            input.addEventListener('change', () => {
+              const value = Number(input.value)
+              if (!Number.isFinite(value) || Math.abs(value) > 1000) { input.value = String(point[axis]); return }
+              pushUndo(); point[axis] = value; changed()
+            })
+            row.append(input)
+          })
+          const removePoint = document.createElement('button'); removePoint.type = 'button'; removePoint.textContent = '×'; removePoint.disabled = points.length <= 2
+          removePoint.addEventListener('click', () => { pushUndo(); points.splice(pointIndex, 1); changed(); renderInspector() })
+          row.append(removePoint); route.append(row)
+        })
+        const routeActions = document.createElement('div'); routeActions.style.display = 'flex'; routeActions.style.gap = '5px'
+        const addPoint = document.createElement('button'); addPoint.type = 'button'; addPoint.textContent = '+ Точка маршрута'; addPoint.disabled = points.length >= 16
+        addPoint.addEventListener('click', () => {
+          pushUndo()
+          if (!object.behavior!.patrol) object.behavior!.patrol = [[-2, 0], [2, 0]]
+          else { const last = object.behavior!.patrol[object.behavior!.patrol.length - 1]; object.behavior!.patrol.push([last[0] + 2, last[1]]) }
+          changed(); renderInspector()
+        })
+        const clearRoute = document.createElement('button'); clearRoute.type = 'button'; clearRoute.textContent = 'Очистить'; clearRoute.disabled = points.length === 0
+        clearRoute.addEventListener('click', () => { pushUndo(); delete object.behavior!.patrol; changed(); renderInspector() })
+        routeActions.append(addPoint, clearRoute); route.append(routeActions)
+        inspectorElement.append(field('Маршрут патруля · X/Z от актора', route))
+      } else {
+        addBehaviorToggle('Враждебный NPC', 'hostile')
+        addBehaviorToggle('Общий житель (без сюжетного удаления)', 'generic')
+        const npcBase = NPCS[object.behavior.id]
+        const profile = object.behavior.npcProfile ?? {}
+        const setNpcProfile = (key: keyof LevelNpcProfile, value: unknown) => {
+          pushUndo()
+          const next = object.behavior!.npcProfile ??= {}
+          if (value === undefined) delete next[key]
+          else (next as Record<string, unknown>)[key] = value
+          if (Object.keys(next).length === 0) delete object.behavior!.npcProfile
+          changed(); replaceVisual(object)
+        }
+        const npcRole = document.createElement('input'); npcRole.maxLength = 80; npcRole.value = profile.role ?? npcBase?.role ?? ''; npcRole.placeholder = 'Роль персонажа'
+        npcRole.addEventListener('change', () => setNpcProfile('role', npcRole.value === (npcBase?.role ?? '') ? undefined : npcRole.value || undefined))
+        inspectorElement.append(field('Роль персонажа', npcRole))
+        const faction = document.createElement('select')
+        const defaultFaction = document.createElement('option'); defaultFaction.value = ''; defaultFaction.textContent = `По каталогу (${npcBase?.faction ?? 'settlers'})`; faction.append(defaultFaction)
+        for (const definition of FACTIONS) { const option = document.createElement('option'); option.value = definition.id; option.textContent = definition.name; faction.append(option) }
+        faction.value = profile.faction ?? ''
+        faction.addEventListener('change', () => setNpcProfile('faction', faction.value ? faction.value as 'settlers' | 'cult' | 'machines' | 'raiders' : undefined))
+        inspectorElement.append(field('Фракция NPC', faction))
+        const npcColor = document.createElement('input'); npcColor.type = 'color'; npcColor.value = profile.color ?? npcBase?.color ?? '#ffffff'
+        npcColor.addEventListener('change', () => setNpcProfile('color', npcColor.value === (npcBase?.color ?? '') ? undefined : npcColor.value))
+        inspectorElement.append(field('Цвет одежды / корпуса', npcColor))
+        const npcSkin = document.createElement('input'); npcSkin.type = 'color'; npcSkin.value = profile.skin ?? npcBase?.skin ?? '#d4b498'
+        npcSkin.addEventListener('change', () => setNpcProfile('skin', npcSkin.value === (npcBase?.skin ?? '') ? undefined : npcSkin.value))
+        inspectorElement.append(field('Цвет кожи', npcSkin))
+        const npcBio = document.createElement('textarea'); npcBio.rows = 3; npcBio.maxLength = 1000; npcBio.value = profile.bio ?? npcBase?.bio ?? ''; npcBio.placeholder = 'Краткая биография'
+        npcBio.addEventListener('change', () => setNpcProfile('bio', npcBio.value === (npcBase?.bio ?? '') ? undefined : npcBio.value || undefined))
+        inspectorElement.append(field('Биография', npcBio))
+        const robot = document.createElement('select')
+        for (const [value, label] of [['', `По каталогу (${npcBase?.robot ? 'робот' : 'человек'})`], ['false', 'Человек'], ['true', 'Робот']]) { const option = document.createElement('option'); option.value = value; option.textContent = label; robot.append(option) }
+        robot.value = profile.robot === undefined ? '' : String(profile.robot)
+        robot.addEventListener('change', () => setNpcProfile('robot', robot.value === '' ? undefined : robot.value === 'true'))
+        inspectorElement.append(field('Тип модели NPC', robot))
+        const lootControls = document.createElement('div'); lootControls.className = 'grid gap-1'
+        const npcLoot = object.behavior.npcLoot
+        if (npcLoot) {
+          npcLoot.forEach((entry, index) => {
+            const row = document.createElement('div'); row.style.display = 'grid'; row.style.gridTemplateColumns = 'minmax(0,1fr) 64px 30px'; row.style.gap = '4px'
+            const item = document.createElement('select')
+            for (const [itemId, label] of ITEM_OPTIONS) { const option = document.createElement('option'); option.value = itemId; option.textContent = label; item.append(option) }
+            item.value = entry[0]
+            item.addEventListener('change', () => { pushUndo(); entry[0] = item.value; changed() })
+            const count = document.createElement('input'); count.type = 'number'; count.min = '1'; count.max = '99'; count.step = '1'; count.value = String(entry[1])
+            count.addEventListener('change', () => { const value = Number(count.value); if (!Number.isInteger(value) || value < 1 || value > 99) { count.value = String(entry[1]); return }; pushUndo(); entry[1] = value; changed() })
+            const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.addEventListener('click', () => { pushUndo(); object.behavior!.npcLoot!.splice(index, 1); changed(); renderInspector() })
+            row.append(item, count, remove); lootControls.append(row)
+          })
+          const addNpcLoot = document.createElement('button'); addNpcLoot.type = 'button'; addNpcLoot.textContent = 'Добавить добычу'; addNpcLoot.disabled = npcLoot.length >= 12
+          addNpcLoot.addEventListener('click', () => { pushUndo(); object.behavior!.npcLoot!.push([ITEM_OPTIONS[0][0], 1]); changed(); renderInspector() })
+          lootControls.append(addNpcLoot)
+          const resetNpcLoot = document.createElement('button'); resetNpcLoot.type = 'button'; resetNpcLoot.textContent = 'Использовать каталог добычи'
+          resetNpcLoot.addEventListener('click', () => { pushUndo(); delete object.behavior!.npcLoot; changed(); renderInspector() })
+          lootControls.append(resetNpcLoot)
+        } else {
+          const enableNpcLoot = document.createElement('button'); enableNpcLoot.type = 'button'; enableNpcLoot.textContent = 'Переопределить список добычи'
+          enableNpcLoot.addEventListener('click', () => { pushUndo(); object.behavior!.npcLoot = (npcBase?.loot ?? []).map(([id, amount]) => [id, amount]); changed(); renderInspector() })
+          lootControls.append(enableNpcLoot)
+        }
+        inspectorElement.append(field('Добыча NPC', lootControls))
+        const dialogue = DIALOGUES[object.behavior.id]
+        if (dialogue) {
+          const graph = object.behavior.dialogueGraph
+          const node = document.createElement('select')
+          const defaultNode = document.createElement('option'); defaultNode.value = ''; defaultNode.textContent = 'По умолчанию (по состоянию игры)'; node.append(defaultNode)
+          for (const id of Object.keys(dialogue.nodes)) { const option = document.createElement('option'); option.value = id; option.textContent = id; node.append(option) }
+          node.value = graph || object.behavior.dialogueText ? '' : object.behavior.dialogueNode ?? ''
+          node.addEventListener('change', () => {
+            pushUndo()
+            delete object.behavior!.dialogueGraph
+            if (node.value) { object.behavior!.dialogueNode = node.value; delete object.behavior!.dialogueText }
+            else delete object.behavior!.dialogueNode
+            changed(); renderInspector()
+          })
+          inspectorElement.append(field('Начало каталожного диалога', node))
+          const customDialogue = document.createElement('textarea'); customDialogue.rows = 3; customDialogue.maxLength = 2000; customDialogue.placeholder = 'Одна собственная реплика'; customDialogue.value = graph ? '' : object.behavior.dialogueText ?? ''
+          customDialogue.addEventListener('change', () => {
+            pushUndo()
+            delete object.behavior!.dialogueGraph
+            if (customDialogue.value) { object.behavior!.dialogueText = customDialogue.value; delete object.behavior!.dialogueNode }
+            else delete object.behavior!.dialogueText
+            changed(); renderInspector()
+          })
+          inspectorElement.append(field('Одиночная авторская реплика', customDialogue))
+
+          const graphToggle = document.createElement('button'); graphToggle.type = 'button'; graphToggle.textContent = graph ? 'Вернуться к стандартному диалогу' : 'Создать ветвящийся диалог'
+          graphToggle.addEventListener('click', () => {
+            pushUndo()
+            if (graph) delete object.behavior!.dialogueGraph
+            else {
+              delete object.behavior!.dialogueNode; delete object.behavior!.dialogueText
+              object.behavior!.dialogueGraph = { entry: 'node_1', nodes: { node_1: { text: 'Новая реплика NPC', choices: [] } } }
+            }
+            changed(); renderInspector()
+          })
+          inspectorElement.append(graphToggle)
+          if (graph) {
+            const graphEditor = document.createElement('div'); graphEditor.className = 'grid gap-2 border border-stone-700 p-2 mt-2'
+            const entrySelect = document.createElement('select')
+            for (const id of Object.keys(graph.nodes)) { const option = document.createElement('option'); option.value = id; option.textContent = id; entrySelect.append(option) }
+            entrySelect.value = graph.entry
+            entrySelect.addEventListener('change', () => { pushUndo(); graph.entry = entrySelect.value; changed() })
+            graphEditor.append(field('Узел входа', entrySelect))
+            for (const [nodeId, authoredNode] of Object.entries(graph.nodes)) {
+              const nodePanel = document.createElement('div'); nodePanel.className = 'grid gap-1 border-t border-stone-700 pt-2'
+              const nodeHeading = document.createElement('strong'); nodeHeading.textContent = `Узел: ${nodeId}`; nodePanel.append(nodeHeading)
+              const nodeText = document.createElement('textarea'); nodeText.rows = 3; nodeText.maxLength = 2000; nodeText.value = authoredNode.text; nodeText.placeholder = 'Реплика персонажа'
+              nodeText.addEventListener('change', () => { pushUndo(); authoredNode.text = nodeText.value; changed() })
+              nodePanel.append(field('Текст', nodeText))
+              const speaker = document.createElement('input'); speaker.maxLength = 80; speaker.value = authoredNode.speaker ?? ''; speaker.placeholder = 'Имя говорящего (необязательно)'
+              speaker.addEventListener('change', () => { pushUndo(); if (speaker.value) authoredNode.speaker = speaker.value; else delete authoredNode.speaker; changed() })
+              nodePanel.append(field('Говорящий', speaker))
+              authoredNode.choices.forEach((choice, choiceIndex) => {
+                const choicePanel = document.createElement('div'); choicePanel.className = 'grid gap-1 border-l-2 border-amber-700/50 pl-2'
+                const choiceText = document.createElement('input'); choiceText.maxLength = 500; choiceText.value = choice.text; choiceText.placeholder = 'Текст ответа игрока'
+                choiceText.addEventListener('change', () => { pushUndo(); choice.text = choiceText.value; changed() })
+                choicePanel.append(field(`Ответ ${choiceIndex + 1}`, choiceText))
+                const target = document.createElement('select')
+                const finish = document.createElement('option'); finish.value = ''; finish.textContent = 'Завершить разговор'; target.append(finish)
+                for (const targetId of Object.keys(graph.nodes)) { const option = document.createElement('option'); option.value = targetId; option.textContent = `Перейти: ${targetId}`; target.append(option) }
+                target.value = choice.next ?? ''
+                target.addEventListener('change', () => { pushUndo(); if (target.value) { choice.next = target.value; delete choice.end } else { delete choice.next; choice.end = true }; changed() })
+                choicePanel.append(field('Переход', target))
+                const requires = document.createElement('input'); requires.maxLength = 60; requires.pattern = '[a-zA-Z0-9_-]{1,60}'; requires.value = choice.requiresFlag ?? ''; requires.placeholder = 'Флаг, нужный для показа ответа'
+                requires.addEventListener('change', () => { pushUndo(); if (requires.value) choice.requiresFlag = requires.value; else delete choice.requiresFlag; changed() })
+                choicePanel.append(field('Условие-флаг', requires))
+                const itemRequirement = document.createElement('select')
+                const anyItem = document.createElement('option'); anyItem.value = ''; anyItem.textContent = 'Без требования предмета'; itemRequirement.append(anyItem)
+                for (const [itemId, itemDef] of Object.entries(ITEMS)) { const option = document.createElement('option'); option.value = itemId; option.textContent = itemDef.name; itemRequirement.append(option) }
+                itemRequirement.value = choice.requiresItem ?? ''
+                itemRequirement.addEventListener('change', () => { pushUndo(); if (itemRequirement.value) choice.requiresItem = itemRequirement.value; else delete choice.requiresItem; changed() })
+                choicePanel.append(field('Нужен предмет', itemRequirement))
+                const requiredSkill = document.createElement('select')
+                const noSkillRequirement = document.createElement('option'); noSkillRequirement.value = ''; noSkillRequirement.textContent = 'Без требования навыка'; requiredSkill.append(noSkillRequirement)
+                for (const skill of SKILLS) { const option = document.createElement('option'); option.value = skill.id; option.textContent = skill.name; requiredSkill.append(option) }
+                requiredSkill.value = choice.requiresSkill?.skill ?? ''
+                requiredSkill.addEventListener('change', () => {
+                  pushUndo()
+                  if (requiredSkill.value) choice.requiresSkill = { skill: requiredSkill.value as typeof SKILLS[number]['id'], level: choice.requiresSkill?.level ?? 40 }
+                  else delete choice.requiresSkill
+                  changed(); renderInspector()
+                })
+                choicePanel.append(field('Нужный навык', requiredSkill))
+                if (choice.requiresSkill) {
+                  const skillLevel = document.createElement('input'); skillLevel.type = 'number'; skillLevel.min = '0'; skillLevel.max = '100'; skillLevel.step = '1'; skillLevel.value = String(choice.requiresSkill.level)
+                  skillLevel.addEventListener('change', () => { const value = Number(skillLevel.value); if (!Number.isInteger(value) || value < 0 || value > 100) { skillLevel.value = String(choice.requiresSkill!.level); return }; pushUndo(); choice.requiresSkill!.level = value; changed() })
+                  choicePanel.append(field('Минимальный навык', skillLevel))
+                }
+                const questRequirement = document.createElement('select')
+                const anyQuest = document.createElement('option'); anyQuest.value = ''; anyQuest.textContent = 'Без требования этапа'; questRequirement.append(anyQuest)
+                for (const [questId, questDef] of Object.entries(questCatalog())) { const option = document.createElement('option'); option.value = questId; option.textContent = `${questDef.cat} · ${questDef.title}`; questRequirement.append(option) }
+                questRequirement.value = choice.requiresQuest?.id ?? ''
+                questRequirement.addEventListener('change', () => {
+                  pushUndo()
+                  if (questRequirement.value) { const questDef = questCatalog()[questRequirement.value]; choice.requiresQuest = { id: questRequirement.value, stage: choice.requiresQuest?.stage && questDef.stages[choice.requiresQuest.stage] ? choice.requiresQuest.stage : Object.keys(questDef.stages)[0] } }
+                  else delete choice.requiresQuest
+                  changed(); renderInspector()
+                })
+                choicePanel.append(field('Требуемый квест', questRequirement))
+                if (choice.requiresQuest) {
+                  const requiredStage = document.createElement('select')
+                  for (const [stageId, description] of Object.entries(questCatalog()[choice.requiresQuest.id].stages)) { const option = document.createElement('option'); option.value = stageId; option.textContent = `${stageId} · ${description.slice(0, 48)}`; requiredStage.append(option) }
+                  requiredStage.value = choice.requiresQuest.stage
+                  requiredStage.addEventListener('change', () => { pushUndo(); choice.requiresQuest!.stage = requiredStage.value; changed() })
+                  choicePanel.append(field('Точный этап', requiredStage))
+                }
+                const moneyRequirement = document.createElement('input'); moneyRequirement.type = 'number'; moneyRequirement.min = '0'; moneyRequirement.max = '100000'; moneyRequirement.step = '1'; moneyRequirement.value = choice.requiresMoney === undefined ? '' : String(choice.requiresMoney); moneyRequirement.placeholder = 'Без денежного порога'
+                moneyRequirement.addEventListener('change', () => { if (!moneyRequirement.value) { pushUndo(); delete choice.requiresMoney; changed(); return }; const value = Number(moneyRequirement.value); if (!Number.isInteger(value) || value < 0 || value > 100000) { moneyRequirement.value = choice.requiresMoney === undefined ? '' : String(choice.requiresMoney); return }; pushUndo(); choice.requiresMoney = value; changed() })
+                choicePanel.append(field('Минимум кредитов', moneyRequirement))
+                const checkSkill = document.createElement('select')
+                const noCheck = document.createElement('option'); noCheck.value = ''; noCheck.textContent = 'Без проверки навыка'; checkSkill.append(noCheck)
+                for (const skill of SKILLS) { const option = document.createElement('option'); option.value = skill.id; option.textContent = skill.name; checkSkill.append(option) }
+                checkSkill.value = choice.check?.skill ?? ''
+                checkSkill.addEventListener('change', () => {
+                  pushUndo()
+                  if (checkSkill.value) {
+                    const checkId = choice.check?.id ?? `dl_${object.id.slice(0, 20)}_${nodeId.slice(0, 20)}_${choiceIndex + 1}`
+                    choice.check = { skill: checkSkill.value as typeof SKILLS[number]['id'], difficulty: choice.check?.difficulty ?? 40, id: checkId }
+                  } else { delete choice.check; delete choice.partial; delete choice.fail }
+                  changed(); renderInspector()
+                })
+                choicePanel.append(field('Проверка навыка', checkSkill))
+                if (choice.check) {
+                  const difficulty = document.createElement('input'); difficulty.type = 'number'; difficulty.min = '1'; difficulty.max = '100'; difficulty.step = '1'; difficulty.value = String(choice.check.difficulty)
+                  difficulty.addEventListener('change', () => { const value = Number(difficulty.value); if (!Number.isInteger(value) || value < 1 || value > 100) { difficulty.value = String(choice.check!.difficulty); return }; pushUndo(); choice.check!.difficulty = value; changed() })
+                  choicePanel.append(field('Сложность проверки', difficulty))
+                  for (const [outcome, label] of [['partial', 'Переход при частичном успехе'], ['fail', 'Переход при неудаче']] as const) {
+                    const route = document.createElement('select')
+                    const fallback = document.createElement('option'); fallback.value = ''; fallback.textContent = outcome === 'partial' ? 'Как при успехе' : 'Остаться на текущем узле'; route.append(fallback)
+                    for (const targetId of Object.keys(graph.nodes)) { const option = document.createElement('option'); option.value = targetId; option.textContent = `Перейти: ${targetId}`; route.append(option) }
+                    route.value = choice[outcome] ?? ''
+                    route.addEventListener('change', () => { pushUndo(); if (route.value) choice[outcome] = route.value; else delete choice[outcome]; changed() })
+                    choicePanel.append(field(label, route))
+                  }
+                }
+                const sets = document.createElement('input'); sets.maxLength = 60; sets.pattern = '[a-zA-Z0-9_-]{1,60}'; sets.value = choice.setFlag ?? ''; sets.placeholder = 'Флаг, который установит ответ'
+                sets.addEventListener('change', () => { pushUndo(); if (sets.value) choice.setFlag = sets.value; else delete choice.setFlag; changed() })
+                choicePanel.append(field('Установить флаг', sets))
+                const renderEffectList = (property: 'effects' | 'partialEffects' | 'failEffects', heading: string) => {
+                  const effectGroup = document.createElement('div'); effectGroup.className = 'grid gap-1 border-t border-stone-700 pt-1'
+                  const title = document.createElement('strong'); title.textContent = heading; effectGroup.append(title)
+                  const effects = choice[property] ?? []
+                  effects.forEach((effect, effectIndex) => {
+                    const effectBox = document.createElement('div'); effectBox.className = 'grid gap-1 border-l-2 border-sky-800/60 pl-2'
+                    const typeSelect = document.createElement('select')
+                    for (const [typeId, typeLabel] of EFFECT_TYPES) { const option = document.createElement('option'); option.value = typeId; option.textContent = typeLabel; typeSelect.append(option) }
+                    typeSelect.value = effect.t
+                    typeSelect.addEventListener('change', () => { pushUndo(); effects[effectIndex] = defaultEffect(typeSelect.value as Eff['t']); changed(); renderInspector() })
+                    effectBox.append(field('Игровой эффект', typeSelect))
+                    for (const [key, value] of Object.entries(effect)) {
+                      if (key === 't') continue
+                      let control: HTMLElement
+                      const options = key === 'stage' && effect.t === 'quest'
+                        ? Object.keys(questCatalog()[effect.id].stages).map((stageId) => [stageId, stageId] as [string, string])
+                        : effectFieldOptions(effect, key)
+                      if (options) {
+                        const select = document.createElement('select')
+                        if (!options.some(([id]) => id === String(value))) { const existing = document.createElement('option'); existing.value = String(value); existing.textContent = String(value); select.append(existing) }
+                        for (const [optionId, label] of options) { const option = document.createElement('option'); option.value = optionId; option.textContent = label; select.append(option) }
+                        select.value = effect.t === 'flag' && key === 'v' ? String(value) : String(value)
+                        select.addEventListener('change', () => {
+                          pushUndo()
+                          const target = effect as unknown as Record<string, unknown>
+                          target[key] = effect.t === 'flag' && key === 'v' ? select.value === 'true' : select.value
+                          if (effect.t === 'quest' && key === 'id') target.stage = Object.keys(questCatalog()[select.value].stages)[0]
+                          changed()
+                          if (effect.t === 'quest' && key === 'id') renderInspector()
+                        })
+                        control = select
+                      } else if (typeof value === 'number') {
+                        const input = document.createElement('input'); input.type = 'number'; input.step = effect.t === 'power' ? '0.1' : '1'; input.value = String(value)
+                        const min = effect.t === 'power' || effect.t === 'xp' ? 0 : ['rep', 'approval', 'econ'].includes(effect.t) ? -100 : -100000
+                        const max = effect.t === 'power' ? 1 : ['rep', 'approval', 'econ'].includes(effect.t) ? 100 : 100000
+                        input.min = String(min); input.max = String(max)
+                        input.addEventListener('change', () => {
+                          const next = Number(input.value)
+                          if (!Number.isFinite(next) || next < min || next > max || (effect.t !== 'power' && !Number.isInteger(next))) { input.value = String(value); return }
+                          pushUndo(); (effect as unknown as Record<string, unknown>)[key] = next; changed()
+                        })
+                        control = input
+                      } else if (typeof value === 'boolean') {
+                        const select = document.createElement('select')
+                        for (const [boolValue, label] of [['true', 'Да'], ['false', 'Нет']]) { const option = document.createElement('option'); option.value = boolValue; option.textContent = label; select.append(option) }
+                        select.value = String(value)
+                        select.addEventListener('change', () => { pushUndo(); (effect as unknown as Record<string, unknown>)[key] = select.value === 'true'; changed() })
+                        control = select
+                      } else {
+                        const input = document.createElement('input'); input.type = 'text'; input.maxLength = key === 'text' ? 2000 : 120; input.value = String(value)
+                        input.addEventListener('change', () => { pushUndo(); (effect as unknown as Record<string, unknown>)[key] = input.value; changed() })
+                        control = input
+                      }
+                      effectBox.append(field(EFFECT_FIELD_LABELS[key] ?? key, control))
+                    }
+                    const removeEffect = document.createElement('button'); removeEffect.type = 'button'; removeEffect.textContent = 'Удалить эффект'
+                    removeEffect.addEventListener('click', () => { pushUndo(); effects.splice(effectIndex, 1); changed(); renderInspector() })
+                    effectBox.append(removeEffect); effectGroup.append(effectBox)
+                  })
+                  const addEffect = document.createElement('button'); addEffect.type = 'button'; addEffect.textContent = 'Добавить игровой эффект'; addEffect.disabled = effects.length >= 12
+                  addEffect.addEventListener('click', () => { pushUndo(); effects.push(defaultEffect('flag')); choice[property] = effects; changed(); renderInspector() })
+                  effectGroup.append(addEffect); choicePanel.append(effectGroup)
+                }
+                renderEffectList('effects', 'Эффекты при успехе')
+                renderEffectList('partialEffects', 'Эффекты при частичном успехе')
+                renderEffectList('failEffects', 'Эффекты при неудаче')
+                const removeChoice = document.createElement('button'); removeChoice.type = 'button'; removeChoice.textContent = 'Удалить ответ'
+                removeChoice.addEventListener('click', () => { pushUndo(); authoredNode.choices.splice(choiceIndex, 1); changed(); renderInspector() })
+                choicePanel.append(removeChoice); nodePanel.append(choicePanel)
+              })
+              const nodeActions = document.createElement('div'); nodeActions.className = 'flex gap-2'
+              const addChoice = document.createElement('button'); addChoice.type = 'button'; addChoice.textContent = 'Добавить ответ'; addChoice.disabled = authoredNode.choices.length >= 20
+              addChoice.addEventListener('click', () => { pushUndo(); authoredNode.choices.push({ text: 'Новый ответ', end: true }); changed(); renderInspector() })
+              nodeActions.append(addChoice)
+              if (Object.keys(graph.nodes).length > 1) {
+                const removeNode = document.createElement('button'); removeNode.type = 'button'; removeNode.textContent = 'Удалить узел'
+                removeNode.addEventListener('click', () => {
+                  pushUndo(); delete graph.nodes[nodeId]
+                  if (graph.entry === nodeId) graph.entry = Object.keys(graph.nodes)[0]
+                  for (const remaining of Object.values(graph.nodes)) for (const choice of remaining.choices) {
+                    if (choice.next === nodeId) { delete choice.next; choice.end = true }
+                    if (choice.partial === nodeId) delete choice.partial
+                    if (choice.fail === nodeId) delete choice.fail
+                  }
+                  changed(); renderInspector()
+                })
+                nodeActions.append(removeNode)
+              }
+              nodePanel.append(nodeActions); graphEditor.append(nodePanel)
+            }
+            const addNode = document.createElement('button'); addNode.type = 'button'; addNode.textContent = 'Добавить узел'; addNode.disabled = Object.keys(graph.nodes).length >= 100
+            addNode.addEventListener('click', () => {
+              pushUndo(); let index = Object.keys(graph.nodes).length + 1; while (graph.nodes[`node_${index}`]) index++
+              graph.nodes[`node_${index}`] = { text: 'Новая реплика NPC', choices: [] }
+              changed(); renderInspector()
+            })
+            graphEditor.append(addNode); inspectorElement.append(graphEditor)
+          }
+        }
+      }
+    }
+    if (object.behavior.kind === 'door') {
+      addBehaviorNumber('Ширина двери', 'width', 1.2, 0.5, 8, 0.1)
+      addBehaviorNumber('Высота двери', 'height', 2.2, 0.5, 8, 0.1)
+      addDoorChoice('Механизм', 'doorMode', [['hinge', 'На петлях'], ['slide', 'Сдвижная'], ['up', 'Подъёмная']], 'hinge')
+      addDoorChoice('Внешний вид', 'doorVariant', [['human', 'Стандартная'], ['apartment', 'Жилая'], ['interior', 'Межкомнатная']], 'human')
+      addDoorChoice('Направление открывания', 'swing', [['1', 'Вправо'], ['-1', 'Влево']], '1')
+      addBehaviorToggle('Открыта при старте', 'defaultOpen')
+      addBehaviorToggle('Заперта', 'locked')
+      if (object.behavior.locked) {
+        addBehaviorNumber('Сложность замка', 'lockDifficulty', 35, 10, 100, 5)
+        const keyItem = document.createElement('select')
+        const noKey = document.createElement('option'); noKey.value = ''; noKey.textContent = 'Только отмычка'; keyItem.append(noKey)
+        for (const [id, item] of Object.entries(ITEMS).filter(([, item]) => item.cat === 'key')) { const option = document.createElement('option'); option.value = id; option.textContent = item.name; keyItem.append(option) }
+        keyItem.value = object.behavior.keyItem ?? ''
+        keyItem.addEventListener('change', () => { pushUndo(); if (keyItem.value) object.behavior!.keyItem = keyItem.value; else delete object.behavior!.keyItem; changed() })
+        inspectorElement.append(field('Ключ', keyItem))
+      }
+    }
+    if (object.behavior.kind === 'container') {
+      addBehaviorNumber('Размер ящика', 'scale', 1, 0.5, 2.5, 0.1)
+      const lootBox = document.createElement('div'); lootBox.style.display = 'grid'; lootBox.style.gap = '5px'
+      const loot = object.behavior.loot ?? [['f_ration', 1] as [string, number]]
+      object.behavior.loot = loot
+      loot.forEach((entry, index) => {
+        const row = document.createElement('div'); row.style.display = 'grid'; row.style.gridTemplateColumns = 'minmax(0,1fr) 64px 30px'; row.style.gap = '4px'
+        const item = document.createElement('select')
+        for (const [id, definition] of Object.entries(ITEMS)) { const option = document.createElement('option'); option.value = id; option.textContent = definition.name; item.append(option) }
+        item.value = entry[0]
+        item.addEventListener('change', () => { pushUndo(); (object.behavior!.loot ??= [['f_ration', 1]])[index][0] = item.value; changed() })
+        const count = document.createElement('input'); count.type = 'number'; count.min = '1'; count.max = '99'; count.step = '1'; count.value = String(entry[1])
+        count.addEventListener('change', () => {
+          const value = Number(count.value)
+          if (!Number.isInteger(value) || value < 1 || value > 99) { count.value = String(entry[1]); return }
+          pushUndo(); (object.behavior!.loot ??= [['f_ration', 1]])[index][1] = value; changed()
+        })
+        const removeLoot = document.createElement('button'); removeLoot.type = 'button'; removeLoot.textContent = '×'; removeLoot.title = 'Удалить предмет'
+        removeLoot.addEventListener('click', () => { pushUndo(); object.behavior!.loot!.splice(index, 1); changed(); renderInspector() })
+        row.append(item, count, removeLoot); lootBox.append(row)
+      })
+      const addLoot = document.createElement('button'); addLoot.type = 'button'; addLoot.textContent = '+ Добавить предмет'; addLoot.disabled = loot.length >= 12
+      addLoot.addEventListener('click', () => { pushUndo(); (object.behavior!.loot ??= []).push(['f_ration', 1]); changed(); renderInspector() })
+      lootBox.append(addLoot); inspectorElement.append(field('Содержимое ящика', lootBox))
+    }
+    if (object.behavior.kind === 'terminal') {
+      const terminalBehavior = object.behavior
+      const terminalToggle = document.createElement('button'); terminalToggle.type = 'button'; terminalToggle.textContent = terminalBehavior.terminalDef ? 'Удалить переопределение (вернуть каталог)' : 'Создать собственный экран терминала'
+      terminalToggle.addEventListener('click', () => {
+        pushUndo()
+        if (terminalBehavior.terminalDef) delete terminalBehavior.terminalDef
+        else terminalBehavior.terminalDef = JSON.parse(JSON.stringify(TERMINALS[terminalBehavior.id])) as TermDef
+        changed(); renderInspector()
+      })
+      inspectorElement.append(terminalToggle)
+      const terminalDef = terminalBehavior.terminalDef
+      if (terminalDef) {
+        const setTerminalField = <K extends keyof TermDef>(key: K, value: TermDef[K]) => { pushUndo(); terminalDef[key] = value; changed() }
+        const title = document.createElement('input'); title.maxLength = 120; title.value = terminalDef.title
+        title.addEventListener('change', () => setTerminalField('title', title.value))
+        inspectorElement.append(field('Заголовок', title))
+        const header = document.createElement('input'); header.maxLength = 240; header.value = terminalDef.header
+        header.addEventListener('change', () => setTerminalField('header', header.value))
+        inspectorElement.append(field('Подзаголовок', header))
+        const medium = document.createElement('select')
+        for (const [value, label] of [['crt', 'Электронный экран'], ['paper', 'Бумажный документ']]) { const option = document.createElement('option'); option.value = value; option.textContent = label; medium.append(option) }
+        medium.value = terminalDef.medium ?? 'crt'
+        medium.addEventListener('change', () => { setTerminalField('medium', medium.value === 'paper' ? 'paper' : undefined); renderInspector() })
+        inspectorElement.append(field('Носитель', medium))
+        const hack = document.createElement('input'); hack.type = 'number'; hack.min = '1'; hack.max = '100'; hack.step = '1'; hack.value = terminalDef.hack === undefined ? '' : String(terminalDef.hack); hack.placeholder = 'Без блокировки взломом'
+        hack.addEventListener('change', () => {
+          if (!hack.value) { setTerminalField('hack', undefined); return }
+          const value = Number(hack.value); if (!Number.isInteger(value) || value < 1 || value > 100) { hack.value = terminalDef.hack === undefined ? '' : String(terminalDef.hack); return }
+          setTerminalField('hack', value)
+        })
+        inspectorElement.append(field('Сложность взлома', hack))
+        const jsonField = (parent: HTMLElement, label: string, value: unknown, write: (next: any) => void, shape: 'array' | 'object') => {
+          const input = document.createElement('textarea'); input.rows = 4; input.spellcheck = false; input.value = value === undefined ? '' : JSON.stringify(value, null, 2)
+          input.placeholder = shape === 'array' ? '[]' : '{}'
+          input.addEventListener('change', () => {
+            try {
+              const parsed = input.value.trim() ? JSON.parse(input.value) : undefined
+              if (parsed !== undefined && (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) !== (shape === 'array'))) throw new Error('Неверная JSON-структура')
+              pushUndo(); write(parsed)
+              if (!isLevelDocument(documentState)) { write(value); throw new Error('Данные не прошли проверку схемы') }
+              changed(); renderInspector()
+            } catch (error) {
+              input.value = value === undefined ? '' : JSON.stringify(value, null, 2)
+              setStatus(error instanceof Error ? error.message : 'Некорректный JSON', true)
+            }
+          })
+          parent.append(field(label, input))
+        }
+        const entriesTitle = document.createElement('strong'); entriesTitle.textContent = 'Записи'; inspectorElement.append(entriesTitle)
+        terminalDef.entries.forEach((entry, entryIndex) => {
+          const panel = document.createElement('div'); panel.className = 'grid gap-1 border-l-2 border-emerald-800/60 pl-2'
+          const id = document.createElement('input'); id.maxLength = 60; id.pattern = '[a-zA-Z0-9_-]+'; id.value = entry.id
+          id.addEventListener('change', () => {
+            if (!/^[a-zA-Z0-9_-]{1,60}$/.test(id.value) || terminalDef.entries.some((other, index) => index !== entryIndex && other.id === id.value)) { id.value = entry.id; return }
+            pushUndo(); entry.id = id.value; changed()
+          })
+          panel.append(field('ID записи', id))
+          const entryTitle = document.createElement('input'); entryTitle.maxLength = 120; entryTitle.value = entry.title
+          entryTitle.addEventListener('change', () => { pushUndo(); entry.title = entryTitle.value; changed() })
+          panel.append(field('Заголовок записи', entryTitle))
+          const body = document.createElement('textarea'); body.rows = 5; body.maxLength = 4000; body.value = entry.body
+          body.addEventListener('change', () => { pushUndo(); entry.body = body.value; changed() })
+          panel.append(field('Текст записи', body))
+          const need = document.createElement('select')
+          const noNeed = document.createElement('option'); noNeed.value = ''; noNeed.textContent = 'Читается свободно'; need.append(noNeed)
+          for (const skill of SKILLS) { const option = document.createElement('option'); option.value = skill.id; option.textContent = skill.name; need.append(option) }
+          need.value = entry.need?.[0] ?? ''
+          need.addEventListener('change', () => { pushUndo(); if (need.value) entry.need = [need.value as typeof SKILLS[number]['id'], entry.need?.[1] ?? 30]; else delete entry.need; changed(); renderInspector() })
+          panel.append(field('Требуемый навык', need))
+          if (entry.need) {
+            const threshold = document.createElement('input'); threshold.type = 'number'; threshold.min = '0'; threshold.max = '100'; threshold.step = '1'; threshold.value = String(entry.need[1])
+            threshold.addEventListener('change', () => { const value = Number(threshold.value); if (!Number.isInteger(value) || value < 0 || value > 100) { threshold.value = String(entry.need![1]); return }; pushUndo(); entry.need![1] = value; changed() })
+            panel.append(field('Уровень навыка', threshold))
+          }
+          const locked = document.createElement('input'); locked.maxLength = 500; locked.value = entry.locked ?? ''; locked.placeholder = 'Текст, если запись закрыта'
+          locked.addEventListener('change', () => { pushUndo(); if (locked.value) entry.locked = locked.value; else delete entry.locked; changed() })
+          panel.append(field('Сообщение блокировки', locked))
+          jsonField(panel, 'Эффекты при чтении · JSON', entry.eff ?? [], (next) => { if (Array.isArray(next) && next.length) entry.eff = next; else delete entry.eff }, 'array')
+          const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Удалить запись'; remove.disabled = terminalDef.entries.length <= 1
+          remove.addEventListener('click', () => { pushUndo(); terminalDef.entries.splice(entryIndex, 1); changed(); renderInspector() })
+          panel.append(remove); inspectorElement.append(panel)
+        })
+        const addEntry = document.createElement('button'); addEntry.type = 'button'; addEntry.textContent = '+ Добавить запись'; addEntry.disabled = terminalDef.entries.length >= 60
+        addEntry.addEventListener('click', () => { pushUndo(); let index = terminalDef.entries.length + 1; while (terminalDef.entries.some((entry) => entry.id === `entry_${index}`)) index++; terminalDef.entries.push({ id: `entry_${index}`, title: 'Новая запись', body: 'Текст записи.' }); changed(); renderInspector() })
+        inspectorElement.append(addEntry)
+        const actionsTitle = document.createElement('strong'); actionsTitle.textContent = 'Действия'; inspectorElement.append(actionsTitle)
+        terminalDef.actions?.forEach((action, actionIndex) => {
+          const panel = document.createElement('div'); panel.className = 'grid gap-1 border-l-2 border-amber-800/60 pl-2'
+          const label = document.createElement('input'); label.maxLength = 160; label.value = action.label
+          label.addEventListener('change', () => { pushUndo(); action.label = label.value; changed() })
+          panel.append(field('Название действия', label))
+          const msg = document.createElement('input'); msg.maxLength = 500; msg.value = action.msg ?? ''; msg.placeholder = 'Необязательное подтверждение'
+          msg.addEventListener('change', () => { pushUndo(); if (msg.value) action.msg = msg.value; else delete action.msg; changed() })
+          panel.append(field('Сообщение', msg))
+          jsonField(panel, 'Условие · JSON', action.if, (next) => { if (next) action.if = next; else delete action.if }, 'object')
+          jsonField(panel, 'Проверка навыка · JSON', action.check, (next) => { if (next) action.check = next; else delete action.check }, 'object')
+          jsonField(panel, 'Игровые эффекты · JSON', action.eff, (next) => { if (Array.isArray(next)) action.eff = next }, 'array')
+          const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Удалить действие'
+          remove.addEventListener('click', () => { pushUndo(); terminalDef.actions!.splice(actionIndex, 1); if (!terminalDef.actions!.length) delete terminalDef.actions; changed(); renderInspector() })
+          panel.append(remove); inspectorElement.append(panel)
+        })
+        const addAction = document.createElement('button'); addAction.type = 'button'; addAction.textContent = '+ Добавить действие'; addAction.disabled = (terminalDef.actions?.length ?? 0) >= 30
+        addAction.addEventListener('click', () => { pushUndo(); (terminalDef.actions ??= []).push({ label: 'Новое действие', eff: [] }); changed(); renderInspector() })
+        inspectorElement.append(addAction)
+      }
+    }
+    if (object.behavior.kind === 'terminal' || object.behavior.kind === 'device') addBehaviorNumber('Размер объекта', 'scale', 1, 0.5, 2.5, 0.1)
+    if (object.behavior.kind === 'lift') {
+      addBehaviorNumber('Ширина платформы', 'size', 2.4, 1, 10, 0.25)
+      addBehaviorNumber('Высота хода', 'travel', 2.7, 1, 30, 0.5)
+    }
+    if (object.behavior.kind === 'trigger') addBehaviorNumber('Радиус срабатывания', 'radius', 2.5, 0.5, 30, 0.25)
+    if (object.behavior.kind === 'trigger' && object.behavior.id === 'message') {
+      const message = document.createElement('input'); message.type = 'text'; message.maxLength = 240; message.placeholder = 'Текст сообщения'; message.value = object.behavior.text ?? ''
+      message.addEventListener('change', () => { pushUndo(); object.behavior!.text = message.value; changed() })
+      inspectorElement.append(field('Сообщение', message))
+    }
+    if (object.behavior.kind === 'trigger' && object.behavior.id === 'terminal') {
+      const target = document.createElement('select')
+      for (const [id, label] of INTERACTIVE_OPTIONS.terminal) { const option = document.createElement('option'); option.value = id; option.textContent = label; target.append(option) }
+      target.value = object.behavior.target ?? 'admin'
+      target.addEventListener('change', () => { pushUndo(); object.behavior!.target = target.value; changed() })
+      inspectorElement.append(field('Открываемый экран', target))
+    }
+    if (object.behavior.kind === 'trigger' && object.behavior.id === 'quest_stage') {
+      const quest = document.createElement('select')
+      const questEntries = Object.entries(questCatalog())
+      for (const [id, definition] of questEntries) { const option = document.createElement('option'); option.value = id; option.textContent = `${definition.cat} · ${definition.title}`; quest.append(option) }
+      quest.value = object.behavior.target ?? 'main_power'
+      quest.addEventListener('change', () => {
+        pushUndo(); object.behavior!.target = quest.value; object.behavior!.stage = Object.keys(questCatalog()[quest.value].stages)[0]; changed(); renderInspector()
+      })
+      inspectorElement.append(field('Квест', quest))
+      const stage = document.createElement('select')
+      for (const [id, description] of Object.entries(questCatalog()[quest.value].stages)) { const option = document.createElement('option'); option.value = id; option.textContent = `${id} · ${description.slice(0, 72)}`; stage.append(option) }
+      stage.value = object.behavior.stage ?? Object.keys(questCatalog()[quest.value].stages)[0]
+      stage.addEventListener('change', () => { pushUndo(); object.behavior!.stage = stage.value; changed() })
+      inspectorElement.append(field('Этап', stage))
+    }
+    if (object.behavior.kind === 'trigger' && object.behavior.id === 'set_flag') {
+      const flagName = document.createElement('input'); flagName.type = 'text'; flagName.maxLength = 60; flagName.pattern = '[a-zA-Z0-9_-]+'
+      flagName.value = object.behavior.flag ?? ''
+      flagName.addEventListener('change', () => {
+        if (!/^[a-zA-Z0-9_-]{1,60}$/.test(flagName.value)) { flagName.value = object.behavior!.flag ?? ''; return }
+        pushUndo(); object.behavior!.flag = flagName.value; changed(); renderInspector()
+      })
+      inspectorElement.append(field('Локальный флаг', flagName))
+    }
+    if (object.behavior.kind === 'trigger' && object.behavior.id === 'effects') {
+      const effects = document.createElement('textarea'); effects.rows = 7; effects.spellcheck = false; effects.value = JSON.stringify(object.behavior.effects ?? [], null, 2)
+      effects.addEventListener('change', () => {
+        const previous = object.behavior!.effects
+        try {
+          const parsed = JSON.parse(effects.value)
+          if (!Array.isArray(parsed)) throw new Error('Ожидался JSON-массив эффектов')
+          pushUndo(); object.behavior!.effects = parsed
+          if (!isLevelDocument(documentState)) { object.behavior!.effects = previous; throw new Error('Эффекты не прошли проверку схемы') }
+          changed(); renderInspector()
+        } catch (error) {
+          effects.value = JSON.stringify(previous ?? [], null, 2)
+          setStatus(error instanceof Error ? error.message : 'Некорректный JSON', true)
+        }
+      })
+      inspectorElement.append(field('Игровые эффекты · JSON', effects))
+    }
+    if (object.behavior.kind === 'trigger') {
+      const require = document.createElement('select')
+      const none = document.createElement('option'); none.value = ''; none.textContent = 'Без условия'; require.append(none)
+      const flags = [...new Set(documentState.objects.flatMap((candidate) => candidate.id !== object.id && candidate.behavior?.kind === 'trigger' && candidate.behavior.id === 'set_flag' && candidate.behavior.flag ? [candidate.behavior.flag] : []))]
+      if (object.behavior.requiresFlag && !flags.includes(object.behavior.requiresFlag)) flags.push(object.behavior.requiresFlag)
+      for (const name of flags) { const option = document.createElement('option'); option.value = name; option.textContent = name; require.append(option) }
+      require.value = object.behavior.requiresFlag ?? ''
+      require.addEventListener('change', () => {
+        pushUndo()
+        if (require.value) object.behavior!.requiresFlag = require.value
+        else delete object.behavior!.requiresFlag
+        changed()
+      })
+      inspectorElement.append(field('Условие: нужен флаг', require))
+    }
+    const note = document.createElement('p'); note.className = 'small'; note.textContent = object.behavior.kind === 'enemy' || object.behavior.kind === 'npc'
+      ? 'В тесте появится игровая модель с её штатным поведением и взаимодействием.'
+      : object.behavior.kind === 'pickup' ? 'Предмет появится как физический игровой pickup и добавится в инвентарь при подборе.'
+      : object.behavior.kind === 'prop' ? 'Подвижная физическая бочка или ящик; свойства соответствуют игровому объекту.'
+      : object.behavior.kind === 'door' ? 'Штатная интерактивная дверь; взаимодействие открывает и закрывает её.'
+        : object.behavior.kind === 'container' ? 'Штатный контейнер с одной порцией пайка.'
+          : object.behavior.kind === 'terminal' ? 'Открывает выбранный экран игрового терминала.'
+            : object.behavior.kind === 'device' ? 'Запускает действие выбранного игрового устройства.'
+              : object.behavior.kind === 'lift' ? 'Штатный грузовой подъёмник с автоматическим маршрутом на 2,7 м вверх и обратно.'
+                : object.behavior.id === 'quest_stage' ? 'Переходит к выбранному этапу существующего квеста; учитывает условие по локальному флагу.'
+                : 'Срабатывает один раз при приближении игрока на 2,5 м.'
+    inspectorElement.append(note)
+  }
   const addVector = (title: string, key: 'position' | 'rotation' | 'scale', factor = 1, suffix = '') => {
     const values = document.createElement('div'); values.className = 'triplet'
-    object[key].forEach((value, index) => {
+    const axes = object.behavior && key === 'rotation' ? [1] : [0, 1, 2]
+    axes.forEach((index) => {
+      const value = object[key][index]
       const input = document.createElement('input'); input.type = 'number'; input.step = key === 'rotation' ? '1' : '0.1'; input.value = String(key === 'rotation' ? THREE.MathUtils.radToDeg(value) : value); input.title = ['X', 'Y', 'Z'][index]
       input.addEventListener('change', () => {
         const next = Number(input.value) * factor
@@ -260,15 +1720,27 @@ function renderInspector() {
   }
   addVector('Позиция', 'position')
   addVector('Вращение °', 'rotation', Math.PI / 180)
-  addVector('Масштаб', 'scale')
-  if (PRIMITIVE_MODELS.includes(object.model as typeof PRIMITIVE_MODELS[number])) {
-    const color = document.createElement('input'); color.type = 'color'; color.value = object.color ?? '#888888'
+  if (!object.behavior && object.model !== 'pointLight' && object.model !== 'spotLight') addVector('Масштаб', 'scale')
+  if (!object.behavior) {
+    const color = document.createElement('input'); color.type = 'color'; color.value = object.color ?? (object.model === 'pointLight' || object.model === 'spotLight' ? '#ffd49a' : PRIMITIVE_MODELS.includes(object.model as typeof PRIMITIVE_MODELS[number]) ? primitiveColor(object.model) : '#ffffff'); color.disabled = !!object.materialId
     let colorHistorySaved = false
     color.addEventListener('input', () => {
       if (!colorHistorySaved) { pushUndo(); colorHistorySaved = true }
       object.color = color.value
       const root = roots.get(object.id)
-      root?.traverse((node) => { if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) node.material.color.set(color.value) })
+      root?.traverse((node) => {
+        if (node instanceof THREE.PointLight || node instanceof THREE.SpotLight) node.color.set(color.value)
+        if (!(node instanceof THREE.Mesh)) return
+        const materials = Array.isArray(node.material) ? node.material : [node.material]
+        for (const material of materials) if ('color' in material) {
+          const colored = material as THREE.Material & { color: THREE.Color }
+          if (object.model === 'pointLight' || object.model === 'spotLight') colored.color.set(color.value)
+          else {
+            const base = (material.userData.levelEditorBaseColor as string | undefined) ?? '#ffffff'
+            colored.color.set(base).multiply(new THREE.Color(color.value))
+          }
+        }
+      })
       changed()
     })
     inspectorElement.append(field('Цвет', color, 'color-field'))
@@ -281,9 +1753,14 @@ function renderInspector() {
   const help = document.createElement('p'); help.className = 'small'; help.textContent = 'Поворот вводится в градусах. Трансформируйте выбранную модель gizmo-инструментом или числами выше.'
   inspectorElement.append(help)
 }
-function addModel(model: EditorModel) {
+function addModel(model: EditorModel, at?: Vec3Tuple) {
+  if ((model === 'pointLight' || model === 'spotLight') && documentState.objects.filter((object) => object.model === 'pointLight' || object.model === 'spotLight').length >= MAX_LEVEL_LIGHTS) {
+    setStatus(`Лимит источников света: ${MAX_LEVEL_LIGHTS}`, true)
+    return
+  }
   pushUndo()
   const object = makeObject(model)
+  if (at) object.position = [at[0], Math.max(at[1], object.scale[1] * 0.5), at[2]]
   documentState.objects.push(object)
   roots.set(object.id, createVisual(object)); scene.add(roots.get(object.id)!)
   changed(); selectObject(object.id)
@@ -329,6 +1806,65 @@ function pointerSelect(event: PointerEvent) {
   selectObject(id)
 }
 renderer.domElement.addEventListener('pointerdown', pointerSelect)
+renderer.domElement.addEventListener('dragover', (event) => {
+  if (event.dataTransfer?.types.includes('application/x-archon-model')) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' }
+})
+renderer.domElement.addEventListener('drop', (event) => {
+  const model = event.dataTransfer?.getData('application/x-archon-model') as EditorModel
+  if (!modelOptions.includes(model)) return
+  event.preventDefault()
+  const rect = renderer.domElement.getBoundingClientRect()
+  pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+  raycaster.setFromCamera(pointer, camera)
+  const point = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+  const dropPoint = point ?? orbit.target.clone()
+  addModel(model, [dropPoint.x, 0, dropPoint.z])
+})
+const objectContextMenu = document.createElement('div')
+objectContextMenu.className = 'context-menu'
+objectContextMenu.hidden = true
+objectContextMenu.setAttribute('role', 'menu')
+const contextAction = (label: string, action: () => void, danger = false) => {
+  const button = document.createElement('button')
+  button.type = 'button'; button.textContent = label; button.setAttribute('role', 'menuitem')
+  if (danger) button.classList.add('danger')
+  button.addEventListener('click', () => { objectContextMenu.hidden = true; action() })
+  objectContextMenu.append(button)
+}
+contextAction('Сфокусировать · F', focusSelected)
+contextAction('Дублировать · Ctrl+D', duplicateSelected)
+contextAction('Материалы объекта', () => document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(3)')?.click())
+const contextSeparator = document.createElement('div'); contextSeparator.className = 'context-menu-separator'; contextSeparator.setAttribute('role', 'separator'); objectContextMenu.append(contextSeparator)
+contextAction('Добавить ящик', () => addModel('box'))
+contextAction('Удалить объект', deleteSelected, true)
+document.body.append(objectContextMenu)
+function showObjectContextMenu(x: number, y: number) {
+  objectContextMenu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(2)')!.disabled = !selectedId
+  objectContextMenu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(3)')!.disabled = !selectedId
+  objectContextMenu.querySelector<HTMLButtonElement>('[role="menuitem"].danger')!.disabled = !selectedId
+  objectContextMenu.style.left = `${Math.min(x, window.innerWidth - 185)}px`
+  objectContextMenu.style.top = `${Math.min(y, window.innerHeight - 175)}px`
+  objectContextMenu.hidden = false
+}
+renderer.domElement.addEventListener('contextmenu', (event) => {
+  event.preventDefault()
+  const rect = renderer.domElement.getBoundingClientRect()
+  pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+  raycaster.setFromCamera(pointer, camera)
+  const hit = raycaster.intersectObjects([...roots.values()], true).find((candidate) => {
+    let parent: THREE.Object3D | null = candidate.object
+    while (parent && !parent.userData.levelObjectId) parent = parent.parent
+    return !!parent
+  })
+  if (hit) {
+    let parent: THREE.Object3D | null = hit.object
+    while (parent && !parent.userData.levelObjectId) parent = parent.parent
+    if (parent) selectObject(parent.userData.levelObjectId as string)
+  }
+  showObjectContextMenu(event.clientX, event.clientY)
+})
+document.addEventListener('pointerdown', (event) => { if (!objectContextMenu.contains(event.target as Node)) objectContextMenu.hidden = true })
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') objectContextMenu.hidden = true })
 transform.addEventListener('mouseDown', () => pushUndo())
 transform.addEventListener('objectChange', () => {
   const root = transform.object
@@ -338,6 +1874,12 @@ transform.addEventListener('objectChange', () => {
   object.position = root.position.toArray() as Vec3Tuple
   object.rotation = [root.rotation.x, root.rotation.y, root.rotation.z]
   object.scale = root.scale.toArray() as Vec3Tuple
+  if (object.behavior || object.model === 'pointLight' || object.model === 'spotLight') {
+    object.scale = [1, 1, 1]
+    object.rotation[0] = 0; object.rotation[2] = 0
+    root.scale.set(1, 1, 1)
+    root.rotation.x = 0; root.rotation.z = 0
+  }
   boxHelper.setFromObject(root)
   changed()
 })
@@ -361,7 +1903,7 @@ async function loadLevel(name = levelSelect.value) {
     const { document: loaded } = await api<{ document: LevelDocument }>(`/__level-editor/api/level?name=${encodeURIComponent(name)}`)
     if (!isLevelDocument(loaded)) throw new Error('Некорректный формат уровня')
     documentState = loaded; levelName.value = name; dirty = false; selectedId = null; undoStack.length = 0; redoStack.length = 0; idCounter = 1
-    rebuildSceneObjects(); updateHistoryButtons(); setStatus(`Загружен · levels/editor/${name}.json`)
+    rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); frameLevel(); setStatus(`Загружен · levels/editor/${name}.json`)
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true) }
 }
 async function saveLevel(): Promise<boolean> {
@@ -374,10 +1916,12 @@ async function saveLevel(): Promise<boolean> {
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true); return false }
 }
 
+document.querySelector<HTMLButtonElement>('#focus-selected')!.addEventListener('click', focusSelected)
+document.querySelector<HTMLButtonElement>('#frame-level')!.addEventListener('click', frameLevel)
 document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click', () => {
   if (dirty && !window.confirm('Есть несохранённые изменения. Создать новый пустой уровень?')) return
-  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; dirty = true
-  rebuildSceneObjects(); updateHistoryButtons(); setStatus('Новый уровень — сохраните его в репозиторий')
+  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; selectedQuestId = null; dirty = true
+  rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); setStatus('Новый уровень — сохраните его в репозиторий')
 })
 document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addModel(modelPicker.value as EditorModel))
 document.querySelector<HTMLButtonElement>('#spawn-from-selected')!.addEventListener('click', () => {
@@ -389,26 +1933,190 @@ document.querySelector<HTMLButtonElement>('#spawn-from-selected')!.addEventListe
 document.querySelector<HTMLButtonElement>('#save')!.addEventListener('click', () => void saveLevel())
 document.querySelector<HTMLButtonElement>('#playtest')!.addEventListener('click', async () => {
   if (!await saveLevel()) return
-  window.open(`/?levelPreview=${encodeURIComponent(levelName.value.trim())}`, '_blank', 'noopener')
+  const mode = document.querySelector<HTMLDivElement>('#game-mode')!
+  const frame = document.querySelector<HTMLIFrameElement>('#game-preview')!
+  frame.src = `/?levelPreview=${encodeURIComponent(levelName.value.trim())}`
+  const overlay = document.querySelector<HTMLDivElement>('#game-loading')!
+  overlay.classList.remove('is-leaving')
+  overlay.hidden = false
+  const progress = overlay.querySelector<HTMLDivElement>('#game-loading-progress')!
+  progress.style.width = '4%'
+  overlay.querySelector<HTMLDivElement>('#game-loading-percent')!.textContent = '04%'
+  overlay.querySelector<HTMLDivElement>('#game-loading-label')!.textContent = 'Подготовка игрового уровня…'
+  mode.hidden = false
+  document.body.classList.add('editor-playing')
+  const onMessage = (event: MessageEvent) => {
+    if (event.origin !== window.location.origin || event.data?.channel !== 'archon-loading') return
+    const value = Math.max(0, Math.min(100, Math.round(Number(event.data.progress) || 0)))
+    progress.style.width = `${value}%`
+    overlay.querySelector<HTMLDivElement>('#game-loading-percent')!.textContent = `${String(value).padStart(2, '0')}%`
+    overlay.querySelector<HTMLDivElement>('#game-loading-label')!.textContent = String(event.data.label || 'Загрузка игры')
+    if (event.data.complete) {
+      overlay.classList.add('is-leaving')
+      window.setTimeout(() => { overlay.hidden = true; overlay.classList.remove('is-leaving') }, 320)
+      window.removeEventListener('message', onMessage)
+    }
+  }
+  window.addEventListener('message', onMessage)
+})
+document.querySelector<HTMLButtonElement>('#exit-playtest')!.addEventListener('click', () => {
+  const mode = document.querySelector<HTMLDivElement>('#game-mode')!
+  const frame = document.querySelector<HTMLIFrameElement>('#game-preview')!
+  mode.hidden = true
+  frame.src = 'about:blank'
+  document.body.classList.remove('editor-playing')
 })
 document.querySelector<HTMLButtonElement>('#load')!.addEventListener('click', () => void loadLevel())
 document.querySelector<HTMLButtonElement>('#undo')!.addEventListener('click', undo)
 document.querySelector<HTMLButtonElement>('#redo')!.addEventListener('click', redo)
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command]')) button.addEventListener('click', () => {
+  const command = button.dataset.command
+  if (command === 'undo') undo()
+  else if (command === 'redo') redo()
+  else if (command === 'duplicate') duplicateSelected()
+  else if (command === 'delete') deleteSelected()
+  else if (command === 'focus') focusSelected()
+  else if (command === 'frame') frameLevel()
+  else if (command === 'save') void saveLevel()
+  else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
+})
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-add-model]')) button.addEventListener('click', () => {
+  const model = button.dataset.addModel as EditorModel
+  modelPicker.value = model
+  addModel(model)
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
+})
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-show-panel]')) button.addEventListener('click', () => {
+  const panel = document.getElementById(button.dataset.showPanel ?? '')
+  if (panel?.hidden) document.querySelector<HTMLButtonElement>(`[data-panel-toggle="${panel.id}"]`)?.click()
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
+})
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tool-mode]')) button.addEventListener('click', () => {
+  const mode = button.dataset.toolMode
+  if (mode === 'translate' || mode === 'rotate' || mode === 'scale') setToolMode(mode)
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
+})
+document.querySelector<HTMLButtonElement>('#exit-workbench')!.addEventListener('click', () => {
+  if (window.parent !== window) window.parent.postMessage({ channel: 'archon-editor-exit' }, window.location.origin)
+  else window.location.assign('/')
+})
 levelSelect.addEventListener('change', () => { levelName.value = levelSelect.value })
 document.addEventListener('keydown', (event) => {
   const target = event.target
   const typing = target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
   const key = event.key.toLowerCase()
+  if ((event.ctrlKey || event.metaKey) && key === 'n') { event.preventDefault(); document.querySelector<HTMLButtonElement>('#new-level')!.click(); return }
   if ((event.ctrlKey || event.metaKey) && key === 's') { event.preventDefault(); void saveLevel(); return }
   if (typing) return
   if ((event.ctrlKey || event.metaKey) && key === 'd') { event.preventDefault(); duplicateSelected() }
   else if (event.key === 'Delete' || event.key === 'Backspace') deleteSelected()
-  else if (key === 'w') transform.setMode('translate')
-  else if (key === 'e') transform.setMode('rotate')
-  else if (key === 'r') transform.setMode('scale')
+  else if (key === 'w') setToolMode('translate')
+  else if (key === 'e') setToolMode('rotate')
+  else if (key === 'r') setToolMode('scale')
+  else if (key === 'f') focusSelected()
+  else if (event.key === 'Home') { event.preventDefault(); frameLevel() }
   else if ((event.ctrlKey || event.metaKey) && key === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo() }
 })
 
+function setupFloatingPanels() {
+  const workspace = document.querySelector<HTMLElement>('.workspace')!
+  const panels = [...document.querySelectorAll<HTMLElement>('.floating-panel')]
+  const toggles = [...document.querySelectorAll<HTMLButtonElement>('[data-panel-toggle]')]
+  const storageKey = 'archon.level-editor.panels.v2'
+  let saved: Record<string, { left?: number; top?: number; width?: number; height?: number; hidden?: boolean; collapsed?: boolean }> = {}
+  try { saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as typeof saved } catch { /* ignore invalid panel layout */ }
+  let zIndex = 20
+  let saveTimer = 0
+  const saveLayout = () => {
+    window.clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(() => {
+      const rect = workspace.getBoundingClientRect()
+      const layout: typeof saved = { ...saved }
+      for (const panel of panels) {
+        const bounds = panel.getBoundingClientRect()
+        if (panel.hidden) {
+          if (layout[panel.id]) layout[panel.id] = { ...layout[panel.id]!, hidden: true, collapsed: panel.classList.contains('collapsed') }
+          continue
+        }
+        layout[panel.id] = { left: Math.round(bounds.left - rect.left), top: Math.round(bounds.top - rect.top), width: Math.round(bounds.width), height: Math.round(bounds.height), hidden: false, collapsed: panel.classList.contains('collapsed') }
+      }
+      saved = layout
+      try { localStorage.setItem(storageKey, JSON.stringify(layout)) } catch { /* storage may be disabled */ }
+    }, 160)
+  }
+  const hidePanel = (panel: HTMLElement) => {
+    const bounds = panel.getBoundingClientRect(); const rect = workspace.getBoundingClientRect()
+    saved[panel.id] = { left: Math.round(bounds.left - rect.left), top: Math.round(bounds.top - rect.top), width: Math.round(bounds.width), height: Math.round(bounds.height), hidden: true, collapsed: panel.classList.contains('collapsed') }
+    panel.hidden = true
+  }
+  const updateToggleStates = () => {
+    for (const toggle of toggles) {
+      const panel = document.getElementById(toggle.dataset.panelToggle ?? '')
+      toggle.setAttribute('aria-pressed', String(!!panel && !panel.hidden))
+    }
+  }
+  for (const panel of panels) {
+    const state = saved[panel.id]
+    if (state) {
+      if (typeof state.left === 'number' && typeof state.top === 'number') {
+        panel.style.left = `${state.left}px`; panel.style.top = `${state.top}px`; panel.style.right = 'auto'; panel.style.bottom = 'auto'
+      }
+      if (typeof state.width === 'number') panel.style.width = `${Math.max(220, state.width)}px`
+      if (typeof state.height === 'number') panel.style.height = `${Math.max(82, state.height)}px`
+      if (typeof state.hidden === 'boolean') panel.hidden = state.hidden
+      panel.classList.toggle('collapsed', state.collapsed === true)
+      const collapseButton = panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!
+      collapseButton.textContent = panel.classList.contains('collapsed') ? '▢' : '−'
+      collapseButton.title = panel.classList.contains('collapsed') ? 'Развернуть' : 'Свернуть'
+    }
+    panel.addEventListener('pointerdown', () => { panel.style.zIndex = String(++zIndex) })
+    const titlebar = panel.querySelector<HTMLElement>('.window-titlebar')!
+    titlebar.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+      const bounds = panel.getBoundingClientRect(); const workspaceBounds = workspace.getBoundingClientRect()
+      panel.style.left = `${bounds.left - workspaceBounds.left}px`; panel.style.top = `${bounds.top - workspaceBounds.top}px`
+      panel.style.right = 'auto'; panel.style.bottom = 'auto'; panel.style.zIndex = String(++zIndex)
+      const startX = event.clientX; const startY = event.clientY; const originX = bounds.left - workspaceBounds.left; const originY = bounds.top - workspaceBounds.top
+      titlebar.setPointerCapture(event.pointerId)
+      const move = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== event.pointerId) return
+        const maxX = Math.max(0, workspace.clientWidth - panel.offsetWidth)
+        const maxY = Math.max(0, workspace.clientHeight - 34)
+        panel.style.left = `${Math.max(0, Math.min(maxX, originX + moveEvent.clientX - startX))}px`
+        panel.style.top = `${Math.max(0, Math.min(maxY, originY + moveEvent.clientY - startY))}px`
+      }
+      const finish = (upEvent: PointerEvent) => {
+        if (upEvent.pointerId !== event.pointerId) return
+        titlebar.removeEventListener('pointermove', move); titlebar.removeEventListener('pointerup', finish); titlebar.removeEventListener('pointercancel', finish)
+        if (titlebar.hasPointerCapture(event.pointerId)) titlebar.releasePointerCapture(event.pointerId)
+        saveLayout()
+      }
+      titlebar.addEventListener('pointermove', move); titlebar.addEventListener('pointerup', finish); titlebar.addEventListener('pointercancel', finish)
+      event.preventDefault()
+    })
+    panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!.addEventListener('click', () => {
+      panel.classList.toggle('collapsed')
+      const button = panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!
+      button.textContent = panel.classList.contains('collapsed') ? '▢' : '−'
+      button.title = panel.classList.contains('collapsed') ? 'Развернуть' : 'Свернуть'
+      saveLayout()
+    })
+    panel.querySelector<HTMLButtonElement>('[data-panel-close]')!.addEventListener('click', () => { hidePanel(panel); updateToggleStates(); saveLayout() })
+    new ResizeObserver(saveLayout).observe(panel)
+  }
+  for (const toggle of toggles) toggle.addEventListener('click', () => {
+    const panel = document.getElementById(toggle.dataset.panelToggle ?? '')
+    if (!panel) return
+    if (panel.hidden) { panel.hidden = false; panel.style.zIndex = String(++zIndex) }
+    else hidePanel(panel)
+    const menu = document.querySelector<HTMLDetailsElement>('#window-menu')
+    if (menu) menu.open = false
+    updateToggleStates(); saveLayout()
+  })
+  updateToggleStates()
+}
+setupFloatingPanels()
 function resize() {
   const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight)
   renderer.setSize(width, height, false); camera.aspect = width / height; camera.updateProjectionMatrix()
@@ -420,7 +2128,7 @@ function animate() {
   requestAnimationFrame(animate)
   orbit.update()
   if (boxHelper.visible && transform.object) boxHelper.setFromObject(transform.object)
-  renderer.render(scene, camera)
+  if (!document.body.classList.contains('editor-playing')) renderer.render(scene, camera)
 }
 animate()
 
@@ -430,4 +2138,36 @@ void (async () => {
     if (levelSelect.options.length) await loadLevel(levelSelect.value)
     else { setStatus('Нет уровней: добавьте модели и сохраните файл') }
   } catch (error) { setStatus('Не удалось подключиться к файловому API. Запустите npm run dev.', true); console.error(error) }
+  finally { document.body.dataset.editorReady = 'true' }
 })()
+
+const startEditorLoading = () => {
+  const loading = document.querySelector<HTMLDivElement>('#editor-loading')
+  const label = document.querySelector<HTMLDivElement>('#editor-loading-label')
+  const bar = document.querySelector<HTMLDivElement>('#editor-loading-progress')
+  const percent = document.querySelector<HTMLDivElement>('#editor-loading-percent')
+  if (!loading || !label || !bar || !percent) return
+  const start = performance.now()
+  let value = 4
+  const pulse = window.setInterval(() => {
+    if (document.body.dataset.editorReady === 'true') return
+    value = Math.min(88, value + Math.max(1, Math.round((88 - value) * 0.08)))
+    bar.style.width = `${value}%`
+    percent.textContent = `${String(value).padStart(2, '0')}%`
+    label.textContent = value < 35 ? 'Загрузка инструментов сцены…' : value < 68 ? 'Сборка рабочей среды…' : 'Подготовка редактора…'
+  }, 100)
+  const ready = window.setInterval(() => {
+    if (document.body.dataset.editorReady !== 'true') return
+    window.clearInterval(pulse)
+    window.clearInterval(ready)
+    label.textContent = 'Рабочая среда готова'
+    bar.style.width = '100%'
+    percent.textContent = '100%'
+    window.setTimeout(() => {
+      loading.classList.add('is-leaving')
+      window.setTimeout(() => { loading.hidden = true }, 350)
+    }, Math.max(0, 650 - (performance.now() - start)))
+  }, 80)
+}
+if (document.readyState === 'complete') startEditorLoading()
+else window.addEventListener('load', startEditorLoading, { once: true })

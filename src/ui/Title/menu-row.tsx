@@ -27,6 +27,7 @@ export function MenuRow({
       aria-keyshortcuts={hotkey}
       title={hint}
       aria-describedby={hint ? `title-hint-${i}` : undefined}
+      data-no-game-audio={i === 6 ? 'true' : undefined}
       disabled={disabled}
       onClick={onClick}
       onFocus={onFocus}

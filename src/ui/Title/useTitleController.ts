@@ -11,11 +11,17 @@ import { useMenuNavigation } from './hooks/menu-navigation'
 import { useReducedMotion } from './hooks/reduced-motion'
 import { useSaveList } from './hooks/save-list'
 import { qualityName } from './menu-row'
+import { runWithLoadingTransition } from '../loading-transition'
 import type { Mode } from './types'
 
 function startStandardGame() {
-  engine.newGame(standardCharacter())
-  engine.lock()
+  void runWithLoadingTransition('Создание нового мира', () => {
+    engine.newGame(standardCharacter())
+    engine.lock()
+  }).catch((error) => console.error('Не удалось начать новую игру', error))
+}
+function loadSave(slot: string) {
+  void runWithLoadingTransition('Загрузка сохранения', () => engine.loadGame(slot)).catch((error) => console.error('Не удалось загрузить сохранение', error))
 }
 
 export function useTitleController(ready: boolean) {
@@ -57,12 +63,12 @@ export function useTitleController(ready: boolean) {
   const rows = useMemo(
     () => [
       { code: 'KeyN', need: ready, act: startStandardGame },
-      { code: 'KeyC', need: ready && !!lastSave, act: () => lastSave && engine.loadGame(lastSave.slot) },
+      { code: 'KeyC', need: ready && !!lastSave, act: () => lastSave && loadSave(lastSave.slot) },
       { code: 'KeyL', need: ready && !!saves.length, act: () => setMode('load') },
       { code: 'KeyO', need: true, act: () => setMode('settings') },
       { code: 'KeyH', need: true, act: () => setMode('controls') },
       { code: 'KeyA', need: true, act: () => setMode('about') },
-      ...(editorAvailable ? [{ code: 'KeyE', need: true, act: () => window.open('/tools/level-editor.html', '_blank', 'noopener') }] : []),
+      ...(editorAvailable ? [{ code: 'KeyE', need: true, act: () => window.dispatchEvent(new CustomEvent('archon:open-editor')) }] : []),
     ],
     [saves.length, lastSave, ready, editorAvailable],
   )
@@ -96,6 +102,7 @@ export function useTitleController(ready: boolean) {
   }[mode]
   return {
     ready,
+    loadSave,
     screen,
     titleReady,
     quality,

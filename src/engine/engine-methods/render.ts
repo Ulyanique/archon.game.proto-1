@@ -22,6 +22,7 @@ import { mat } from '../materials'
 import { noise2, smooth } from '../noise'
 import { currentWeapon, eyeOffset, updateViewModel } from '../player'
 import { radAt, siteAt } from '../terrain'
+import { setLevelEnvironmentOverrides } from '../level-editor/environment'
 const cameraShakeOffset = new THREE.Vector3()
 
 export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolean): void {
@@ -62,7 +63,14 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   cam.rotateZ(shake.roll)
   cam.position.add(cameraShakeOffset.set(shake.x, shake.y, 0).applyQuaternion(cam.quaternion))
   if (s.flags.editor_level_preview === true) {
+    X.atmo.storm = 0
+    X.atmo.update(cam.position, s.time, 0, dt)
+    setLevelEnvironmentOverrides(this.editorLevelDocument?.environment)
+    for (const actor of X.actors) actor.render(alpha, dt)
+    renderProps(alpha)
     updateViewModel(dt)
+    this.interact(dt)
+    updateTerminalsGlow(X.now)
     this.hud(dt)
     if (this.worldPipeline) this.worldPipeline.render(dt)
     else X.renderer.render(X.scene, cam)
@@ -111,6 +119,11 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     zone: inSite ? (site!.type === 'hub' || site!.type === 'hamlet' ? 'settlement' : site!.type === 'archive' ? 'archon' : 'wild') : 'wild',
     hp: s.hp / derived(s.character).hpMax,
     moving: P.moving,
+    ...(this.editorLevelDocument?.audio ? {
+      musicEnabled: this.editorLevelDocument.audio.musicEnabled,
+      musicVolume: this.editorLevelDocument.audio.musicVolume,
+      ambienceVolume: this.editorLevelDocument.audio.ambienceVolume,
+    } : {}),
   }
   audio.update(dt, as)
   audio.vehicleEngine(boatEngineSound(currentBoat()) ?? buggyEngineSound(currentBuggy()))

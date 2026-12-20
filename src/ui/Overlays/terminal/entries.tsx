@@ -1,6 +1,7 @@
+import { evalCond } from '../../../game/logic'
 import type { TerminalControllerState } from './useTerminalController'
 export function Entries({ ctx }: { ctx: TerminalControllerState }) {
-  const { s, def, sel, unlocked, open, runAction } = ctx
+  const { def, sel, unlocked, open, runAction } = ctx
   return (
     <div className="overflow-y-auto border-r border-green-800/40 pr-2">
       {def.entries.map((e) => (
@@ -19,7 +20,7 @@ export function Entries({ ctx }: { ctx: TerminalControllerState }) {
       {def.actions && (
         <div className="mt-4 border-t border-green-800/40 pt-2">
           {def.actions
-            .filter((a) => !a.if || (a.if.not ? !s.flags[a.if.not] : true))
+            .filter((a) => evalCond(a.if))
             .map((a, i) => (
               <button
                 key={i}

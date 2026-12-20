@@ -12,8 +12,16 @@ import { rebuildActorSpatialIndex } from '../actors/spatial-index'
 export function EngineFixedStep(this: Engine, dt: number): void {
   X.now += dt
   if (G().flags.editor_level_preview === true) {
+    updateDoors(dt)
+    updateLifts(dt)
     stepPlayer(dt)
+    this.stepEditorLevelTriggers()
+    rebuildActorSpatialIndex(X.actors)
+    for (const actor of X.actors) actor.update(dt)
+    stepProjectiles(dt)
+    stepPropLogic(dt)
     X.phys.step()
+    syncProps()
     return
   }
   updateLifts(dt)

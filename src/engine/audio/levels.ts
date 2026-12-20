@@ -10,6 +10,10 @@ export interface AudioState {
   zone: 'wild' | 'settlement' | 'archon'
   hp: number
   moving: boolean
+  /** Optional level-scoped soundtrack mix; omitted values preserve player settings. */
+  musicEnabled?: boolean
+  musicVolume?: number
+  ambienceVolume?: number
 }
 
 /** Громкости слоёв окружения. Вынесено из класса, чтобы покрывать тестами без WebAudio. */

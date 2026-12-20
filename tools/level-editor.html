@@ -5,53 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
   <title>ARCHON · редактор уровней</title>
-  <style>
-    :root{font:13px/1.45 Inter,ui-sans-serif,system-ui,sans-serif;color:#e8e5dc;background:#101413;font-synthesis:none}*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden}button,input,select{font:inherit;color:inherit;background:#202725;border:1px solid #39433e;border-radius:4px;padding:7px 9px}button{cursor:pointer}button:hover{background:#2d3933;border-color:#769276}button:disabled{opacity:.45;cursor:default}.app{height:100%;display:grid;grid-template-rows:48px 1fr}.top{display:flex;align-items:center;gap:9px;padding:0 14px;background:#171d1a;border-bottom:1px solid #303a34}.brand{font-weight:800;letter-spacing:.12em;color:#d79942;margin-right:12px}.top .spacer{flex:1}.save-state{color:#a5b7a4;font-size:12px}.body{min-height:0;display:grid;grid-template-columns:245px minmax(320px,1fr) 270px}.sidebar,.inspector{background:#171d1a;overflow:auto;padding:12px;border-right:1px solid #303a34}.inspector{border-right:0;border-left:1px solid #303a34}.viewport{position:relative;min-width:0;background:#252b29}.viewport canvas{display:block;width:100%;height:100%}.panel-title{font-weight:700;color:#e3b35f;text-transform:uppercase;font-size:11px;letter-spacing:.08em;margin:3px 0 10px}.group{border-bottom:1px solid #303a34;padding-bottom:12px;margin-bottom:12px}.line{display:flex;gap:6px;margin:7px 0}.line>*{min-width:0;flex:1}.full{width:100%}.small{color:#9ca9a0;font-size:11px}.object-list{display:grid;gap:4px}.object-item{display:flex;align-items:center;text-align:left;gap:7px;padding:7px 8px;background:transparent;border-color:transparent}.object-item.active{background:#28352e;border-color:#697c61}.object-item .type{color:#c9984f;font-size:10px;width:58px;flex:none}.object-item .objname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.field{display:grid;grid-template-columns:74px 1fr;gap:7px;align-items:center;margin:7px 0}.field label{color:#aab3aa}.triplet{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.triplet input{width:100%;padding:6px 4px}.field input,.field select{min-width:0;width:100%}.canvas-help{position:absolute;bottom:10px;left:10px;padding:7px 10px;background:#101413cf;color:#b8c0b8;border:1px solid #58645b;border-radius:4px;pointer-events:none}.pill{padding:2px 6px;border-radius:10px;background:#29342d;color:#d1ab66;font-size:10px}.empty{color:#9ca9a0;font-size:12px;padding:12px 4px}.warn{color:#d6aa68}#color-field{grid-template-columns:74px 1fr}#color-field input{height:34px;padding:3px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:5px}.primary{background:#755427;border-color:#a47a3c}.primary:hover{background:#916832}.danger{color:#e5a18c}@media(max-width:900px){.body{grid-template-columns:190px minmax(260px,1fr) 230px}.sidebar,.inspector{padding:9px}.top{gap:5px;padding:0 8px}.brand{margin-right:4px}}@media(max-width:700px){body{overflow:auto;height:auto;min-height:100vh}.app{height:auto;min-height:100vh;grid-template-rows:auto 1fr}.top{min-height:48px;flex-wrap:wrap;padding:8px}.body{grid-template-columns:1fr 1fr;grid-template-rows:55vh auto}.viewport{grid-column:1/-1;grid-row:1}.sidebar{grid-column:1;grid-row:2}.inspector{grid-column:2;grid-row:2}}
-  </style>
 </head>
 <body>
-  <div class="app">
-    <header class="top">
-      <span class="brand">ARCHON / LEVEL EDITOR</span>
-      <select id="levels" aria-label="Уровень"></select>
-      <input id="level-name" value="starter-bunker" aria-label="Имя файла уровня" title="Имя файла в levels/editor" />
-      <button id="new-level">Новый</button><button id="load">Загрузить</button><button id="save" class="primary">Сохранить в репозиторий</button><button id="playtest">▶ Тестировать в игре</button>
-      <span class="spacer"></span><span id="save-state" class="save-state">Подключение…</span>
-    </header>
-    <main class="body">
-      <aside class="sidebar">
-        <section class="group">
-          <div class="panel-title">Добавить модель</div>
-          <select id="model-picker" class="full" aria-label="Тип модели"></select>
-          <button id="add-model" class="full" style="margin-top:6px">＋ Добавить в уровень</button>
-          <div class="small" style="margin-top:8px">Примитивы и процедурные игровые сборки. Все модели редактируются независимо.</div>
-        </section>
-        <section class="group">
-          <div class="panel-title">Точка старта игрока</div>
-          <div id="spawn-fields"></div>
-          <button id="spawn-from-selected" class="full">Поставить у выбранной модели</button>
-          <div class="small" style="margin-top:6px">Маркер на сцене показывает место появления в игровом тесте.</div>
-        </section>
-        <section class="group">
-          <div class="panel-title">Объекты <span id="object-count" class="pill">0</span></div>
-          <div id="object-list" class="object-list"></div>
-        </section>
-        <section>
-          <div class="panel-title">История</div>
-          <div class="actions"><button id="undo">↶ Отменить</button><button id="redo">↷ Повторить</button></div>
-          <label class="small" style="display:flex;align-items:center;gap:7px;margin-top:9px"><input id="snap-toggle" type="checkbox" checked style="width:auto"> Сетка: 0,25 м · угол: 15°</label>
-          <div class="small" style="margin-top:8px">Ctrl/Cmd+S сохранить · Ctrl/Cmd+D дублировать · Delete удалить · W/E/R: переместить/вращать/масштабировать</div>
-        </section>
-      </aside>
-      <section id="viewport" class="viewport" aria-label="3D-вид уровня">
-        <div class="canvas-help">ЛКМ — выбрать · перетаскивание gizmo — редактировать · колёсико — зум · ПКМ — орбита</div>
-      </section>
-      <aside class="inspector">
-        <div class="panel-title">Инспектор модели</div>
-        <div id="inspector-content" class="empty">Выберите объект в списке или на сцене.</div>
-      </aside>
-    </main>
-  </div>
-  <script type="module" src="./level-editor.ts"></script>
+  <div id="root"></div>
+  <script type="module" src="./level-editor-entry.tsx"></script>
 </body>
 </html>
