@@ -61,7 +61,7 @@
     "test:ground": "tsx --tsconfig tsconfig.test.json tests/ground.ts",
     "test:square": "tsx --tsconfig tsconfig.test.json tests/square.ts",
     "test:modularity": "tsx --tsconfig tsconfig.test.json tests/modularity.ts",
-    "test:level-editor": "tsx --tsconfig tsconfig.test.json tests/level-editor-document.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-runtime.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-api.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-history.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-catalogs.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-blueprint-graph.ts",
+    "test:level-editor": "tsx --tsconfig tsconfig.test.json tests/level-editor-document.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-runtime.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-api.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-recovery.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-history.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-catalogs.ts && tsx --tsconfig tsconfig.test.json tests/level-editor-blueprint-graph.ts",
     "test:modules": "tsx --tsconfig tsconfig.test.json tests/module-boundaries.ts",
     "test:inventory-ui": "tsx --tsconfig tsconfig.test.json tests/inventory-ui.tsx",
     "shot:inventory": "node tools/inventory-qa.mjs",

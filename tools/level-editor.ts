@@ -12,6 +12,7 @@ import { DIALOGUES } from '../src/game/story'
 import { FACTIONS, SKILLS } from '../src/game/rules'
 import { GAME_MODEL_PREVIEWS, loadRuntimeModelPreview, runtimeModelPreviewInfo } from './level-editor-model-catalog'
 import { createEditorHistory, type EditorHistorySnapshot } from './level-editor-history'
+import { createLevelEditorRecoveryStore, isEditorRecoverySnapshot, type EditorRecoverySnapshot } from './level-editor-recovery'
 import { createDefaultBlueprintNode, createLegacyTriggerGraph } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 
@@ -51,10 +52,25 @@ renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.05
 viewport.prepend(renderer.domElement)
+const editorRecoveryStore = createLevelEditorRecoveryStore({
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+  removeItem: (key) => window.localStorage.removeItem(key),
+})
+let recoveryReady = false
+let recoveryRestoring = false
+let recoveryTimer = 0
+let recoveryRevision = 0
+let recoverySavedAt = 0
+let recoveryWriteQueue: Promise<void> = Promise.resolve()
+let recoveryWriteFailed = false
+let recoveryPending = false
+let recoveryReadError: string | null = null
 const orbit = new OrbitControls(camera, renderer.domElement)
 orbit.target.set(0, 1, 0)
 orbit.enableDamping = true
 orbit.dampingFactor = 0.08
+orbit.addEventListener('end', scheduleEditorRecoverySave)
 const transform = new TransformControls(camera, renderer.domElement)
 transform.setSize(0.8)
 const snapToggle = document.querySelector<HTMLInputElement>('#snap-toggle')!
@@ -66,11 +82,13 @@ const applySnap = () => {
   transform.setTranslationSnap(snapToggle.checked ? Number(translationSnapStep.value) : null)
   transform.setRotationSnap(snapToggle.checked ? THREE.MathUtils.degToRad(Number(rotationSnapStep.value)) : null)
   transform.setScaleSnap(snapToggle.checked ? 0.1 : null)
+  scheduleEditorRecoverySave()
 }
 const applyTransformSpace = () => {
   transform.setSpace(transformSpace)
   transformSpaceToggle.textContent = transformSpace === 'local' ? 'Локальные оси' : 'Мировые оси'
   transformSpaceToggle.setAttribute('aria-pressed', String(transformSpace === 'world'))
+  scheduleEditorRecoverySave()
 }
 snapToggle.addEventListener('change', applySnap)
 translationSnapStep.addEventListener('change', applySnap)
@@ -160,6 +178,7 @@ let modelAuthoringSnapshot: {
   selectedQuestId: string | null
   selectedMaterialId: string | null
   isolatedObjectId: string | null
+  activeTool: 'translate' | 'rotate' | 'scale'
   dirty: boolean
   history: EditorHistorySnapshot<LevelDocument>
   levelName: string
@@ -243,6 +262,7 @@ function renderAssetBrowser() {
       if (isEditorModelAsset(model)) modelPicker.value = model
       addModelButton.disabled = modelPreviewActive || !canPlaceInLevel
       renderAssetBrowser()
+      scheduleEditorRecoverySave()
     })
     item.addEventListener('dblclick', () => modelPreviewActive || !canPlaceInLevel ? openModelPreview(model) : addAsset(model))
     if (canPlaceInLevel) item.addEventListener('dragstart', (event) => { event.dataTransfer?.setData('application/x-archon-model', model); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy' })
@@ -287,7 +307,7 @@ document.querySelector<HTMLInputElement>('#model-assembly-name')!.addEventListen
   if (!modelAuthoringActive) return
   const name = (event.currentTarget as HTMLInputElement).value.trim()
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { (event.currentTarget as HTMLInputElement).value = modelAuthoringName; setStatus('Имя модели: латиница, цифры, _ или -', true); return }
-  if (name !== modelAuthoringName) { modelAuthoringName = name; dirty = true; setStatus('Изменено имя модели · сохраните сборку'); document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${name}` }
+  if (name !== modelAuthoringName) { modelAuthoringName = name; dirty = true; setStatus('Изменено имя модели · сохраните сборку'); document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${name}`; scheduleEditorRecoverySave() }
 })
 renderAssetBrowser()
 
@@ -317,9 +337,74 @@ function setToolMode(mode: 'translate' | 'rotate' | 'scale') {
   activeTool = mode
   transform.setMode(mode)
   updateEditorStatus()
+  scheduleEditorRecoverySave()
 }
 function copyDocument(doc = documentState): LevelDocument { return JSON.parse(JSON.stringify(doc)) as LevelDocument }
-function changed() { dirty = true; setStatus(modelAuthoringActive ? 'Есть несохранённые изменения модели' : 'Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph() }
+function setRecoveryIndicator(state: 'pending' | 'saved' | 'error', text: string) {
+  const indicator = document.querySelector<HTMLElement>('.recovery-indicator')
+  const label = document.querySelector<HTMLElement>('#recovery-state')
+  if (indicator) indicator.dataset.state = state
+  if (label) label.textContent = text
+  if (indicator) indicator.title = text
+}
+function createRecoverySnapshot(): EditorRecoverySnapshot {
+  const modelMode = modelAuthoringActive && modelAuthoringSnapshot !== null
+  const workspace = document.body.dataset.workspaceMode
+  const workspaceMode = workspace === 'level' || workspace === 'models' || workspace === 'model-edit' || workspace === 'materials' || workspace === 'logic' ? workspace : 'models'
+  recoverySavedAt = Math.max(Date.now(), recoverySavedAt + 1)
+  const levelDocument = modelMode ? modelAuthoringSnapshot!.document : documentState
+  const levelHistory = modelMode ? modelAuthoringSnapshot!.history : history.snapshot()
+  const levelWorkingName = modelMode ? modelAuthoringSnapshot!.levelName : levelName.value
+  const levelView = modelMode ? {
+    selectedId: modelAuthoringSnapshot!.selectedId, selectedQuestId: modelAuthoringSnapshot!.selectedQuestId,
+    selectedMaterialId: modelAuthoringSnapshot!.selectedMaterialId, isolatedObjectId: modelAuthoringSnapshot!.isolatedObjectId,
+    activeTool: modelAuthoringSnapshot!.activeTool,
+    cameraPosition: modelAuthoringSnapshot!.cameraPosition.toArray() as Vec3Tuple,
+    cameraTarget: modelAuthoringSnapshot!.orbitTarget.toArray() as Vec3Tuple,
+  } : { selectedId, selectedQuestId, selectedMaterialId, isolatedObjectId, activeTool, cameraPosition: camera.position.toArray() as Vec3Tuple, cameraTarget: orbit.target.toArray() as Vec3Tuple }
+  return {
+    schemaVersion: 1, savedAt: recoverySavedAt, mode: modelMode ? 'model' : 'level', workspaceMode,
+    activeLevelName, workingName: modelMode ? modelAuthoringName : levelName.value,
+    document: copyDocument(), levelDocument: copyDocument(levelDocument), levelWorkingName, levelView, dirty,
+    levelDirty: modelMode ? modelAuthoringSnapshot!.dirty : dirty,
+    ...(modelMode && modelAuthoringSourceId ? { modelSource: modelAuthoringSourceId } : {}),
+    selectedId, selectedQuestId, selectedMaterialId, isolatedObjectId, selectedAsset,
+    assetSearch: assetSearch.value, assetCategory: assetCategory.value, activeTool, transformSpace,
+    snapEnabled: snapToggle.checked, translationSnapStep: translationSnapStep.value, rotationSnapStep: rotationSnapStep.value,
+    cameraPosition: camera.position.toArray() as Vec3Tuple, cameraTarget: orbit.target.toArray() as Vec3Tuple,
+    history: history.snapshot(), levelHistory,
+  }
+}
+function persistEditorRecoveryNow() {
+  if (!recoveryReady || recoveryRestoring) return Promise.resolve()
+  if (recoveryTimer) window.clearTimeout(recoveryTimer)
+  recoveryTimer = 0
+  const revision = ++recoveryRevision
+  let snapshot: EditorRecoverySnapshot
+  try { snapshot = createRecoverySnapshot() }
+  catch (error) { setRecoveryIndicator('error', `Не удалось сформировать черновик: ${error instanceof Error ? error.message : 'ошибка'}`); return Promise.resolve() }
+  recoveryPending = true
+  setRecoveryIndicator('pending', 'Сохранение черновика…')
+  recoveryWriteQueue = recoveryWriteQueue.catch(() => {}).then(async () => {
+    try {
+      await editorRecoveryStore.save(snapshot)
+      recoveryWriteFailed = false
+      if (revision === recoveryRevision) { recoveryPending = false; setRecoveryIndicator('saved', 'Черновик восстановим') }
+    } catch (error) {
+      recoveryWriteFailed = true
+      if (revision === recoveryRevision) { recoveryPending = false; setRecoveryIndicator('error', `Нет автосохранения: ${error instanceof Error ? error.message : 'ошибка хранилища'}`) }
+    }
+  })
+  return recoveryWriteQueue
+}
+function scheduleEditorRecoverySave() {
+  if (!recoveryReady || recoveryRestoring) return
+  if (recoveryTimer) window.clearTimeout(recoveryTimer)
+  recoveryPending = true
+  recoveryTimer = window.setTimeout(() => { void persistEditorRecoveryNow() }, 300)
+  setRecoveryIndicator('pending', 'Изменения · сохранение черновика…')
+}
+function changed() { dirty = true; setStatus(modelAuthoringActive ? 'Есть несохранённые изменения модели' : 'Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph(); scheduleEditorRecoverySave() }
 function pushUndo() {
   history.push(documentState)
   updateHistoryButtons()
@@ -991,7 +1076,23 @@ function closeModelPreview() {
   modelPreviewSnapshot = null
   applyEditorVisibility()
 }
+window.addEventListener('beforeunload', (event) => {
+  if (!recoveryReady || (!recoveryPending && !recoveryWriteFailed)) return
+  try {
+    editorRecoveryStore.saveEmergency(createRecoverySnapshot())
+    recoveryPending = false; recoveryWriteFailed = false
+    setRecoveryIndicator('saved', 'Черновик сохранён перед перезагрузкой')
+  } catch (error) {
+    setRecoveryIndicator('error', `Не удалось сохранить черновик: ${error instanceof Error ? error.message : 'ошибка'}`)
+    event.preventDefault()
+    event.returnValue = ''
+  }
+})
 window.addEventListener('pagehide', () => {
+  if (recoveryPending || recoveryWriteFailed) {
+    try { editorRecoveryStore.saveEmergency(createRecoverySnapshot()) }
+    catch (error) { setRecoveryIndicator('error', `Не удалось сохранить аварийный черновик: ${error instanceof Error ? error.message : 'ошибка'}`) }
+  }
   for (const preview of modelPreviewCache.values()) preview.release?.()
   modelPreviewCache.clear()
 })
@@ -1011,7 +1112,7 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   for (const root of levelRoots.values()) scene.remove(root)
   roots.clear()
   modelAuthoringSnapshot = {
-    document: documentState, roots: levelRoots, selectedId, selectedQuestId, selectedMaterialId, isolatedObjectId, dirty,
+    document: documentState, roots: levelRoots, selectedId, selectedQuestId, selectedMaterialId, isolatedObjectId, activeTool, dirty,
     history: history.snapshot(), levelName: levelName.value, saveText: saveState.textContent ?? '', saveColor: saveState.style.color,
     background: scene.background, fog: scene.fog, visibility, cameraPosition: camera.position.clone(), cameraNear: camera.near,
     cameraFar: camera.far, orbitTarget: orbit.target.clone(),
@@ -1049,6 +1150,7 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor()
   if (documentState.objects.length) frameLevel()
   setStatus(model ? `Редактирование модели · ${modelAuthoringName}` : 'Новая составная модель · добавьте детали из браузера')
+  scheduleEditorRecoverySave()
 }
 function closeModelAuthoring(discardChanges = false) {
   if (!modelAuthoringActive || !modelAuthoringSnapshot) return true
@@ -1060,7 +1162,8 @@ function closeModelAuthoring(discardChanges = false) {
   const previous = modelAuthoringSnapshot
   documentState = previous.document
   selectedId = previous.selectedId; selectedQuestId = previous.selectedQuestId; selectedMaterialId = previous.selectedMaterialId
-  isolatedObjectId = previous.isolatedObjectId; dirty = previous.dirty
+  isolatedObjectId = previous.isolatedObjectId; activeTool = previous.activeTool; dirty = previous.dirty
+  transform.setMode(activeTool)
   history.restore(previous.history)
   levelName.value = previous.levelName; levelSelect.disabled = false; levelName.disabled = false
   document.querySelector<HTMLButtonElement>('#save')!.textContent = 'Сохранить'
@@ -1082,6 +1185,7 @@ function closeModelAuthoring(discardChanges = false) {
   saveState.style.color = previous.saveColor
   document.querySelector<HTMLButtonElement>('#model-preview-return')!.textContent = 'Вернуться к сцене уровня'
   renderAssetBrowser()
+  scheduleEditorRecoverySave()
   return true
 }
 function rootsHasObject(object: THREE.Object3D) {
@@ -1146,6 +1250,7 @@ function selectObject(id: string | null) {
   renderObjectList()
   renderInspector()
   renderBlueprintGraph()
+  scheduleEditorRecoverySave()
 }
 function focusBounds(bounds: THREE.Box3) {
   const target = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3())
@@ -2593,6 +2698,7 @@ async function saveModelAssembly(): Promise<boolean> {
     selectedAsset = `assembly:${name}`
     await refreshModelList(name)
     setStatus(`Модель сохранена · ${result.path}`)
+    scheduleEditorRecoverySave()
     return true
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения модели', true); return false }
 }
@@ -2611,12 +2717,65 @@ async function loadLevel(name = levelSelect.value) {
     if (requestId !== levelLoadRequest) return
     if (!isLevelDocument(loaded)) throw new Error('Некорректный формат уровня')
     documentState = loaded; activeLevelName = name; levelName.value = name; dirty = false; selectedId = null; isolatedObjectId = null; history.clear(); idCounter = 1
-    rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); frameLevel(); setStatus(`Загружен · levels/editor/${name}.json`)
+    rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); frameLevel(); setStatus(`Загружен · levels/editor/${name}.json`); scheduleEditorRecoverySave()
   } catch (error) {
     if (requestId !== levelLoadRequest) return
     levelSelect.value = activeLevelName
     setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true)
   }
+}
+function restoreEditorView(view: { selectedId: string | null; selectedQuestId: string | null; selectedMaterialId: string | null; isolatedObjectId: string | null; activeTool: 'translate' | 'rotate' | 'scale'; cameraPosition: Vec3Tuple; cameraTarget: Vec3Tuple }, historySnapshot: EditorHistorySnapshot<LevelDocument>) {
+  selectedId = view.selectedId; selectedQuestId = view.selectedQuestId; selectedMaterialId = view.selectedMaterialId; isolatedObjectId = view.isolatedObjectId
+  activeTool = view.activeTool
+  history.restore(historySnapshot)
+  updateHistoryButtons()
+  camera.position.fromArray(view.cameraPosition); orbit.target.fromArray(view.cameraTarget); orbit.update()
+  rebuildSceneObjects()
+  setToolMode(view.activeTool)
+  selectObject(view.selectedId)
+  renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph()
+}
+async function restoreEditorRecovery(snapshot: EditorRecoverySnapshot) {
+  recoveryRestoring = true
+  try {
+    if (snapshot.activeLevelName && snapshot.activeLevelName !== activeLevelName && [...levelSelect.options].some((option) => option.value === snapshot.activeLevelName)) {
+      await loadLevel(snapshot.activeLevelName)
+    }
+    activeLevelName = snapshot.activeLevelName
+    if (snapshot.mode === 'model') {
+      documentState = copyDocument(snapshot.levelDocument)
+      levelName.value = snapshot.levelWorkingName
+      dirty = snapshot.levelDirty
+      restoreEditorView(snapshot.levelView, snapshot.levelHistory)
+      const model: ModelDocument = {
+        version: 1, name: snapshot.workingName, parts: snapshot.document.objects,
+        ...(snapshot.document.materials ? { materials: snapshot.document.materials } : {}),
+        ...(snapshot.modelSource ? { source: snapshot.modelSource } : {}),
+      }
+      if (!isModelDocument(model)) throw new Error('Черновик модели не прошёл проверку схемы')
+      await startModelAuthoring(snapshot.workingName, model)
+      if (!modelAuthoringActive) throw new Error('Не удалось восстановить режим редактирования модели')
+      documentState = copyDocument(snapshot.document); levelName.value = snapshot.workingName; dirty = snapshot.dirty
+      selectedId = snapshot.selectedId; selectedQuestId = snapshot.selectedQuestId; selectedMaterialId = snapshot.selectedMaterialId; isolatedObjectId = snapshot.isolatedObjectId
+      history.restore(snapshot.history); updateHistoryButtons(); rebuildSceneObjects(); selectObject(snapshot.selectedId)
+    } else {
+      documentState = copyDocument(snapshot.document); levelName.value = snapshot.workingName; dirty = snapshot.dirty
+      restoreEditorView({
+        selectedId: snapshot.selectedId, selectedQuestId: snapshot.selectedQuestId, selectedMaterialId: snapshot.selectedMaterialId,
+        isolatedObjectId: snapshot.isolatedObjectId, activeTool: snapshot.activeTool,
+        cameraPosition: snapshot.cameraPosition, cameraTarget: snapshot.cameraTarget,
+      }, snapshot.history)
+    }
+    selectedAsset = snapshot.selectedAsset as AssetBrowserItem
+    assetSearch.value = snapshot.assetSearch
+    assetCategory.value = [...assetCategory.options].some((option) => option.value === snapshot.assetCategory) ? snapshot.assetCategory : 'all'
+    snapToggle.checked = snapshot.snapEnabled
+    translationSnapStep.value = [...translationSnapStep.options].some((option) => option.value === snapshot.translationSnapStep) ? snapshot.translationSnapStep : translationSnapStep.options[0]?.value ?? '0.25'
+    rotationSnapStep.value = [...rotationSnapStep.options].some((option) => option.value === snapshot.rotationSnapStep) ? snapshot.rotationSnapStep : rotationSnapStep.options[0]?.value ?? '15'
+    transformSpace = snapshot.transformSpace; applyTransformSpace(); applySnap(); renderAssetBrowser(); updateEditorStatus()
+    window.dispatchEvent(new CustomEvent('archon-restore-workspace', { detail: snapshot.workspaceMode }))
+    setStatus(`Восстановлено · ${snapshot.mode === 'model' ? `модель ${snapshot.workingName}` : `уровень ${snapshot.workingName}`}${snapshot.dirty || snapshot.levelDirty ? ' · есть несохранённые изменения' : ''}`)
+  } finally { recoveryRestoring = false }
 }
 async function saveLevel(): Promise<boolean> {
   if (modelAuthoringActive) return saveModelAssembly()
@@ -2625,7 +2784,7 @@ async function saveLevel(): Promise<boolean> {
   documentState.name = name
   try {
     const result = await api<{ saved: string; path: string }>('/__level-editor/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
-    dirty = false; activeLevelName = name; setStatus(`Сохранено в ${result.path}`); await refreshLevelList(name); return true
+    dirty = false; activeLevelName = name; setStatus(`Сохранено в ${result.path}`); await refreshLevelList(name); scheduleEditorRecoverySave(); return true
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true); return false }
 }
 
@@ -2636,7 +2795,7 @@ document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   if (dirty && !window.confirm('Есть несохранённые изменения. Создать новый пустой уровень?')) return
   pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
-  rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); setStatus('Новый уровень — сохраните его в репозиторий')
+  rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); setStatus('Новый уровень — сохраните его в репозиторий'); scheduleEditorRecoverySave()
 })
 document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addAsset(selectedAsset))
 document.querySelector<HTMLButtonElement>('#spawn-from-selected')!.addEventListener('click', () => {
@@ -2722,6 +2881,14 @@ document.querySelector<HTMLButtonElement>('#exit-workbench')!.addEventListener('
   else window.location.assign('/')
 })
 levelSelect.addEventListener('change', () => { void loadLevel(levelSelect.value) })
+levelName.addEventListener('input', scheduleEditorRecoverySave)
+assetSearch.addEventListener('input', scheduleEditorRecoverySave)
+assetCategory.addEventListener('change', scheduleEditorRecoverySave)
+window.addEventListener('archon-editor-mode', scheduleEditorRecoverySave)
+document.addEventListener('click', (event) => {
+  if ((event.target as HTMLElement).closest('#quest-editor, #material-editor, #blueprint-editor')) scheduleEditorRecoverySave()
+})
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') scheduleEditorRecoverySave() })
 document.addEventListener('keydown', (event) => {
   if (modelPreviewActive) {
     if (event.key === 'Escape') window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
@@ -2761,15 +2928,36 @@ function animate() {
 animate()
 
 void (async () => {
+  let recovery: EditorRecoverySnapshot | null = null
+  try { recovery = await editorRecoveryStore.load() }
+  catch (error) { recoveryReadError = error instanceof Error ? error.message : 'Черновик не удалось прочитать'; console.error('Editor recovery could not be loaded', error) }
   try {
-    await refreshLevelList('starter-bunker')
+    const preferredLevel = recovery?.activeLevelName || 'starter-bunker'
+    await refreshLevelList(preferredLevel)
     await refreshModelList().catch((error) => console.warn('Model library is unavailable', error))
     if (levelSelect.options.length) {
-      await loadLevel(levelSelect.value)
-      if (bundledReadOnlyMode) setStatus(`Загружен · ${levelSelect.value} · production-сборка (только чтение)`)
-    } else { setStatus('Уровни не найдены. Создайте новый уровень и сохраните его через файловый API.', true) }
-  } catch (error) { setStatus('Не удалось подключиться к файловому API. Запустите npm run dev.', true); console.error(error) }
-  finally { document.body.dataset.editorReady = 'true' }
+      const preferredOption = [...levelSelect.options].find((option) => option.value === preferredLevel)
+      await loadLevel(preferredOption?.value ?? levelSelect.value)
+    } else if (!recovery) { setStatus('Уровни не найдены. Создайте новый уровень и сохраните его через файловый API.', true) }
+    if (recovery) {
+      await restoreEditorRecovery(recovery)
+      setRecoveryIndicator('saved', 'Рабочее состояние восстановлено')
+    } else if (recoveryReadError) {
+      setRecoveryIndicator('error', `Черновик сохранён, но не читается: ${recoveryReadError}`)
+      setStatus('Не удалось восстановить черновик. Исходные данные не перезаписаны.', true)
+    } else {
+      setRecoveryIndicator('saved', 'Автовосстановление готово')
+      if (bundledReadOnlyMode) setStatus(`Загружен · ${activeLevelName || levelSelect.value} · production-сборка (только чтение)`)
+    }
+  } catch (error) {
+    setStatus(error instanceof Error ? `Ошибка восстановления: ${error.message}` : 'Не удалось восстановить редактор', true)
+    setRecoveryIndicator('error', 'Восстановление не завершено; черновик сохранён')
+    console.error(error)
+  } finally {
+    recoveryReady = true
+    if (!recoveryReadError) void persistEditorRecoveryNow()
+    document.body.dataset.editorReady = 'true'
+  }
 })()
 
 const startEditorLoading = () => {

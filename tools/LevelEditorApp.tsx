@@ -46,6 +46,11 @@ export function LevelEditorApp() {
     const onCloseModelPreview = () => selectMode('models')
     const onModelAuthoring = () => selectMode('model-edit')
     const onCloseModelAuthoring = () => selectMode('models')
+    const onRestoreWorkspace = (event: Event) => {
+      const mode = (event as CustomEvent<'level' | 'models' | 'model-edit' | 'materials' | 'logic'>).detail
+      if (mode === 'level' || mode === 'models' || mode === 'model-edit' || mode === 'materials' || mode === 'logic') selectMode(mode)
+    }
+    window.addEventListener('archon-restore-workspace', onRestoreWorkspace)
     window.addEventListener('archon-reset-workspace', onResetWorkspace)
     window.addEventListener('archon-model-preview', onModelPreview)
     window.addEventListener('archon-close-model-preview', onCloseModelPreview)
@@ -58,6 +63,7 @@ export function LevelEditorApp() {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('click', onClick)
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('archon-restore-workspace', onRestoreWorkspace)
       window.removeEventListener('archon-reset-workspace', onResetWorkspace)
       window.removeEventListener('archon-model-preview', onModelPreview)
       window.removeEventListener('archon-close-model-preview', onCloseModelPreview)
@@ -225,6 +231,7 @@ export function LevelEditorApp() {
         <span className="status-item"><b>Объект</b><span id="status-selection">ничего не выбрано</span></span>
         <span className="status-item status-transform"><b id="status-tool">Перемещение</b><span id="status-transform">X 0.00&nbsp; Y 0.00&nbsp; Z 0.00</span></span>
         <span className="status-item"><b>Сцена</b><span id="status-object-count">0 объектов</span></span>
+        <span className="recovery-indicator" role="status" aria-live="polite"><i className="status-dot" /><span id="recovery-state">Восстановление…</span></span>
         <span className="status-spacer" />
         <span id="save-state" className="save-state">Подключение…</span>
         <span className="status-coordinate" id="status-coordinate">Мир · метры</span>
