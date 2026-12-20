@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const w_smg: WeaponDef = W({
+  id: 'w_smg',
+  name: 'Шершень',
+  type: 'auto',
+  dmg: 11,
+  pellets: 1,
+  rpm: 780,
+  mag: 30,
+  ammo: 'a_9mm',
+  spread: 2.2,
+  vel: 400,
+  ap: 2,
+  reload: 1.8,
+  range: 70,
+  zoom: 1.25,
+  auto: true,
+  recoil: 0.7,
+  noise: 70,
+  skill: 'smallArms',
+  mass: 0.008,
+  color: '#232629',
+  len: 0.42,
+  tracer: '#ffd48a',
+  gravity: true,
+})

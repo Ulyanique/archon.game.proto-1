@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const w_plasma: WeaponDef = W({
+  id: 'w_plasma',
+  name: 'Люмен',
+  type: 'energy',
+  dmg: 36,
+  pellets: 1,
+  rpm: 160,
+  mag: 20,
+  ammo: 'a_cell',
+  spread: 0.9,
+  vel: 85,
+  ap: 4,
+  reload: 1.6,
+  range: 120,
+  zoom: 1.4,
+  auto: false,
+  recoil: 0.8,
+  noise: 45,
+  skill: 'heavy',
+  mass: 0.001,
+  color: '#26382f',
+  len: 0.5,
+  tracer: '#7dffa0',
+  gravity: false,
+})

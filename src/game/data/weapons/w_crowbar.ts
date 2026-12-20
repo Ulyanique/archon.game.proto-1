@@ -1,0 +1,27 @@
+import { W } from './factory'
+import type { WeaponDef } from './types'
+export const w_crowbar: WeaponDef = W({
+  id: 'w_crowbar',
+  name: 'Монтировка',
+  type: 'melee',
+  dmg: 26,
+  pellets: 1,
+  rpm: 90,
+  mag: 0,
+  ammo: null,
+  spread: 0,
+  vel: 0,
+  ap: 3,
+  reload: 0,
+  range: 2.3,
+  zoom: 1,
+  auto: false,
+  recoil: 0,
+  noise: 20,
+  skill: 'melee',
+  mass: 0,
+  color: '#5a4a3a',
+  len: 0.65,
+  tracer: '#fff',
+  gravity: false,
+})

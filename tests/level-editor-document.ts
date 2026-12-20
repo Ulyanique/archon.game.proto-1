@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict'
+import { isLevelDocument } from '../src/engine/level-editor/document'
+import { TERMINALS } from '../src/game/story'
+import { isModelDocument } from '../src/engine/level-editor/model-document'
+
+const valid = {
+  version: 1,
+  name: 'test-room',
+  spawn: [0, 0, 0],
+  objects: [{ id: 'wall-1', name: 'North wall', model: 'box', position: [0, 2, -4], rotation: [0, 0, 0], scale: [8, 4, 0.2], color: '#84847a' }],
+}
+assert.equal(isLevelDocument(valid), true)
+const authoredAssembly = { version: 1 as const, name: 'workbench-module', parts: [{ ...valid.objects[0], id: 'assembly-part' }] }
+const assemblyRoot = { ...valid.objects[0], id: 'assembly-root', color: undefined }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, assembly: authoredAssembly }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, assembly: { ...authoredAssembly, parts: [{ ...authoredAssembly.parts[0], assembly: authoredAssembly }] } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, behavior: { kind: 'enemy', id: 'raider' }, assembly: authoredAssembly }] }), false)
+const validModel = { version: 1 as const, name: 'workbench-module', parts: [{ ...valid.objects[0], id: 'base-frame' }, { id: 'top-board', name: 'Top board', model: 'box' as const, position: [0, 1, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [2, 0.15, 1] as [number, number, number] }] }
+assert.equal(isModelDocument(validModel), true)
+assert.equal(isModelDocument({ ...validModel, name: '../starter-bunker' }), false)
+assert.equal(isModelDocument({ ...validModel, parts: [{ ...validModel.parts[0], behavior: { kind: 'enemy', id: 'raider' } }] }), false)
+assert.equal(isModelDocument({ ...validModel, parts: Array.from({ length: 513 }, (_, index) => ({ ...validModel.parts[0], id: `part-${index}` })) }), false)
+const buggySourceModel = { version: 1 as const, name: 'buggy-custom', source: { id: 'vehicle:buggy' as const }, parts: [{ ...validModel.parts[0], id: 'body-shell', runtimeComponent: 'body-shell' }] }
+assert.equal(isModelDocument(buggySourceModel), true)
+assert.equal(isModelDocument({ ...buggySourceModel, parts: [...buggySourceModel.parts, { ...validModel.parts[1], id: 'added-bolt' }] }), true)
+assert.equal(isModelDocument({ ...buggySourceModel, parts: [{ ...buggySourceModel.parts[0], runtimeComponent: 'physics-body' }] }), false)
+assert.equal(isModelDocument({ ...validModel, parts: [{ ...validModel.parts[0], runtimeComponent: 'body-shell' }] }), false)
+const boatSourceModel = { version: 1 as const, name: 'boat-custom', source: { id: 'vehicle:boat' as const }, parts: [{ ...validModel.parts[0], id: 'hull', runtimeComponent: 'hull' }] }
+assert.equal(isModelDocument(boatSourceModel), true)
+assert.equal(isModelDocument({ ...boatSourceModel, parts: [{ ...boatSourceModel.parts[0], runtimeComponent: 'body-shell' }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, assembly: buggySourceModel }] }), true)
+assert.equal(isLevelDocument({ ...valid, spawnYaw: -180 }), true)
+assert.equal(isLevelDocument({ ...valid, spawnYaw: 361 }), false)
+assert.equal(isLevelDocument({ ...valid, startState: { time: 24, power: 0, radiation: 100 } }), true)
+assert.equal(isLevelDocument({ ...valid, startState: { time: 24.1 } }), false)
+assert.equal(isLevelDocument({ ...valid, startState: { power: -0.1 } }), false)
+assert.equal(isLevelDocument({ ...valid, startState: { radiation: 101 } }), false)
+assert.equal(isLevelDocument({ ...valid, environment: { fogColor: '#aabbcc', fogDensity: 0.02, ambientIntensity: 1.5 } }), true)
+assert.equal(isLevelDocument({ ...valid, environment: { fogColor: '#nothex' } }), false)
+assert.equal(isLevelDocument({ ...valid, environment: { sunIntensity: 11 } }), false)
+assert.equal(isLevelDocument({ ...valid, audio: { musicEnabled: true, musicVolume: 0.7, ambienceVolume: 0.35 } }), true)
+assert.equal(isLevelDocument({ ...valid, audio: { musicEnabled: 'yes' } }), false)
+assert.equal(isLevelDocument({ ...valid, audio: { musicVolume: 1.1 } }), false)
+const concreteMaterial = { id: 'concrete', name: 'Бетон', color: '#85847a', roughness: 0.9, metalness: 0.05 }
+assert.equal(isLevelDocument({ ...valid, materials: [concreteMaterial], objects: [{ ...valid.objects[0], materialId: 'concrete' }] }), true)
+assert.equal(isLevelDocument({ ...valid, materials: [concreteMaterial, concreteMaterial] }), false)
+assert.equal(isLevelDocument({ ...valid, materials: [{ ...concreteMaterial, color: 'grey' }] }), false)
+assert.equal(isLevelDocument({ ...valid, materials: [concreteMaterial], objects: [{ ...valid.objects[0], materialId: 'missing' }] }), false)
+assert.equal(isLevelDocument({ ...valid, materials: [concreteMaterial], objects: [{ ...valid.objects[0], model: 'pointLight', materialId: 'concrete' }] }), false)
+const triggerBlueprint = { version: 1, entry: 'event_1', nodes: [{ id: 'event_1', type: 'event.proximity', position: [0, 0] }, { id: 'gate_1', type: 'condition.flag', position: [240, 0], flag: 'gate_open', expected: true }, { id: 'message_1', type: 'action.message', position: [480, 0], text: 'Открыто' }], links: [{ id: 'link_1', from: 'event_1', to: 'gate_1' }, { id: 'link_2', from: 'gate_1', to: 'message_1', output: 'true' }] }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', text: 'Legacy', graph: triggerBlueprint } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', graph: { ...triggerBlueprint, links: [{ id: 'link_1', from: 'event_1', to: 'missing' }] } } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', graph: { ...triggerBlueprint, nodes: [...triggerBlueprint.nodes, { id: 'event_2', type: 'event.proximity', position: [500, 0] }] } } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'unknown' }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], id: '../escape' }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [valid.objects[0], valid.objects[0]] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], roughness: 0.15, metalness: 0.8 }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], roughness: 1.2 }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], castShadow: false, receiveShadow: false }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], castShadow: 'no' }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard' }, metalness: 0.5 }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], collider: false }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], collider: 'off' }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], editorHidden: true, editorLocked: true }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], editorHidden: 'yes' }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], editorLocked: 1 }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard' }, collider: false }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], scale: [1, 0, 1] }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], position: [Number.NaN, 0, 0] }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'sign-residential' }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'pointLight', color: '#ffd49a', lightIntensity: 4, lightDistance: 15 }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'spotLight', lightIntensity: 3, lightDistance: 20, lightAngle: 45, lightPenumbra: 0.6 }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'pointLight', lightAngle: 45 }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], lightIntensity: 4 }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: Array.from({ length: 33 }, (_, index) => ({ ...valid.objects[0], id: `light-${index}`, model: index % 2 ? 'pointLight' : 'spotLight' })) }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'enemy', id: 'raider' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'pickup', id: 'a_9mm', amount: 12 } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'pickup', id: 'unknown_item', amount: 1 } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'prop', id: 'barrel', variant: 'fuel', scale: 1.4 } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'prop', id: 'crate', variant: 'rad' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'enemy', id: 'made-up' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', npcProfile: { role: 'Караульный', faction: 'machines', color: '#778899', skin: '#c0a080', bio: 'Следит за шлюзом.', robot: true }, npcLoot: [['c_scrap', 2]] } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', npcProfile: { color: 'red' } } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'enemy', id: 'raider', npcProfile: { role: 'not an npc' } } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'door', id: 'hinged' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'container', id: 'supply' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'door', id: 'unknown' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'terminal', id: 'admin' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'device', id: 'jobs' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'device', id: 'unknown' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'lift', id: 'cargo' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', text: 'Сигнал принят' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'terminal', target: 'admin' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'terminal' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'heal', text: 'not allowed' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'set_flag', flag: 'switch_on' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'effects', effects: [{ t: 'money', n: 20 }, { t: 'terminal', id: 'admin' }] } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'effects' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'set_flag', flag: 'not safe!' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', text: 'Ready', requiresFlag: 'switch_on' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'quest_stage', target: 'side_form27', stage: 'robot' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'quest_stage', target: 'side_form27', stage: 'invalid' } }] }), false)
+const authoredQuest = { id: 'level_access', title: 'Доступ к шлюзу', cat: 'Квест уровня', desc: 'Найдите терминал и откройте шлюз.', stages: { find: 'Найти терминал.', open: 'Открыть шлюз.' }, outcomes: { success: 'Шлюз открыт.' }, marker: [-20, 16] }
+assert.equal(isLevelDocument({ ...valid, quests: [authoredQuest], objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'quest_stage', target: 'level_access', stage: 'find' } }] }), true)
+const questDialogue = { entry: 'start', nodes: { start: { text: 'Квест начат?', choices: [{ text: 'Продолжить', next: 'end', requiresQuest: { id: 'level_access', stage: 'find' }, effects: [{ t: 'quest', id: 'level_access', stage: 'open' }, { t: 'done', id: 'level_access', outcome: 'success' }] }] }, end: { text: 'Готово.', choices: [] } } }
+assert.equal(isLevelDocument({ ...valid, quests: [authoredQuest], objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueGraph: questDialogue } }] }), true)
+assert.equal(isLevelDocument({ ...valid, quests: [authoredQuest, authoredQuest] }), false)
+assert.equal(isLevelDocument({ ...valid, quests: [{ ...authoredQuest, id: 'main_power' }] }), false)
+assert.equal(isLevelDocument({ ...valid, quests: [{ ...authoredQuest, marker: [Number.NaN, 4] }] }), false)
+assert.equal(isLevelDocument({ ...valid, quests: [authoredQuest], objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'quest_stage', target: 'level_access', stage: 'missing' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'door', id: 'hinged', width: 1.8, height: 2.6, doorMode: 'slide', doorVariant: 'interior', swing: -1, locked: true, lockDifficulty: 60 } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'door', id: 'hinged', lockDifficulty: 60 } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'container', id: 'supply', loot: [['f_ration', 3]] } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'container', id: 'supply', loot: [['not-an-item', 3]] } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'lift', id: 'cargo', size: 3.5, travel: 12 } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'heal', radius: 6 } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'enemy', id: 'raider', scale: 1.4, hp: 180, raid: true, alert: true, wander: false, patrol: [[-3, 0], [3, 0]] } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', patrol: [[0, 0], [1, 1]] } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', hostile: true, generic: true, dialogueNode: 'start' } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueNode: 'unknown' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueText: 'Стойте, посторонний.' } }] }), true)
+const dialogueGraph = { entry: 'hello', nodes: { hello: { text: 'Привет', choices: [{ text: 'Дальше', next: 'end', setFlag: 'met_guard' }, { text: 'Уйти', end: true, requiresFlag: 'leave_ok' }] }, end: { text: 'Пока', choices: [] } } }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueGraph } }] }), true)
+const advancedDialogueGraph = { entry: 'hello', nodes: { hello: { text: 'Проверим ваши документы', choices: [{ text: 'Убедить постового', next: 'end', partial: 'hello', fail: 'hello', requiresItem: 'a_9mm', requiresSkill: { skill: 'speech', level: 30 }, requiresQuest: { id: 'side_form27', stage: 'robot' }, requiresMoney: 50, check: { skill: 'speech', difficulty: 45, id: 'guard_speech' }, effects: [{ t: 'give', id: 'a_9mm', n: 2 }, { t: 'money', n: 15 }], partialEffects: [{ t: 'approval', n: 1 }], failEffects: [{ t: 'hostile', npc: 'bollard' }] }] }, end: { text: 'Проходите', choices: [] } } }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueGraph: advancedDialogueGraph } }] }), true)
+const badEffectGraph = { ...advancedDialogueGraph, nodes: { ...advancedDialogueGraph.nodes, hello: { ...advancedDialogueGraph.nodes.hello, choices: [{ ...advancedDialogueGraph.nodes.hello.choices[0], effects: [{ t: 'give', id: 'not_an_item', n: 1 }] }] } } }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueGraph: badEffectGraph } }] }), false)
+const brokenCheckRoute = { ...advancedDialogueGraph, nodes: { ...advancedDialogueGraph.nodes, hello: { ...advancedDialogueGraph.nodes.hello, choices: [{ text: 'Проверка', next: 'end', fail: 'missing', check: { skill: 'speech', difficulty: 45, id: 'guard_speech' } }] } } }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueGraph: brokenCheckRoute } }] }), false)
+const brokenDialogueGraph = { ...dialogueGraph, nodes: { ...dialogueGraph.nodes, hello: { ...dialogueGraph.nodes.hello, choices: [{ text: 'Сломанный переход', next: 'missing' }] } } }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueGraph: brokenDialogueGraph } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueGraph, dialogueText: 'Конфликт режимов' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'npc', id: 'bollard', dialogueNode: 'start', dialogueText: 'Не разрешено одновременно.' } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'barrel', variant: 'fuel' }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'crate', variant: 'mil' }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'sphere', variant: 'mil' }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: Array.from({ length: 5001 }, (_, index) => ({ ...valid.objects[0], id: `model-${index}` })) }), false)
+for (const [id, terminalDef] of Object.entries(TERMINALS)) {
+  assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'terminal', id, terminalDef } }] }), true, `catalog terminal ${id} can be copied as a level override`)
+}
+console.log('level editor document schema and repository-write safety passed')

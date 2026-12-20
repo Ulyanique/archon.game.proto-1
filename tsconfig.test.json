@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "tests",
+    "src",
+    "vite.config.ts",
+    "tools/interior-scenes.ts",
+    "tools/archive-scenes.ts",
+    "tools/procedural-scenes.ts"
+  ]
+}

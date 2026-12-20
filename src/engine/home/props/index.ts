@@ -1,0 +1,8 @@
+export { buildEntrywayUnit } from './entryway-unit'
+export { buildEntryMirrorAndSwitch } from './entry-mirror-switch'
+export { buildLandingMeterBox } from './landing-meter-box'
+export { buildKitchenUnit } from './kitchen-unit'
+export { buildBathroomFixtures } from './bathroom-fixtures'
+export { buildLivingSofaAndTable } from './living-sofa-table'
+export { buildWindowCurtains } from './window-curtains'
+export { buildTableOrderProps } from './table-order-props'

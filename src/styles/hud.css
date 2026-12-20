@@ -1,0 +1,68 @@
+/* ───────────── внутриигровые подсказки и вступление ───────────── */
+.tut-card {
+  background: linear-gradient(180deg, rgba(18, 17, 15, 0.82), rgba(10, 11, 11, 0.78));
+  border: 1px solid rgba(217, 150, 43, 0.22);
+  border-left: 2px solid rgba(217, 150, 43, 0.8);
+  padding: 8px 11px;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 10px 30px -18px #000;
+}
+.tut-card .text-sm {
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.intro-gate {
+  /* The opening remains visible: no dark vignette behind the narration. */
+  background: transparent;
+  animation: introFade 4.2s ease-out forwards;
+}
+@keyframes introFade {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.intro-line {
+  font-size: clamp(15px, 1.55vw, 21px);
+  letter-spacing: 0.06em;
+  color: #e8dfc9;
+  margin-bottom: 14px;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8);
+  line-height: 1.5;
+}
+@keyframes introLine {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  10% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Paper records reuse keyboard-accessible entries without pretending to be a CRT. */
+.paper-reader {
+  color: #28271f;
+  background: #d8ccad;
+  border-color: #746950;
+  text-shadow: none;
+  box-shadow: 0 12px 60px #0008;
+}
+.paper-reader .t-sel { color: #151b16; background: #b8baa0; text-shadow: none; }
+.paper-reader button { text-shadow: none; }
