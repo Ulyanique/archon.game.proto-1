@@ -7,17 +7,35 @@
 .dock-leaf>#viewport canvas{width:100%;height:100%}
 .dock-leaf>.floating-panel{position:relative!important;inset:auto!important;z-index:auto!important;display:flex;flex:1 1 auto;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;resize:none!important;border:0;border-radius:0;box-shadow:none;backdrop-filter:none}
 .dock-leaf>.floating-panel.collapsed{height:100%!important;min-height:0}
+.dock-leaf.is-compact{min-width:30px;min-height:30px;flex-shrink:0}
+.dock-compact-horizontal{min-width:30px!important;max-width:30px!important}
+.dock-compact-horizontal>.floating-panel .window-titlebar{height:100%;min-height:0;flex-direction:column;justify-content:flex-start;gap:5px;padding:6px 3px;overflow:hidden;cursor:default}
+.dock-compact-horizontal>.floating-panel .window-title{writing-mode:vertical-rl;transform:rotate(180deg);max-height:140px;overflow:hidden;font-size:9px}
+.dock-compact-horizontal>.floating-panel .window-title::before{display:none}
+.dock-compact-horizontal>.floating-panel .window-controls{flex-direction:column;gap:2px}
+.dock-compact-horizontal>.floating-panel .window-controls [data-panel-pin],.dock-compact-horizontal>.floating-panel .window-controls [data-panel-close]{display:none}
+.dock-compact-horizontal>.floating-panel .window-controls [data-panel-collapse]{width:22px;height:22px}
+.dock-compact-horizontal .dock-empty-state{gap:4px;padding:2px}
+.dock-compact-horizontal .dock-empty-state>span{display:none}
+.dock-compact-horizontal .dock-empty-actions{display:grid;gap:2px}
+.dock-compact-horizontal .dock-empty-actions button{min-width:24px;max-width:24px;min-height:24px;height:24px;overflow:hidden;padding:2px;font-size:12px}
 .dock-leaf>.floating-panel .window-content{overscroll-behavior:contain}
 .dock-divider{position:relative;z-index:3;flex:0 0 5px;background:#242b31;touch-action:none;user-select:none}
 .dock-divider:hover,.dock-divider:focus-visible{background:#5b8298;outline:none}
 .dock-divider-x{cursor:col-resize;border-inline:1px solid #161b20}
 .dock-divider-y{cursor:row-resize;border-block:1px solid #161b20}
+.dock-divider.is-accordion{cursor:default;background:transparent}
+.dock-divider.is-accordion::after{display:none}
 .dock-divider::after{content:"";position:absolute;left:50%;top:50%;width:2px;height:28px;transform:translate(-50%,-50%);border-radius:2px;background:#65737d;opacity:.45;pointer-events:none}
 .dock-divider-y::after{width:28px;height:2px}
 .dock-divider:hover::after,.dock-divider:focus-visible::after{background:#d0e0e9;opacity:1}
 .dock-empty-state{display:grid;place-content:center;justify-items:center;gap:8px;flex:1;padding:12px;color:#8c98a2;font-size:11px}
 .dock-empty-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:5px}
-.dock-empty-actions button{min-height:26px;padding:4px 8px}
+.dock-empty-actions button{min-width:28px;min-height:26px;padding:3px 7px;font-size:13px}
+.dock-leaf.is-compact:not(.dock-compact-horizontal) .dock-empty-state{display:flex;flex-direction:row;justify-content:center;gap:4px;padding:2px}
+.dock-leaf.is-compact:not(.dock-compact-horizontal) .dock-empty-state>span{display:none}
+.dock-leaf.is-compact:not(.dock-compact-horizontal) .dock-empty-actions{gap:3px}
+.dock-leaf.is-compact:not(.dock-compact-horizontal) .dock-empty-actions button{min-height:22px;height:22px;padding:1px 5px;font-size:12px}
 .dock-empty-actions .quiet-danger{color:#c2a5a5}
 .dock-drop-preview{position:absolute;z-index:10;pointer-events:none;box-sizing:border-box;border:2px solid #93bfd7;background:#6c9dbd35;box-shadow:inset 0 0 0 1px #d9eef844;transition:all .05s linear}
 .dock-drag-ghost{position:absolute;z-index:700;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:10px;border:1px solid #8fb6cd;border-radius:2px;background:#1c2932e8;box-shadow:0 12px 36px #000b;color:#e0e9ef;opacity:.9}

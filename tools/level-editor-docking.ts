@@ -71,6 +71,7 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
     const collapse = panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!
     collapse.textContent = state.collapsed ? '▢' : '−'
     collapse.title = state.collapsed ? 'Развернуть' : 'Свернуть'
+    collapse.setAttribute('aria-expanded', String(state.collapsed !== true))
     const pin = panel.querySelector<HTMLButtonElement>('[data-panel-pin]')!
     pin.textContent = state.pinned ? '◆' : '◇'
     pin.title = state.pinned ? 'Открепить панель' : 'Закрепить панель в этом месте'
@@ -168,11 +169,26 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
 
   const renderTree = () => {
     dockRoot.replaceChildren()
-    const renderNode = (node: DockNode): HTMLElement => {
+    const hasExpandedLeaf = (node: DockNode): boolean => {
+      if (node.kind === 'split') return hasExpandedLeaf(node.first) || hasExpandedLeaf(node.second)
+      if (node.id === 'scene') return true
+      const panel = panelById.get(node.id)
+      return !!panel && !panel.hidden && !panel.classList.contains('collapsed')
+    }
+    const compactExtent = (node: DockNode, axis: 'x' | 'y'): number => {
+      if (node.kind === 'leaf') return node.id !== 'scene' && (!panelById.get(node.id) || panelById.get(node.id)!.hidden || panelById.get(node.id)!.classList.contains('collapsed')) ? 30 : 0
+      const first = compactExtent(node.first, axis), second = compactExtent(node.second, axis)
+      return node.axis === axis ? first + second + 5 : Math.max(first, second)
+    }
+    const renderNode = (node: DockNode, parentAxis?: 'x' | 'y'): HTMLElement => {
       if (node.kind === 'leaf') {
         const pane = document.createElement('div')
         pane.className = 'dock-leaf'
         pane.dataset.dockLeaf = node.id
+        const panelForState = panelById.get(node.id)
+        const compact = node.id !== 'scene' && !!panelForState && (panelForState.hidden || panelForState.classList.contains('collapsed'))
+        if (compact) pane.classList.add('is-compact')
+        if (compact && parentAxis === 'x') pane.classList.add('dock-compact-horizontal')
         if (node.id === 'scene') {
           pane.append(viewport)
           return pane
@@ -184,12 +200,12 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
           const empty = document.createElement('div'); empty.className = 'dock-empty-state'
           const label = document.createElement('span'); label.textContent = `${panel.querySelector('.window-title')?.textContent?.trim() || node.id} · панель скрыта`
           const actions = document.createElement('div'); actions.className = 'dock-empty-actions'
-          const show = document.createElement('button'); show.type = 'button'; show.textContent = 'Показать'
+          const show = document.createElement('button'); show.type = 'button'; show.textContent = '↩'; show.setAttribute('aria-label', 'Показать панель')
           show.title = 'Восстановить панель в этой области'
           show.addEventListener('click', () => { panel.dataset.userHidden = 'false'; panel.hidden = false; makeDocked(panel); renderTree(); updateToggleStates(); scheduleSave() })
-          const float = document.createElement('button'); float.type = 'button'; float.textContent = 'Открепить'; float.title = 'Открыть плавающим окном поверх сцены'
+          const float = document.createElement('button'); float.type = 'button'; float.textContent = '↗'; float.setAttribute('aria-label', 'Открепить панель'); float.title = 'Открыть плавающим окном поверх сцены'
           float.addEventListener('click', () => undockPanel(panel))
-          const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'quiet-danger'; remove.textContent = 'Убрать область'; remove.title = 'Удалить пустую область из компоновки'
+          const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'quiet-danger'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Убрать область'); remove.title = 'Удалить пустую область из компоновки'
           remove.addEventListener('click', () => { dockTree = removePanel(dockTree, panel.id) ?? leaf('scene'); renderTree(); storeTree(); scheduleSave() })
           actions.append(show, float, remove); empty.append(label, actions); pane.append(empty)
         } else {
@@ -199,17 +215,32 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
       }
       const split = document.createElement('div')
       split.className = `dock-split dock-split-${node.axis}`
-      const first = renderNode(node.first), second = renderNode(node.second)
+      const first = renderNode(node.first, node.axis), second = renderNode(node.second, node.axis)
       first.classList.add('dock-child'); second.classList.add('dock-child')
-      first.style.flexGrow = String(node.ratio); second.style.flexGrow = String(1 - node.ratio)
-      first.style.flexBasis = '0'; second.style.flexBasis = '0'
+      const firstExpanded = hasExpandedLeaf(node.first), secondExpanded = hasExpandedLeaf(node.second)
+      if (!firstExpanded && secondExpanded) {
+        first.style.flexGrow = '0'; first.style.flexShrink = '0'; first.style.flexBasis = `${compactExtent(node.first, node.axis)}px`
+        second.style.flexGrow = '1'; second.style.flexShrink = '1'; second.style.flexBasis = '0'
+      } else if (firstExpanded && !secondExpanded) {
+        first.style.flexGrow = '1'; first.style.flexShrink = '1'; first.style.flexBasis = '0'
+        second.style.flexGrow = '0'; second.style.flexShrink = '0'; second.style.flexBasis = `${compactExtent(node.second, node.axis)}px`
+      } else if (!firstExpanded && !secondExpanded) {
+        first.style.flexGrow = '0'; first.style.flexShrink = '0'; first.style.flexBasis = `${compactExtent(node.first, node.axis)}px`
+        second.style.flexGrow = '0'; second.style.flexShrink = '0'; second.style.flexBasis = `${compactExtent(node.second, node.axis)}px`
+      } else {
+        first.style.flexGrow = String(node.ratio); second.style.flexGrow = String(1 - node.ratio)
+        first.style.flexShrink = '1'; second.style.flexShrink = '1'; first.style.flexBasis = '0'; second.style.flexBasis = '0'
+      }
       const divider = document.createElement('div')
       divider.className = `dock-divider dock-divider-${node.axis}`
       divider.setAttribute('role', 'separator')
       divider.setAttribute('aria-orientation', node.axis === 'x' ? 'vertical' : 'horizontal')
-      divider.tabIndex = 0
+      const accordion = !firstExpanded || !secondExpanded
+      divider.classList.toggle('is-accordion', accordion)
+      divider.setAttribute('aria-disabled', String(accordion))
+      divider.tabIndex = accordion ? -1 : 0
       divider.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return
+        if (event.button !== 0 || accordion) return
         event.preventDefault(); divider.setPointerCapture(event.pointerId)
         const bounds = split.getBoundingClientRect(), total = node.axis === 'x' ? bounds.width - divider.offsetWidth : bounds.height - divider.offsetHeight
         const move = (next: PointerEvent) => {
@@ -227,7 +258,7 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
         divider.addEventListener('pointermove', move); divider.addEventListener('pointerup', finish); divider.addEventListener('pointercancel', finish)
       })
       divider.addEventListener('keydown', (event) => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        if (accordion || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
         const positive = event.key === 'ArrowRight' || event.key === 'ArrowDown'
         node.ratio = Math.max(0.12, Math.min(0.88, node.ratio + (positive ? 0.025 : -0.025)))
         first.style.flexGrow = String(node.ratio); second.style.flexGrow = String(1 - node.ratio); storeTree()
@@ -408,6 +439,8 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
       const button = panel.querySelector<HTMLButtonElement>('[data-panel-collapse]')!
       button.textContent = panel.classList.contains('collapsed') ? '▢' : '−'
       button.title = panel.classList.contains('collapsed') ? 'Развернуть' : 'Свернуть'
+      button.setAttribute('aria-expanded', String(!panel.classList.contains('collapsed')))
+      if (isDocked(panel.id)) renderTree()
       scheduleSave()
     })
     panel.querySelector<HTMLButtonElement>('[data-panel-close]')!.addEventListener('click', () => {
