@@ -10,7 +10,9 @@ export function LevelEditorApp() {
       materials: ['panel-hierarchy', 'panel-inspector', 'panel-materials'],
       logic: ['panel-hierarchy', 'panel-inspector', 'panel-graph'],
     }
-    document.querySelectorAll<HTMLElement>('.floating-panel').forEach((panel) => { panel.hidden = !panels[mode].includes(panel.id) })
+    document.querySelectorAll<HTMLElement>('.floating-panel').forEach((panel) => {
+      panel.hidden = panel.dataset.userHidden === 'true' || (!panel.closest('.dock-leaf') && !panels[mode].includes(panel.id))
+    })
     document.body.dataset.workspaceMode = mode
     window.dispatchEvent(new CustomEvent('archon-editor-mode', { detail: mode }))
     const statusMode = document.querySelector<HTMLElement>('#status-workspace')
@@ -70,7 +72,7 @@ export function LevelEditorApp() {
             <button type="button" data-panel-toggle="panel-history">История / сетка</button>
           </div></details>
           <details className="menu-dropdown"><summary>Справка</summary><div className="menu-popover help-popover">
-            <span>ЛКМ — выбрать объект</span><span>ПКМ — контекстное меню</span><span>W / E / R — трансформ</span><span>F — фокус · Home — весь уровень</span><span>Ctrl+S — сохранить</span>
+            <span>ЛКМ — выбрать объект</span><span>ПКМ — контекстное меню</span><span>W / E / R — трансформ</span><span>F — фокус · Home — весь уровень</span><span>Панели — тянуть; край области — разделить; вне сцены — плавающая</span><span>Ctrl+S — сохранить</span>
           </div></details>
         </nav>
         <nav className="workspace-modes" aria-label="Режим рабочей среды">
