@@ -97,6 +97,8 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
     if (validTree(stored)) dockTree = stored
   } catch { /* start with the scene as one dock area */ }
 
+  const isDocked = (id: string, node: DockNode = dockTree): boolean => node.kind === 'leaf' ? node.id === id : isDocked(id, node.first) || isDocked(id, node.second)
+
   const dockRoot = document.createElement('div')
   dockRoot.className = 'dock-root'
   dockRoot.setAttribute('aria-label', 'Компоновка рабочих панелей')
@@ -115,7 +117,7 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
         collapsed: panel.classList.contains('collapsed'),
         pinned: panel.classList.contains('pinned'),
       }
-      if (!panel.closest('.dock-leaf') && !panel.hidden) {
+      if (!isDocked(panel.id) && !panel.hidden) {
         const workspaceBounds = workspace.getBoundingClientRect(), bounds = panel.getBoundingClientRect()
         state.left = Math.round(bounds.left - workspaceBounds.left)
         state.top = Math.round(bounds.top - workspaceBounds.top)
@@ -181,9 +183,15 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
           pane.classList.add('dock-leaf-empty')
           const empty = document.createElement('div'); empty.className = 'dock-empty-state'
           const label = document.createElement('span'); label.textContent = `${panel.querySelector('.window-title')?.textContent?.trim() || node.id} · панель скрыта`
+          const actions = document.createElement('div'); actions.className = 'dock-empty-actions'
           const show = document.createElement('button'); show.type = 'button'; show.textContent = 'Показать'
+          show.title = 'Восстановить панель в этой области'
           show.addEventListener('click', () => { panel.dataset.userHidden = 'false'; panel.hidden = false; makeDocked(panel); renderTree(); updateToggleStates(); scheduleSave() })
-          empty.append(label, show); pane.append(empty)
+          const float = document.createElement('button'); float.type = 'button'; float.textContent = 'Открепить'; float.title = 'Открыть плавающим окном поверх сцены'
+          float.addEventListener('click', () => undockPanel(panel))
+          const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'quiet-danger'; remove.textContent = 'Убрать область'; remove.title = 'Удалить пустую область из компоновки'
+          remove.addEventListener('click', () => { dockTree = removePanel(dockTree, panel.id) ?? leaf('scene'); renderTree(); storeTree(); scheduleSave() })
+          actions.append(show, float, remove); empty.append(label, actions); pane.append(empty)
         } else {
           makeDocked(panel); pane.append(panel)
         }
@@ -229,6 +237,47 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
       return split
     }
     dockRoot.append(renderNode(dockTree), dropPreview)
+  }
+
+  const positionFloating = (panel: HTMLElement) => {
+    panel.hidden = false
+    if (panel.parentElement !== workspace) workspace.append(panel)
+    const state = panelStates[panel.id] ?? {}
+    const workspaceBounds = workspace.getBoundingClientRect(), bounds = panel.getBoundingClientRect()
+    const width = Math.min(state.width ?? (bounds.width || 360), workspace.clientWidth)
+    const height = Math.min(state.height ?? (bounds.height || 280), workspace.clientHeight)
+    panel.style.width = `${width}px`; panel.style.height = `${height}px`
+    const currentLeft = Number.parseFloat(panel.style.left)
+    const currentTop = Number.parseFloat(panel.style.top)
+    const left = Number.isFinite(currentLeft) ? currentLeft : bounds.left - workspaceBounds.left
+    const top = Number.isFinite(currentTop) ? currentTop : bounds.top - workspaceBounds.top
+    const maxX = Math.max(12, workspace.clientWidth - width - 12)
+    const maxY = Math.max(12, workspace.clientHeight - height - 12)
+    panel.style.left = `${Math.max(12, Math.min(maxX, left))}px`
+    panel.style.top = `${Math.max(12, Math.min(maxY, top))}px`
+    panel.style.right = 'auto'; panel.style.bottom = 'auto'; panel.style.zIndex = String(++zIndex)
+  }
+
+  const undockPanel = (panel: HTMLElement, pointer?: { clientX: number; clientY: number; offsetX: number; offsetY: number }) => {
+    dockTree = removePanel(dockTree, panel.id) ?? leaf('scene')
+    renderTree()
+    panel.dataset.userHidden = 'false'; panel.hidden = false
+    clearDockStyle(panel)
+    panel.classList.remove('pinned')
+    const pin = panel.querySelector<HTMLButtonElement>('[data-panel-pin]')!
+    pin.textContent = '◇'; pin.title = 'Закрепить панель'; pin.setAttribute('aria-pressed', 'false')
+    const state = panelStates[panel.id] ?? {}
+    const width = Math.min(state.width ?? Math.min(420, workspace.clientWidth * 0.42), workspace.clientWidth)
+    const height = Math.min(state.height ?? Math.min(360, workspace.clientHeight * 0.55), workspace.clientHeight)
+    panel.style.width = `${width}px`; panel.style.height = `${height}px`
+    const workspaceBounds = workspace.getBoundingClientRect()
+    const left = pointer ? pointer.clientX - workspaceBounds.left - Math.min(pointer.offsetX, width - 24) : state.left ?? workspace.clientWidth - width - 16
+    const top = pointer ? pointer.clientY - workspaceBounds.top - Math.min(pointer.offsetY, height - 24) : state.top ?? 16
+    const maxX = Math.max(12, workspace.clientWidth - width - 12), maxY = Math.max(12, workspace.clientHeight - height - 12)
+    panel.style.left = `${Math.max(12, Math.min(maxX, left))}px`; panel.style.top = `${Math.max(12, Math.min(maxY, top))}px`
+    panel.style.right = 'auto'; panel.style.bottom = 'auto'; panel.style.zIndex = String(++zIndex)
+    workspace.append(panel)
+    storeTree(); storePanelStates(); updateToggleStates()
   }
 
   const pointToZone = (rect: DOMRect, x: number, y: number): DropZone => {
@@ -307,19 +356,8 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
       return
     }
     if (session.wasDocked) {
-      dockTree = removePanel(dockTree, session.panel.id) ?? leaf('scene')
-      const saved = panelStates[session.panel.id] ?? {}
-      const width = saved.width ?? Math.min(420, workspace.clientWidth * 0.42)
-      const height = saved.height ?? Math.min(380, workspace.clientHeight * 0.56)
-      clearDockStyle(session.panel)
-      session.panel.style.width = `${Math.min(width, workspace.clientWidth)}px`
-      session.panel.style.height = `${Math.min(height, workspace.clientHeight)}px`
-      const x = event.clientX - workspaceBounds.left - Math.min(session.offsetX, width - 24)
-      const y = event.clientY - workspaceBounds.top - Math.min(session.offsetY, height - 24)
-      session.panel.style.left = `${Math.max(0, Math.min(workspace.clientWidth - width, x))}px`
-      session.panel.style.top = `${Math.max(0, Math.min(workspace.clientHeight - height, y))}px`
-      session.panel.style.zIndex = String(++zIndex)
-      renderTree(); workspace.append(session.panel)
+      undockPanel(session.panel, { clientX: event.clientX, clientY: event.clientY, offsetX: session.offsetX, offsetY: session.offsetY })
+      return
     } else {
       const x = event.clientX - workspaceBounds.left - session.offsetX
       const y = event.clientY - workspaceBounds.top - session.offsetY
@@ -340,7 +378,7 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
       const session: DragSession = {
         panel, titlebar, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
         offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top,
-        width: bounds.width, height: bounds.height, wasDocked: !!panel.closest('.dock-leaf'), active: false,
+        width: bounds.width, height: bounds.height, wasDocked: isDocked(panel.id), active: false,
       }
       session.move = (moveEvent) => { if (moveEvent.pointerId === session.pointerId) beginDrag(session, moveEvent) }
       session.finish = (upEvent) => { if (upEvent.pointerId === session.pointerId) finishDrag(session, upEvent) }
@@ -354,7 +392,7 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
   }
 
   for (const panel of panels) {
-    panel.addEventListener('pointerdown', () => { if (!panel.closest('.dock-leaf')) panel.style.zIndex = String(++zIndex) })
+    panel.addEventListener('pointerdown', () => { if (!isDocked(panel.id)) panel.style.zIndex = String(++zIndex) })
     attachPanelDrag(panel)
     panel.querySelector<HTMLButtonElement>('[data-panel-pin]')!.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -375,17 +413,20 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
     panel.querySelector<HTMLButtonElement>('[data-panel-close]')!.addEventListener('click', () => {
       panel.dataset.userHidden = 'true'; panel.hidden = true; scheduleSave(); renderTree(); updateToggleStates()
     })
-    new ResizeObserver(() => { if (!panel.closest('.dock-leaf')) scheduleSave() }).observe(panel)
+    new ResizeObserver(() => { if (!isDocked(panel.id)) scheduleSave() }).observe(panel)
   }
 
-  window.addEventListener('archon-editor-mode', () => { renderTree(); updateToggleStates() })
+  window.addEventListener('archon-editor-mode', () => {
+    for (const panel of panels) if (isDocked(panel.id) && panel.dataset.userHidden !== 'true') panel.hidden = false
+    renderTree(); updateToggleStates()
+  })
   for (const toggle of toggles) toggle.addEventListener('click', () => {
     const panel = panelById.get(toggle.dataset.panelToggle ?? '')
     if (!panel) return
     panel.hidden = !panel.hidden
     panel.dataset.userHidden = String(panel.hidden)
-    if (panel.closest('.dock-leaf')) renderTree()
-    else if (!panel.hidden) panel.style.zIndex = String(++zIndex)
+    if (isDocked(panel.id)) renderTree()
+    else if (!panel.hidden) positionFloating(panel)
     const menu = document.querySelector<HTMLDetailsElement>('#window-menu')
     if (menu) menu.open = false
     updateToggleStates(); scheduleSave()

@@ -19,8 +19,33 @@ export function LevelEditorApp() {
     if (statusMode) statusMode.textContent = ({ level: 'УРОВЕНЬ', models: 'МОДЕЛИ', materials: 'МАТЕРИАЛЫ', logic: 'ЛОГИКА' } as const)[mode]
   }
   useEffect(() => {
-    // Mount the scene controller after React creates the workbench DOM, then show the object list by default.
+    const menus = [...document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')]
+    const closeMenus = () => menus.forEach((menu) => { menu.open = false })
+    const onToggle = (event: Event) => {
+      const active = event.currentTarget as HTMLDetailsElement
+      if (active.open) menus.forEach((menu) => { if (menu !== active) menu.open = false })
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const current = (event.target as HTMLElement).closest<HTMLDetailsElement>('.menu-dropdown')
+      if (!current) closeMenus()
+      else menus.forEach((menu) => { if (menu !== current) menu.open = false })
+    }
+    const onClick = (event: MouseEvent) => {
+      if ((event.target as HTMLElement).closest('.menu-popover button')) closeMenus()
+    }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') closeMenus() }
+    menus.forEach((menu) => menu.addEventListener('toggle', onToggle))
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('click', onClick)
+    document.addEventListener('keydown', onKeyDown)
+    // Mount the scene controller after React creates the workbench DOM, then apply the default workspace.
     void import('./level-editor').then(() => selectMode('models'))
+    return () => {
+      menus.forEach((menu) => menu.removeEventListener('toggle', onToggle))
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('click', onClick)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   }, [])
 
   return (
