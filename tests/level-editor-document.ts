@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { isLevelDocument } from '../src/engine/level-editor/document'
 import { TERMINALS } from '../src/game/story'
+import { isModelDocument } from '../src/engine/level-editor/model-document'
 
 const valid = {
   version: 1,
@@ -9,6 +10,11 @@ const valid = {
   objects: [{ id: 'wall-1', name: 'North wall', model: 'box', position: [0, 2, -4], rotation: [0, 0, 0], scale: [8, 4, 0.2], color: '#84847a' }],
 }
 assert.equal(isLevelDocument(valid), true)
+const validModel = { version: 1 as const, name: 'workbench-module', parts: [{ ...valid.objects[0], id: 'base-frame' }, { id: 'top-board', name: 'Top board', model: 'box' as const, position: [0, 1, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [2, 0.15, 1] as [number, number, number] }] }
+assert.equal(isModelDocument(validModel), true)
+assert.equal(isModelDocument({ ...validModel, name: '../starter-bunker' }), false)
+assert.equal(isModelDocument({ ...validModel, parts: [{ ...validModel.parts[0], behavior: { kind: 'enemy', id: 'raider' } }] }), false)
+assert.equal(isModelDocument({ ...validModel, parts: Array.from({ length: 513 }, (_, index) => ({ ...validModel.parts[0], id: `part-${index}` })) }), false)
 assert.equal(isLevelDocument({ ...valid, spawnYaw: -180 }), true)
 assert.equal(isLevelDocument({ ...valid, spawnYaw: 361 }), false)
 assert.equal(isLevelDocument({ ...valid, startState: { time: 24, power: 0, radiation: 100 } }), true)

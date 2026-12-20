@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 
 export function LevelEditorApp() {
-  const [workspaceMode, setWorkspaceMode] = useState<'level' | 'models' | 'model-preview' | 'materials' | 'logic'>('models')
-  const selectMode = (mode: 'level' | 'models' | 'model-preview' | 'materials' | 'logic') => {
+  const [workspaceMode, setWorkspaceMode] = useState<'level' | 'models' | 'model-preview' | 'model-edit' | 'materials' | 'logic'>('models')
+  const selectMode = (mode: 'level' | 'models' | 'model-preview' | 'model-edit' | 'materials' | 'logic') => {
     setWorkspaceMode(mode)
     const panels: Record<typeof mode, string[]> = {
       level: ['panel-hierarchy', 'panel-inspector'],
       models: ['panel-create', 'panel-hierarchy', 'panel-inspector'],
       'model-preview': ['panel-create'],
+      'model-edit': ['panel-create', 'panel-hierarchy', 'panel-inspector', 'panel-history', 'panel-materials'],
       materials: ['panel-hierarchy', 'panel-inspector', 'panel-materials'],
       logic: ['panel-hierarchy', 'panel-inspector', 'panel-graph'],
     }
@@ -17,7 +18,7 @@ export function LevelEditorApp() {
     document.body.dataset.workspaceMode = mode
     window.dispatchEvent(new CustomEvent('archon-editor-mode', { detail: mode }))
     const statusMode = document.querySelector<HTMLElement>('#status-workspace')
-    if (statusMode) statusMode.textContent = ({ level: 'УРОВЕНЬ', models: 'МОДЕЛИ', 'model-preview': 'ПРЕДПРОСМОТР', materials: 'МАТЕРИАЛЫ', logic: 'ЛОГИКА' } as const)[mode]
+    if (statusMode) statusMode.textContent = ({ level: 'УРОВЕНЬ', models: 'МОДЕЛИ', 'model-preview': 'ПРЕДПРОСМОТР', 'model-edit': 'МОДЕЛЬ', materials: 'МАТЕРИАЛЫ', logic: 'ЛОГИКА' } as const)[mode]
   }
   useEffect(() => {
     const menus = [...document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')]
@@ -42,9 +43,13 @@ export function LevelEditorApp() {
     const onResetWorkspace = () => selectMode('models')
     const onModelPreview = () => selectMode('model-preview')
     const onCloseModelPreview = () => selectMode('models')
+    const onModelAuthoring = () => selectMode('model-edit')
+    const onCloseModelAuthoring = () => selectMode('models')
     window.addEventListener('archon-reset-workspace', onResetWorkspace)
     window.addEventListener('archon-model-preview', onModelPreview)
     window.addEventListener('archon-close-model-preview', onCloseModelPreview)
+    window.addEventListener('archon-model-authoring', onModelAuthoring)
+    window.addEventListener('archon-close-model-authoring', onCloseModelAuthoring)
     // Mount the scene controller after React creates the workbench DOM, then apply the default workspace.
     void import('./level-editor').then(() => selectMode('models'))
     return () => {
@@ -55,6 +60,8 @@ export function LevelEditorApp() {
       window.removeEventListener('archon-reset-workspace', onResetWorkspace)
       window.removeEventListener('archon-model-preview', onModelPreview)
       window.removeEventListener('archon-close-model-preview', onCloseModelPreview)
+      window.removeEventListener('archon-model-authoring', onModelAuthoring)
+      window.removeEventListener('archon-close-model-authoring', onCloseModelAuthoring)
     }
   }, [])
 
@@ -139,6 +146,8 @@ export function LevelEditorApp() {
             <div id="asset-browser" className="asset-browser-grid" aria-label="Библиотека моделей" />
             <div className="small asset-browser-hint">Перетащите объект в сцену · двойной щелчок — добавить в центре сцены</div>
             <div className="asset-browser-actions"><button id="preview-model" type="button">Показать отдельно</button><button id="close-model-preview" type="button" hidden>Вернуться к уровню</button></div>
+            <div id="model-library-controls" className="model-library-controls"><button id="new-model-assembly" type="button">Новая составная модель</button><select id="saved-models" aria-label="Составная модель из репозитория"><option value="">Мои модели…</option></select><button id="open-model-assembly" type="button">Открыть</button></div>
+            <div id="model-authoring-controls" className="model-authoring-controls" hidden><input id="model-assembly-name" aria-label="Имя составной модели" placeholder="Имя модели в репозитории" /><button id="save-model-assembly" type="button" className="primary">Сохранить модель</button><button id="close-model-assembly" type="button">К уровню</button></div>
           </div>
         </section>
 

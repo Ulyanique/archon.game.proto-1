@@ -6,6 +6,7 @@ import type { KitKind } from '../src/engine/kit-contract'
 import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
 import { isLevelDocument, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
 import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelLogicGraph, LevelLogicNode, LevelLogicNodeType, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
+import { isModelDocument, type ModelDocument } from '../src/engine/level-editor/model-document'
 import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type TermDef, type TermEntry } from '../src/game/story'
 import { ENEMIES, ITEMS } from '../src/game/data'
 import { DIALOGUES } from '../src/game/story'
@@ -228,6 +229,29 @@ let modelPreviewSnapshot: {
   cameraFar: number
   orbitTarget: THREE.Vector3
 } | null = null
+let modelAuthoringActive = false
+let modelAuthoringSnapshot: {
+  document: LevelDocument
+  roots: Map<string, THREE.Group>
+  selectedId: string | null
+  selectedQuestId: string | null
+  selectedMaterialId: string | null
+  isolatedObjectId: string | null
+  dirty: boolean
+  undo: LevelDocument[]
+  redo: LevelDocument[]
+  levelName: string
+  saveText: string
+  saveColor: string
+  background: THREE.Scene['background']
+  fog: THREE.Scene['fog']
+  visibility: Map<THREE.Object3D, boolean>
+  cameraPosition: THREE.Vector3
+  cameraNear: number
+  cameraFar: number
+  orbitTarget: THREE.Vector3
+} | null = null
+let modelAuthoringName = ''
 
 type AssetBrowserItem = EditorModel | (string & {})
 const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight']
@@ -290,9 +314,19 @@ assetSearch.addEventListener('input', renderAssetBrowser)
 assetCategory.addEventListener('change', renderAssetBrowser)
 modelPicker.addEventListener('change', () => { if (modelPicker.value) selectedAsset = modelPicker.value as EditorModel; renderAssetBrowser() })
 previewModelButton.addEventListener('click', () => openModelPreview(selectedAsset))
-const closePreview = () => window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
+document.querySelector<HTMLButtonElement>('#new-model-assembly')!.addEventListener('click', () => startModelAuthoring('new-model'))
+document.querySelector<HTMLButtonElement>('#open-model-assembly')!.addEventListener('click', () => void loadModelAssembly())
+document.querySelector<HTMLButtonElement>('#save-model-assembly')!.addEventListener('click', () => void saveModelAssembly())
+const closePreview = () => window.dispatchEvent(new CustomEvent(modelAuthoringActive ? 'archon-close-model-authoring' : 'archon-close-model-preview'))
 closeModelPreviewButton.addEventListener('click', closePreview)
+document.querySelector<HTMLButtonElement>('#close-model-assembly')!.addEventListener('click', closePreview)
 document.querySelector<HTMLButtonElement>('#model-preview-return')!.addEventListener('click', closePreview)
+document.querySelector<HTMLInputElement>('#model-assembly-name')!.addEventListener('change', (event) => {
+  if (!modelAuthoringActive) return
+  const name = (event.currentTarget as HTMLInputElement).value.trim()
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { (event.currentTarget as HTMLInputElement).value = modelAuthoringName; setStatus('Имя модели: латиница, цифры, _ или -', true); return }
+  if (name !== modelAuthoringName) { modelAuthoringName = name; dirty = true; setStatus('Изменено имя модели · сохраните сборку'); document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${name}` }
+})
 renderAssetBrowser()
 
 function setStatus(message: string, error = false) {
@@ -323,7 +357,7 @@ function setToolMode(mode: 'translate' | 'rotate' | 'scale') {
   updateEditorStatus()
 }
 function copyDocument(doc = documentState): LevelDocument { return JSON.parse(JSON.stringify(doc)) as LevelDocument }
-function changed() { dirty = true; setStatus('Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph() }
+function changed() { dirty = true; setStatus(modelAuthoringActive ? 'Есть несохранённые изменения модели' : 'Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph() }
 function pushUndo() {
   undoStack.push(copyDocument())
   if (undoStack.length > 60) undoStack.shift()
@@ -792,6 +826,7 @@ window.addEventListener('archon-editor-mode', (event) => {
   const mode = (event as CustomEvent<string>).detail
   if (mode === 'model-preview') { if (!modelPreviewActive) void openModelPreview(selectedAsset) }
   else if (modelPreviewActive) closeModelPreview()
+  if (modelAuthoringActive && mode !== 'model-edit' && !closeModelAuthoring()) window.dispatchEvent(new CustomEvent('archon-model-authoring'))
 })
 function renderAudioEditor() {
   audioEditorElement.replaceChildren()
@@ -919,6 +954,7 @@ function clearModelPreviewRoot() {
   modelPreviewRoot = null
 }
 async function openModelPreview(asset: AssetBrowserItem) {
+  if (modelAuthoringActive) { setStatus('Сначала завершите редактирование составной модели', true); return }
   selectedAsset = asset
   addModelButton.disabled = true
   if (!modelPreviewActive) {
@@ -991,6 +1027,84 @@ window.addEventListener('pagehide', () => {
   for (const preview of modelPreviewCache.values()) preview.release?.()
   modelPreviewCache.clear()
 })
+function startModelAuthoring(name: string, model?: ModelDocument) {
+  if (modelPreviewActive) closeModelPreview()
+  if (modelAuthoringActive && !closeModelAuthoring()) return
+  const visibility = new Map<THREE.Object3D, boolean>()
+  const levelRoots = new Map(roots)
+  const stagedObjects = [grid, axes, ground, spawnMarker, boxHelper, ...levelRoots.values()]
+  for (const object of stagedObjects) { visibility.set(object, object.visible); object.visible = false }
+  transform.detach()
+  for (const root of levelRoots.values()) scene.remove(root)
+  roots.clear()
+  modelAuthoringSnapshot = {
+    document: documentState, roots: levelRoots, selectedId, selectedQuestId, selectedMaterialId, isolatedObjectId, dirty,
+    undo: [...undoStack], redo: [...redoStack], levelName: levelName.value, saveText: saveState.textContent ?? '', saveColor: saveState.style.color,
+    background: scene.background, fog: scene.fog, visibility, cameraPosition: camera.position.clone(), cameraNear: camera.near,
+    cameraFar: camera.far, orbitTarget: orbit.target.clone(),
+  }
+  modelAuthoringActive = true
+  modelAuthoringName = model?.name ?? name
+  documentState = {
+    version: 1, name: modelAuthoringName, spawn: [0, 0, 0],
+    objects: model ? model.parts.map((part) => ({ ...part, position: [...part.position], rotation: [...part.rotation], scale: [...part.scale] })) : [],
+    ...(model?.materials ? { materials: model.materials.map((material) => ({ ...material })) } : {}),
+  }
+  selectedId = null; selectedMaterialId = null; selectedQuestId = null; isolatedObjectId = null; dirty = false
+  undoStack.length = 0; redoStack.length = 0
+  scene.background = defaultEditorBackground.clone(); scene.fog = null
+  levelName.value = modelAuthoringName; levelSelect.disabled = true; levelName.disabled = true
+  document.querySelector<HTMLButtonElement>('#save')!.textContent = 'Сохранить модель'
+  document.querySelector<HTMLButtonElement>('#playtest')!.disabled = true
+  selectedAsset = 'box'; modelPicker.value = 'box'; assetSearch.value = ''; assetCategory.value = 'all'; addModelButton.textContent = '＋ Деталь'; addModelButton.disabled = false; renderAssetBrowser()
+  document.querySelector<HTMLInputElement>('#model-assembly-name')!.value = modelAuthoringName
+  document.querySelector<HTMLElement>('#model-library-controls')!.hidden = true
+  document.querySelector<HTMLElement>('#model-authoring-controls')!.hidden = false
+  document.querySelector<HTMLButtonElement>('#preview-model')!.disabled = true
+  document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${modelAuthoringName}`
+  document.querySelector<HTMLButtonElement>('#model-preview-return')!.textContent = 'Вернуться к уровню'
+  document.querySelector<HTMLElement>('#model-preview-overlay')!.hidden = false
+  closeModelPreviewButton.hidden = true
+  document.body.dataset.modelPreview = 'true'
+  window.dispatchEvent(new CustomEvent('archon-model-authoring'))
+  rebuildSceneObjects()
+  updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor()
+  if (documentState.objects.length) frameLevel()
+  setStatus(model ? `Редактирование модели · ${modelAuthoringName}` : 'Новая составная модель · добавьте детали из браузера')
+}
+function closeModelAuthoring(discardChanges = false) {
+  if (!modelAuthoringActive || !modelAuthoringSnapshot) return true
+  if (dirty && !discardChanges && !window.confirm('У модели есть несохранённые изменения. Закрыть без сохранения?')) return false
+  transform.detach()
+  for (const root of roots.values()) { scene.remove(root); disposeTree(root) }
+  roots.clear()
+  const previous = modelAuthoringSnapshot
+  documentState = previous.document
+  selectedId = previous.selectedId; selectedQuestId = previous.selectedQuestId; selectedMaterialId = previous.selectedMaterialId
+  isolatedObjectId = previous.isolatedObjectId; dirty = previous.dirty
+  undoStack.splice(0, undoStack.length, ...previous.undo); redoStack.splice(0, redoStack.length, ...previous.redo)
+  levelName.value = previous.levelName; levelSelect.disabled = false; levelName.disabled = false
+  document.querySelector<HTMLButtonElement>('#save')!.textContent = 'Сохранить'
+  document.querySelector<HTMLButtonElement>('#playtest')!.disabled = false
+  for (const [id, root] of previous.roots) { roots.set(id, root); scene.add(root) }
+  for (const [object, visible] of previous.visibility) if (!rootsHasObject(object)) object.visible = visible
+  scene.background = previous.background; scene.fog = previous.fog
+  camera.position.copy(previous.cameraPosition); camera.near = previous.cameraNear; camera.far = previous.cameraFar; camera.updateProjectionMatrix()
+  orbit.target.copy(previous.orbitTarget); orbit.update()
+  modelAuthoringActive = false; modelAuthoringSnapshot = null
+  delete document.body.dataset.modelPreview
+  document.querySelector<HTMLElement>('#model-preview-overlay')!.hidden = true
+  document.querySelector<HTMLElement>('#model-library-controls')!.hidden = false
+  document.querySelector<HTMLElement>('#model-authoring-controls')!.hidden = true
+  document.querySelector<HTMLButtonElement>('#preview-model')!.disabled = false
+  addModelButton.textContent = '＋ В сцену'; addModelButton.disabled = !isEditorModelAsset(selectedAsset)
+  applyEditorVisibility(); updateHistoryButtons(); renderSpawnFields(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor()
+  setStatus(previous.saveText || (previous.dirty ? 'Есть несохранённые изменения' : 'Готово'))
+  saveState.style.color = previous.saveColor
+  document.querySelector<HTMLButtonElement>('#model-preview-return')!.textContent = 'Вернуться к сцене уровня'
+  renderAssetBrowser()
+  return true
+}
 function rootsHasObject(object: THREE.Object3D) {
   for (const root of roots.values()) if (root === object) return true
   return false
@@ -2357,7 +2471,41 @@ async function refreshLevelList(selectName?: string) {
   for (const level of levels) { const option = document.createElement('option'); option.value = level; option.textContent = level; levelSelect.append(option) }
   if (selectName && levels.includes(selectName)) levelSelect.value = selectName
 }
+async function refreshModelList(selectName?: string) {
+  const { models } = await api<{ models: string[] }>('/__level-editor/api/models')
+  const select = document.querySelector<HTMLSelectElement>('#saved-models')!
+  select.replaceChildren()
+  const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Мои модели…'; select.append(empty)
+  for (const model of models) { const option = document.createElement('option'); option.value = model; option.textContent = model; select.append(option) }
+  if (selectName && models.includes(selectName)) select.value = selectName
+}
+async function loadModelAssembly(name = document.querySelector<HTMLSelectElement>('#saved-models')!.value) {
+  if (!name) { setStatus('Выберите сохранённую модель', true); return }
+  try {
+    const { document: loaded } = await api<{ document: ModelDocument }>(`/__level-editor/api/model?name=${encodeURIComponent(name)}`)
+    if (!isModelDocument(loaded)) throw new Error('Некорректный формат модели')
+    startModelAuthoring(loaded.name, loaded)
+  } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка загрузки модели', true) }
+}
+async function saveModelAssembly(): Promise<boolean> {
+  if (!modelAuthoringActive) return false
+  const name = document.querySelector<HTMLInputElement>('#model-assembly-name')!.value.trim()
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { setStatus('Имя модели: латиница, цифры, _ или -', true); return false }
+  const model: ModelDocument = { version: 1, name, parts: documentState.objects, ...(documentState.materials ? { materials: documentState.materials } : {}) }
+  if (!isModelDocument(model)) { setStatus('Добавьте допустимые детали; модель не прошла проверку схемы', true); return false }
+  modelAuthoringName = name
+  documentState.name = name
+  try {
+    const result = await api<{ saved: string; path: string }>('/__level-editor/api/save-model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: model }) })
+    dirty = false
+    document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${name}`
+    await refreshModelList(name)
+    setStatus(`Модель сохранена · ${result.path}`)
+    return true
+  } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения модели', true); return false }
+}
 async function loadLevel(name = levelSelect.value) {
+  if (modelAuthoringActive) { window.dispatchEvent(new CustomEvent('archon-close-model-authoring')); if (modelAuthoringActive) return }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   if (!name) { setStatus('Сначала сохраните новый файл', true); return }
   try {
@@ -2368,6 +2516,7 @@ async function loadLevel(name = levelSelect.value) {
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true) }
 }
 async function saveLevel(): Promise<boolean> {
+  if (modelAuthoringActive) return saveModelAssembly()
   const name = levelName.value.trim()
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { setStatus('Имя файла: латиница, цифры, _ или -', true); return false }
   documentState.name = name
@@ -2380,6 +2529,7 @@ async function saveLevel(): Promise<boolean> {
 document.querySelector<HTMLButtonElement>('#focus-selected')!.addEventListener('click', focusSelected)
 document.querySelector<HTMLButtonElement>('#frame-level')!.addEventListener('click', frameLevel)
 document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click', () => {
+  if (modelAuthoringActive) { window.dispatchEvent(new CustomEvent('archon-close-model-authoring')); if (modelAuthoringActive) return }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   if (dirty && !window.confirm('Есть несохранённые изменения. Создать новый пустой уровень?')) return
   pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
@@ -2394,6 +2544,7 @@ document.querySelector<HTMLButtonElement>('#spawn-from-selected')!.addEventListe
 })
 document.querySelector<HTMLButtonElement>('#save')!.addEventListener('click', () => void saveLevel())
 document.querySelector<HTMLButtonElement>('#playtest')!.addEventListener('click', async () => {
+  if (modelAuthoringActive) { setStatus('Вернитесь к уровню для запуска playtest', true); return }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   if (!await saveLevel()) return
   const mode = document.querySelector<HTMLDivElement>('#game-mode')!
@@ -2509,6 +2660,7 @@ animate()
 void (async () => {
   try {
     await refreshLevelList('starter-bunker')
+    await refreshModelList().catch((error) => console.warn('Model library is unavailable', error))
     if (levelSelect.options.length) await loadLevel(levelSelect.value)
     else { setStatus('Нет уровней: добавьте модели и сохраните файл') }
   } catch (error) { setStatus('Не удалось подключиться к файловому API. Запустите npm run dev.', true); console.error(error) }
