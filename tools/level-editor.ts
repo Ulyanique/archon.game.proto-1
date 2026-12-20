@@ -833,6 +833,7 @@ function createVisual(object: LevelObject) {
     root.children[0]?.scale.set(...preview.scale)
     root.scale.set(...object.scale)
   }
+  root.visible = object.editorHidden !== true
   return root
 }
 function replaceVisual(object: LevelObject) {
@@ -875,10 +876,12 @@ function selectObject(id: string | null) {
     if (range) range.visible = objectId === id
   }
   const root = id ? roots.get(id) : null
+  const object = id ? documentState.objects.find((item) => item.id === id) : undefined
   if (root) {
-    transform.attach(root)
-    boxHelper.visible = true
-    boxHelper.setFromObject(root)
+    if (!object?.editorLocked && !object?.editorHidden) transform.attach(root)
+    else transform.detach()
+    boxHelper.visible = object?.editorHidden !== true
+    if (!object?.editorHidden) boxHelper.setFromObject(root)
   } else {
     transform.detach()
     boxHelper.visible = false
@@ -928,15 +931,37 @@ function renderObjectList() {
   const summary = document.querySelector<HTMLElement>('#object-filter-count')
   if (summary) summary.textContent = filtered.length === documentState.objects.length ? `${documentState.objects.length} объектов` : `${filtered.length} из ${documentState.objects.length}`
   for (const object of filtered) {
+    const row = document.createElement('div'); row.className = 'object-row'
     const button = document.createElement('button')
-    button.className = `object-item${object.id === selectedId ? ' active' : ''}`
+    button.className = `object-item${object.id === selectedId ? ' active' : ''}${object.editorHidden ? ' is-hidden' : ''}${object.editorLocked ? ' is-locked' : ''}`
     button.title = `${object.name} · ${object.model}`
     const type = document.createElement('span'); type.className = 'type'; type.textContent = MODEL_LABELS[object.model] ?? object.model
     const name = document.createElement('span'); name.className = 'objname'; name.textContent = object.name
     button.append(type, name)
     button.addEventListener('click', () => selectObject(object.id))
     button.addEventListener('contextmenu', (event) => { event.preventDefault(); event.stopPropagation(); selectObject(object.id); showObjectContextMenu(event.clientX, event.clientY) })
-    listElement.append(button)
+    const visibility = document.createElement('button'); visibility.type = 'button'; visibility.className = `object-row-action${object.editorHidden ? ' active' : ''}`
+    visibility.textContent = object.editorHidden ? '○' : '◉'; visibility.title = object.editorHidden ? 'Показать в редакторе' : 'Скрыть в редакторе'
+    visibility.setAttribute('aria-label', visibility.title); visibility.setAttribute('aria-pressed', String(object.editorHidden === true))
+    visibility.addEventListener('click', () => {
+      pushUndo()
+      if (object.editorHidden) delete object.editorHidden
+      else object.editorHidden = true
+      const root = roots.get(object.id); if (root) root.visible = object.editorHidden !== true
+      changed(); renderObjectList()
+      if (selectedId === object.id) selectObject(object.id)
+    })
+    const lock = document.createElement('button'); lock.type = 'button'; lock.className = `object-row-action${object.editorLocked ? ' active' : ''}`
+    lock.textContent = object.editorLocked ? '●' : '–'; lock.title = object.editorLocked ? 'Разблокировать трансформ' : 'Заблокировать трансформ'
+    lock.setAttribute('aria-label', lock.title); lock.setAttribute('aria-pressed', String(object.editorLocked === true))
+    lock.addEventListener('click', () => {
+      pushUndo()
+      if (object.editorLocked) delete object.editorLocked
+      else object.editorLocked = true
+      changed(); renderObjectList()
+      if (selectedId === object.id) selectObject(object.id)
+    })
+    row.append(button, visibility, lock); listElement.append(row)
   }
   if (!filtered.length) {
     const empty = document.createElement('div'); empty.className = 'hierarchy-empty'; empty.textContent = documentState.objects.length ? 'Ничего не найдено' : 'Уровень пока пуст.'

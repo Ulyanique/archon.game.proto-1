@@ -16,3 +16,4 @@
 .window-title::before{background:#9ca4a9}
 .window-controls [data-panel-pin][aria-pressed="true"]{color:#f1f3f4;background:#34393d}
 button:hover{border-color:#555d63}
+.object-row{display:flex;align-items:center;gap:2px;min-width:0}.object-row .object-item{flex:1;min-width:0}.object-row-action{width:23px;height:24px;flex:none;padding:0;border-color:transparent;background:transparent;color:#8f989e;font-size:11px}.object-row-action:hover,.object-row-action.active{background:#2b3034;border-color:#454c51;color:#e2e5e7}.object-item.is-hidden{opacity:.52}.object-item.is-locked .objname::after{content:' · заблокирован';color:#8c9499;font-size:9px}

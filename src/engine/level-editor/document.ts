@@ -90,6 +90,8 @@ export interface LevelObject {
   lightAngle?: number
   lightPenumbra?: number
   collider?: boolean
+  editorHidden?: boolean
+  editorLocked?: boolean
   variant?: 'rust' | 'mil' | 'fuel' | 'rad'
   behavior?: LevelBehavior
 }
@@ -428,6 +430,8 @@ export function isLevelDocument(value: unknown): value is LevelDocument {
     if (item.color !== undefined && (typeof item.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(item.color))) return false
     if (item.materialId !== undefined && (typeof item.materialId !== 'string' || !materialIds.has(item.materialId) || item.model === 'pointLight' || item.model === 'spotLight' || item.behavior !== undefined)) return false
     if (item.collider !== undefined && typeof item.collider !== 'boolean') return false
+    if (item.editorHidden !== undefined && typeof item.editorHidden !== 'boolean') return false
+    if (item.editorLocked !== undefined && typeof item.editorLocked !== 'boolean') return false
     if (item.roughness !== undefined && !inRange(item.roughness, 0, 1)) return false
     if (item.metalness !== undefined && !inRange(item.metalness, 0, 1)) return false
     if (item.castShadow !== undefined && typeof item.castShadow !== 'boolean') return false
