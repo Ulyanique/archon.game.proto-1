@@ -10,6 +10,7 @@ import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type T
 import { ENEMIES, ITEMS } from '../src/game/data'
 import { DIALOGUES } from '../src/game/story'
 import { FACTIONS, SKILLS } from '../src/game/rules'
+import { GAME_MODEL_PREVIEWS, loadRuntimeModelPreview, runtimeModelPreviewInfo } from './level-editor-model-catalog'
 
 const KIT_MODELS: KitKind[] = [
   'workbench', 'partsBin', 'cableTray', 'flue', 'bench', 'civicBench', 'pallet', 'supplyStack',
@@ -216,7 +217,7 @@ const undoStack: LevelDocument[] = []
 const redoStack: LevelDocument[] = []
 let modelPreviewActive = false
 let modelPreviewRoot: THREE.Object3D | null = null
-let modelPreviewRelease: (() => void) | null = null
+const modelPreviewCache = new Map<string, { root: THREE.Object3D; release?: () => void }>()
 let modelPreviewRequest = 0
 let modelPreviewSnapshot: {
   background: THREE.Scene['background']
@@ -228,9 +229,9 @@ let modelPreviewSnapshot: {
   orbitTarget: THREE.Vector3
 } | null = null
 
-type AssetBrowserItem = EditorModel | 'vehicle:buggy'
+type AssetBrowserItem = EditorModel | (string & {})
 const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight']
-const assetOptions: AssetBrowserItem[] = [...modelOptions, 'vehicle:buggy']
+const assetOptions: AssetBrowserItem[] = [...modelOptions, ...GAME_MODEL_PREVIEWS.map((asset) => asset.id)]
 let selectedAsset: AssetBrowserItem = 'box'
 const addModelButton = document.querySelector<HTMLButtonElement>('#add-model')!
 const previewModelButton = document.querySelector<HTMLButtonElement>('#preview-model')!
@@ -241,8 +242,11 @@ for (const model of modelOptions) {
   option.textContent = MODEL_LABELS[model] ?? model
   modelPicker.append(option)
 }
+function isEditorModelAsset(model: AssetBrowserItem): model is EditorModel { return modelOptions.includes(model as EditorModel) }
+function assetLabel(model: AssetBrowserItem) { return MODEL_LABELS[model] ?? runtimeModelPreviewInfo.get(model)?.label ?? model }
 function modelCategory(model: AssetBrowserItem): string {
-  if (model === 'vehicle:buggy') return 'vehicle'
+  const gameAsset = runtimeModelPreviewInfo.get(model)
+  if (gameAsset) return gameAsset.category === 'actor' ? 'actors' : gameAsset.category === 'weapon' ? 'weapons' : gameAsset.category === 'furniture' ? 'furniture' : gameAsset.category === 'device' ? 'devices' : gameAsset.category === 'prop' ? 'props' : 'vehicle'
   if (PRIMITIVE_MODELS.includes(model as typeof PRIMITIVE_MODELS[number])) return 'primitive'
   if (model === 'pointLight' || model === 'spotLight') return 'light'
   if (model === 'barrel' || model === 'crate') return 'props'
@@ -252,31 +256,32 @@ function renderAssetBrowser() {
   const query = assetSearch.value.trim().toLocaleLowerCase('ru')
   const category = assetCategory.value
   const filtered = assetOptions.filter((model) => {
-    const label = MODEL_LABELS[model] ?? model
+    const label = assetLabel(model)
     return (category === 'all' || modelCategory(model) === category) && `${label} ${model}`.toLocaleLowerCase('ru').includes(query)
   })
   assetBrowser.replaceChildren()
   const count = document.querySelector<HTMLElement>('#asset-count')
   if (count) count.textContent = String(filtered.length)
   for (const model of filtered) {
-    const isVehiclePreview = model === 'vehicle:buggy'
-    const label = MODEL_LABELS[model] ?? model
+    const canPlaceInLevel = isEditorModelAsset(model)
+    const label = assetLabel(model)
     const item = document.createElement('button')
-    item.type = 'button'; item.className = `asset-card${selectedAsset === model ? ' selected' : ''}`; item.draggable = !isVehiclePreview
-    item.setAttribute('aria-label', isVehiclePreview ? `${label}, предпросмотр модели` : `${label}, перетащить в сцену`)
+    item.type = 'button'; item.className = `asset-card${selectedAsset === model ? ' selected' : ''}`; item.draggable = canPlaceInLevel
+    item.setAttribute('aria-label', canPlaceInLevel ? `${label}, перетащить в сцену` : `${label}, предпросмотр модели`)
     item.dataset.model = model
-    const icon = document.createElement('span'); icon.className = `asset-icon asset-icon-${modelCategory(model)}`
-    icon.textContent = isVehiclePreview ? '▰' : model === 'pointLight' ? '✦' : model === 'spotLight' ? '◉' : model === 'box' ? '▧' : model === 'cylinder' ? '◍' : model === 'sphere' ? '●' : '⬡'
+    const categoryName = modelCategory(model)
+    const icon = document.createElement('span'); icon.className = `asset-icon asset-icon-${categoryName}`
+    icon.textContent = categoryName === 'vehicle' ? '▰' : categoryName === 'actors' ? '◉' : categoryName === 'weapons' ? '⌁' : model === 'pointLight' ? '✦' : model === 'spotLight' ? '◉' : model === 'box' ? '▧' : model === 'cylinder' ? '◍' : model === 'sphere' ? '●' : '⬡'
     const name = document.createElement('span'); name.className = 'asset-name'; name.textContent = label
     item.append(icon, name)
     item.addEventListener('click', () => {
       selectedAsset = model
-      if (!isVehiclePreview) modelPicker.value = model
-      addModelButton.disabled = modelPreviewActive || isVehiclePreview
+      if (canPlaceInLevel) modelPicker.value = model
+      addModelButton.disabled = modelPreviewActive || !canPlaceInLevel
       renderAssetBrowser()
     })
-    item.addEventListener('dblclick', () => modelPreviewActive || isVehiclePreview ? openModelPreview(model) : addModel(model))
-    if (!isVehiclePreview) item.addEventListener('dragstart', (event) => { event.dataTransfer?.setData('application/x-archon-model', model); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy' })
+    item.addEventListener('dblclick', () => modelPreviewActive || !canPlaceInLevel ? openModelPreview(model) : addModel(model))
+    if (canPlaceInLevel) item.addEventListener('dragstart', (event) => { event.dataTransfer?.setData('application/x-archon-model', model); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy' })
     assetBrowser.append(item)
   }
   if (!filtered.length) { const empty = document.createElement('div'); empty.className = 'asset-empty'; empty.textContent = 'Ничего не найдено'; assetBrowser.append(empty) }
@@ -911,9 +916,7 @@ function createVisual(object: LevelObject) {
 function clearModelPreviewRoot() {
   if (!modelPreviewRoot) return
   scene.remove(modelPreviewRoot)
-  modelPreviewRelease?.()
   modelPreviewRoot = null
-  modelPreviewRelease = null
 }
 async function openModelPreview(asset: AssetBrowserItem) {
   selectedAsset = asset
@@ -932,30 +935,29 @@ async function openModelPreview(asset: AssetBrowserItem) {
   }
   const request = ++modelPreviewRequest
   clearModelPreviewRoot()
-  const label = MODEL_LABELS[asset] ?? asset
+  const label = assetLabel(asset)
   document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Предпросмотр · ${label}`
   try {
-    let root: THREE.Object3D
-    let release: () => void
-    if (asset === 'vehicle:buggy') {
-      const { buggyModel } = await import('../src/engine/vehicles/buggy/model')
-      const preview = buggyModel()
-      root = preview.group
-      release = preview.dispose
-    } else {
-      const object = makeObject(asset)
-      object.name = label
-      object.position = [0, 0, 0]
-      object.rotation = [0, 0, 0]
-      root = object.model === 'pointLight' || object.model === 'spotLight' ? createVisual(object) : createLevelObjectVisual(object)
-      applyTransform(root, object)
-      release = () => disposeTree(root)
+    let preview = modelPreviewCache.get(asset)
+    if (!preview) {
+      if (isEditorModelAsset(asset)) {
+        const object = makeObject(asset)
+        object.name = label
+        object.position = [0, 0, 0]
+        object.rotation = [0, 0, 0]
+        const root = object.model === 'pointLight' || object.model === 'spotLight' ? createVisual(object) : createLevelObjectVisual(object)
+        applyTransform(root, object)
+        preview = { root, release: () => disposeTree(root) }
+      } else {
+        preview = await loadRuntimeModelPreview(asset)
+      }
+      if (!modelPreviewActive || request !== modelPreviewRequest) { preview.release?.(); return }
+      modelPreviewCache.set(asset, preview)
     }
-    if (!modelPreviewActive || request !== modelPreviewRequest) { release(); return }
+    const root = preview.root
     root.visible = true
     scene.add(root)
     modelPreviewRoot = root
-    modelPreviewRelease = release
     focusBounds(new THREE.Box3().setFromObject(root))
   } catch (error) {
     document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Не удалось загрузить модель · ${label}`
@@ -970,7 +972,7 @@ function closeModelPreview() {
   delete document.body.dataset.modelPreview
   document.querySelector<HTMLElement>('#model-preview-overlay')!.hidden = true
   closeModelPreviewButton.hidden = true
-  addModelButton.disabled = selectedAsset === 'vehicle:buggy'
+  addModelButton.disabled = !isEditorModelAsset(selectedAsset)
   if (modelPreviewSnapshot) {
     for (const [object, visible] of modelPreviewSnapshot.visibility) if (!rootsHasObject(object)) object.visible = visible
     scene.background = modelPreviewSnapshot.background
@@ -985,6 +987,10 @@ function closeModelPreview() {
   modelPreviewSnapshot = null
   applyEditorVisibility()
 }
+window.addEventListener('pagehide', () => {
+  for (const preview of modelPreviewCache.values()) preview.release?.()
+  modelPreviewCache.clear()
+})
 function rootsHasObject(object: THREE.Object3D) {
   for (const root of roots.values()) if (root === object) return true
   return false
@@ -2427,6 +2433,7 @@ document.querySelector<HTMLButtonElement>('#load')!.addEventListener('click', ()
 document.querySelector<HTMLButtonElement>('#undo')!.addEventListener('click', undo)
 document.querySelector<HTMLButtonElement>('#redo')!.addEventListener('click', redo)
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command]')) button.addEventListener('click', () => {
+  if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   const command = button.dataset.command
   if (command === 'undo') undo()
   else if (command === 'redo') redo()
@@ -2440,6 +2447,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
 })
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-add-model]')) button.addEventListener('click', () => {
+  if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   const model = button.dataset.addModel as EditorModel
   modelPicker.value = model
   addModel(model)
