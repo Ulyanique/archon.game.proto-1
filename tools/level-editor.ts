@@ -124,6 +124,8 @@ spawnMarker.add(spawnRing, spawnArrow)
 scene.add(spawnMarker)
 
 let documentState: LevelDocument = { version: 1, name: 'starter-bunker', spawn: [0, 0, 0], objects: [] }
+let activeLevelName = ''
+let levelLoadRequest = 0
 function questCatalog() {
   return { ...QUESTS, ...Object.fromEntries((documentState.quests ?? []).map((quest) => [quest.id, quest])) }
 }
@@ -1171,6 +1173,9 @@ function frameLevel() {
   if (bounds.isEmpty()) { setStatus('Нет видимых объектов для кадрирования', true); return }
   focusBounds(bounds)
 }
+function objectModelLabel(object: LevelObject) {
+  return object.assembly ? `Сборка: ${object.assembly.name}` : MODEL_LABELS[object.model] ?? object.model
+}
 function renderObjectList() {
   listElement.replaceChildren()
   document.querySelector('#object-count')!.textContent = String(documentState.objects.length)
@@ -1181,8 +1186,7 @@ function renderObjectList() {
     if (kind === 'gameplay' && !object.behavior) return false
     if (kind === 'models' && (object.behavior || isLight)) return false
     if (kind === 'lights' && !isLight) return false
-    const modelLabel = object.assembly ? `Сборка: ${object.assembly.name}` : MODEL_LABELS[object.model] ?? object.model
-    const searchText = `${object.name} ${object.id} ${modelLabel} ${object.behavior?.kind ?? ''} ${object.behavior?.id ?? ''}`.toLocaleLowerCase('ru')
+    const searchText = `${object.name} ${object.id} ${objectModelLabel(object)} ${object.behavior?.kind ?? ''} ${object.behavior?.id ?? ''}`.toLocaleLowerCase('ru')
     return !query || searchText.includes(query)
   })
   const summary = document.querySelector<HTMLElement>('#object-filter-count')
@@ -1192,7 +1196,7 @@ function renderObjectList() {
     const button = document.createElement('button')
     button.className = `object-item${object.id === selectedId ? ' active' : ''}${object.editorHidden ? ' is-hidden' : ''}${object.editorLocked ? ' is-locked' : ''}${object.id === isolatedObjectId ? ' is-isolated' : ''}`
     button.title = `${object.name} · ${object.model}`
-    const type = document.createElement('span'); type.className = 'type'; type.textContent = modelLabel
+    const type = document.createElement('span'); type.className = 'type'; type.textContent = objectModelLabel(object)
     const name = document.createElement('span'); name.className = 'objname'; name.textContent = object.name
     button.append(type, name)
     button.addEventListener('click', () => selectObject(object.id))
@@ -2595,13 +2599,24 @@ async function saveModelAssembly(): Promise<boolean> {
 async function loadLevel(name = levelSelect.value) {
   if (modelAuthoringActive) { window.dispatchEvent(new CustomEvent('archon-close-model-authoring')); if (modelAuthoringActive) return }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
-  if (!name) { setStatus('Сначала сохраните новый файл', true); return }
+  if (!name) { setStatus('Выберите уровень для загрузки', true); levelSelect.value = activeLevelName; return }
+  if (dirty && !window.confirm('Есть несохранённые изменения. Загрузить другой уровень без сохранения?')) {
+    levelSelect.value = activeLevelName
+    setStatus('Загрузка отменена · несохранённые изменения сохранены в редакторе')
+    return
+  }
+  const requestId = ++levelLoadRequest
   try {
     const { document: loaded } = await api<{ document: LevelDocument }>(`/__level-editor/api/level?name=${encodeURIComponent(name)}`)
+    if (requestId !== levelLoadRequest) return
     if (!isLevelDocument(loaded)) throw new Error('Некорректный формат уровня')
-    documentState = loaded; levelName.value = name; dirty = false; selectedId = null; isolatedObjectId = null; history.clear(); idCounter = 1
+    documentState = loaded; activeLevelName = name; levelName.value = name; dirty = false; selectedId = null; isolatedObjectId = null; history.clear(); idCounter = 1
     rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); frameLevel(); setStatus(`Загружен · levels/editor/${name}.json`)
-  } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true) }
+  } catch (error) {
+    if (requestId !== levelLoadRequest) return
+    levelSelect.value = activeLevelName
+    setStatus(error instanceof Error ? error.message : 'Ошибка загрузки', true)
+  }
 }
 async function saveLevel(): Promise<boolean> {
   if (modelAuthoringActive) return saveModelAssembly()
@@ -2610,7 +2625,7 @@ async function saveLevel(): Promise<boolean> {
   documentState.name = name
   try {
     const result = await api<{ saved: string; path: string }>('/__level-editor/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
-    dirty = false; setStatus(`Сохранено в ${result.path}`); await refreshLevelList(name); return true
+    dirty = false; activeLevelName = name; setStatus(`Сохранено в ${result.path}`); await refreshLevelList(name); return true
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true); return false }
 }
 
@@ -2706,7 +2721,7 @@ document.querySelector<HTMLButtonElement>('#exit-workbench')!.addEventListener('
   if (window.parent !== window) window.parent.postMessage({ channel: 'archon-editor-exit' }, window.location.origin)
   else window.location.assign('/')
 })
-levelSelect.addEventListener('change', () => { levelName.value = levelSelect.value })
+levelSelect.addEventListener('change', () => { void loadLevel(levelSelect.value) })
 document.addEventListener('keydown', (event) => {
   if (modelPreviewActive) {
     if (event.key === 'Escape') window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
