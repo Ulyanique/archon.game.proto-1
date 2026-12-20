@@ -11,4 +11,13 @@ if (!html.includes('<title>ARCHON · редактор уровней</title>')) 
 const script = html.match(/<script\b[^>]*\bsrc="([^"]+)"/i)?.[1]
 if (!script || script.includes('index.html')) throw new Error('Level editor entry script is missing from the production page')
 await access(path.resolve(path.dirname(htmlPath), script))
-console.log('Production build includes the level-editor page and its entry script')
+
+const gameHtmlPath = path.join(root, 'dist/index.html')
+const gameHtml = await readFile(gameHtmlPath, 'utf8')
+const gameScript = gameHtml.match(/<script\b[^>]*\bsrc="([^"]+)"/i)?.[1]
+if (!gameScript) throw new Error('Production game entry script is missing')
+const gameBundle = await readFile(path.resolve(path.dirname(gameHtmlPath), gameScript), 'utf8')
+if (!gameBundle.includes('Редактор ARCHON') || !gameBundle.includes('/tools/level-editor.html') || !gameBundle.includes('archon:open-editor')) {
+  throw new Error('Production main menu must launch the dedicated TypeScript level editor')
+}
+console.log('Production build includes the editor page, entry script, and main-menu launcher')

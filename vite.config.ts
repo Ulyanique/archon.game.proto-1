@@ -47,6 +47,9 @@ function archonSwVersionPlugin(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
+  define: {
+    __ARCHON_EDITOR_AVAILABLE__: JSON.stringify(command !== 'build' || !single),
+  },
   plugins: [
     react(),
     tailwindcss(),

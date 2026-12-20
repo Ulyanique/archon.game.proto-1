@@ -59,7 +59,7 @@ export function useTitleController(ready: boolean) {
       : `${lastSave.label} · ур. ${lastSave.level}`
     : 'Нет сохранённого путешествия'
 
-  const editorAvailable = Boolean((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV)
+  const editorAvailable = typeof __ARCHON_EDITOR_AVAILABLE__ !== 'undefined' && __ARCHON_EDITOR_AVAILABLE__
   const rows = useMemo(
     () => [
       { code: 'KeyN', need: ready, act: startStandardGame },
