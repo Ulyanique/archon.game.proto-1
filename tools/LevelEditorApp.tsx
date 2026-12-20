@@ -83,6 +83,8 @@ export function LevelEditorApp() {
             <div className="menu-divider" />
             <button type="button" data-command="save">Сохранить <kbd>Ctrl+S</kbd></button>
             <button type="button" data-command="playtest">Тестировать уровень</button>
+            <div className="menu-divider" />
+            <button type="button" data-command="exit-editor">Выйти в главное меню</button>
           </div></details>
           <details className="menu-dropdown"><summary>Правка</summary><div className="menu-popover">
             <button type="button" data-command="undo">Отменить <kbd>Ctrl+Z</kbd></button>

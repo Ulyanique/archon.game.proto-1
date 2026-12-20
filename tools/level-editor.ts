@@ -2842,6 +2842,12 @@ document.querySelector<HTMLButtonElement>('#exit-playtest')!.addEventListener('c
   frame.src = 'about:blank'
   document.body.classList.remove('editor-playing')
 })
+function exitWorkbench() {
+  void persistEditorRecoveryNow().finally(() => {
+    if (window.parent !== window) window.parent.postMessage({ channel: 'archon-editor-exit' }, window.location.origin)
+    else window.location.assign('/')
+  })
+}
 document.querySelector<HTMLButtonElement>('#load')!.addEventListener('click', () => void loadLevel())
 document.querySelector<HTMLButtonElement>('#undo')!.addEventListener('click', undo)
 document.querySelector<HTMLButtonElement>('#redo')!.addEventListener('click', redo)
@@ -2856,6 +2862,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   else if (command === 'frame') frameLevel()
   else if (command === 'save') void saveLevel()
   else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
+  else if (command === 'exit-editor') exitWorkbench()
   else if (command === 'reset-layout') window.dispatchEvent(new CustomEvent('archon-reset-workspace'))
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
 })
@@ -2876,10 +2883,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tool-mo
   if (mode === 'translate' || mode === 'rotate' || mode === 'scale') setToolMode(mode)
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
 })
-document.querySelector<HTMLButtonElement>('#exit-workbench')!.addEventListener('click', () => {
-  if (window.parent !== window) window.parent.postMessage({ channel: 'archon-editor-exit' }, window.location.origin)
-  else window.location.assign('/')
-})
+document.querySelector<HTMLButtonElement>('#exit-workbench')!.addEventListener('click', exitWorkbench)
 levelSelect.addEventListener('change', () => { void loadLevel(levelSelect.value) })
 levelName.addEventListener('input', scheduleEditorRecoverySave)
 assetSearch.addEventListener('input', scheduleEditorRecoverySave)

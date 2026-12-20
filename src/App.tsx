@@ -14,6 +14,17 @@ import { LoadingOverlay } from './ui/LoadingOverlay'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
 
 let started = false
+const EDITOR_OPEN_KEY = 'archon.editor.open.v1'
+
+function readEditorOpenState(): boolean {
+  try { return localStorage.getItem(EDITOR_OPEN_KEY) === 'true' } catch { return false }
+}
+function writeEditorOpenState(open: boolean) {
+  try {
+    if (open) localStorage.setItem(EDITOR_OPEN_KEY, 'true')
+    else localStorage.removeItem(EDITOR_OPEN_KEY)
+  } catch { /* keep the current session usable when browser storage is unavailable */ }
+}
 
 // Цветокоррекция кадра. Применяется к обёртке всего кадра (мир + интерфейс),
 // поэтому информацию нельзя терять только из-за цвета. Это имитация, не замена
@@ -29,7 +40,7 @@ export default function App() {
   const editorPreviewStarted = useRef(false)
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState({ visible: true, leaving: false, progress: 0, label: 'Подготовка ARCHON' })
-  const [editorOpen, setEditorOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(readEditorOpenState)
   const loadingStartedAt = useRef(0)
   const [err, setErr] = useState<string | null>(null)
   const [swUpdate, setSwUpdate] = useState<SwUpdateHandle | null>(null)
@@ -116,8 +127,18 @@ export default function App() {
     const suspendGameAudio = (suspend: boolean) => {
       void import('./engine/audio').then(({ audio }) => audio.suspend(suspend))
     }
-    const closeEditor = () => { setEditorOpen(false); suspendGameAudio(false) }
-    const openEditor = () => { setEditorOpen(true); suspendGameAudio(true) }
+    const closeEditor = () => {
+      writeEditorOpenState(false)
+      setEditorOpen(false)
+      suspendGameAudio(false)
+      if (engine.ready && useGame.getState().screen === 'game') engine.quitToTitle()
+      else useGame.setState({ screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null })
+    }
+    const openEditor = () => {
+      writeEditorOpenState(true)
+      setEditorOpen(true)
+      suspendGameAudio(true)
+    }
     const onMessage = (event: MessageEvent) => {
       if (event.origin === window.location.origin && event.data?.channel === 'archon-editor-exit') closeEditor()
     }
