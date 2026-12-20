@@ -27,6 +27,10 @@ assert.equal(isLevelDocument({ ...valid, materials: [concreteMaterial, concreteM
 assert.equal(isLevelDocument({ ...valid, materials: [{ ...concreteMaterial, color: 'grey' }] }), false)
 assert.equal(isLevelDocument({ ...valid, materials: [concreteMaterial], objects: [{ ...valid.objects[0], materialId: 'missing' }] }), false)
 assert.equal(isLevelDocument({ ...valid, materials: [concreteMaterial], objects: [{ ...valid.objects[0], model: 'pointLight', materialId: 'concrete' }] }), false)
+const triggerBlueprint = { version: 1, entry: 'event_1', nodes: [{ id: 'event_1', type: 'event.proximity', position: [0, 0] }, { id: 'gate_1', type: 'condition.flag', position: [240, 0], flag: 'gate_open', expected: true }, { id: 'message_1', type: 'action.message', position: [480, 0], text: 'Открыто' }], links: [{ id: 'link_1', from: 'event_1', to: 'gate_1' }, { id: 'link_2', from: 'gate_1', to: 'message_1', output: 'true' }] }
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', text: 'Legacy', graph: triggerBlueprint } }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', graph: { ...triggerBlueprint, links: [{ id: 'link_1', from: 'event_1', to: 'missing' }] } } }] }), false)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], behavior: { kind: 'trigger', id: 'message', graph: { ...triggerBlueprint, nodes: [...triggerBlueprint.nodes, { id: 'event_2', type: 'event.proximity', position: [500, 0] }] } } }] }), false)
 assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], model: 'unknown' }] }), false)
 assert.equal(isLevelDocument({ ...valid, objects: [{ ...valid.objects[0], id: '../escape' }] }), false)
 assert.equal(isLevelDocument({ ...valid, objects: [valid.objects[0], valid.objects[0]] }), false)

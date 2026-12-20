@@ -16,6 +16,21 @@ export interface LevelNpcProfile {
   robot?: boolean
 }
 
+export type LevelLogicNodeType = 'event.proximity' | 'condition.flag' | 'action.message' | 'action.heal' | 'action.setFlag' | 'action.questStage' | 'action.effects' | 'action.terminal'
+export interface LevelLogicNode {
+  id: string
+  type: LevelLogicNodeType
+  position: [number, number]
+  flag?: string
+  expected?: boolean
+  text?: string
+  target?: string
+  stage?: string
+  effects?: Eff[]
+}
+export interface LevelLogicLink { id: string; from: string; to: string; output?: 'exec' | 'true' | 'false' }
+export interface LevelLogicGraph { version: 1; entry: string; nodes: LevelLogicNode[]; links: LevelLogicLink[] }
+
 export interface LevelBehavior {
   kind: 'enemy' | 'npc' | 'pickup' | 'prop' | 'door' | 'container' | 'terminal' | 'device' | 'lift' | 'trigger'
   id: string
@@ -24,6 +39,7 @@ export interface LevelBehavior {
   flag?: string
   requiresFlag?: string
   effects?: Eff[]
+  graph?: LevelLogicGraph
   stage?: string
   width?: number
   height?: number
@@ -280,6 +296,71 @@ function isAuthoredDialogue(value: unknown, questCatalog: QuestStages = QUESTS):
   })
 }
 
+function isLevelLogicGraph(value: unknown, questCatalog: QuestStages): value is LevelLogicGraph {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const graph = value as Partial<LevelLogicGraph>
+  if (graph.version !== 1 || typeof graph.entry !== 'string' || !safeId(graph.entry) || !Array.isArray(graph.nodes) || graph.nodes.length < 1 || graph.nodes.length > 32 || !Array.isArray(graph.links) || graph.links.length > 64) return false
+  const nodes = new Map<string, LevelLogicNode>()
+  let eventCount = 0
+  for (const raw of graph.nodes) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+    const node = raw as LevelLogicNode
+    if (!safeId(node.id) || nodes.has(node.id) || !Array.isArray(node.position) || node.position.length !== 2 || node.position.some((value) => typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 5000)) return false
+    const fields = new Set(['id', 'type', 'position'])
+    const allow = (...keys: string[]) => keys.forEach((key) => fields.add(key))
+    switch (node.type) {
+      case 'event.proximity': eventCount++; break
+      case 'condition.flag':
+        allow('flag', 'expected')
+        if (!safeFlag(node.flag) || typeof node.expected !== 'boolean') return false
+        break
+      case 'action.message':
+        allow('text')
+        if (typeof node.text !== 'string' || node.text.length < 1 || node.text.length > 2000) return false
+        break
+      case 'action.heal': break
+      case 'action.setFlag':
+        allow('flag')
+        if (!safeFlag(node.flag)) return false
+        break
+      case 'action.questStage': {
+        allow('target', 'stage')
+        const quest = typeof node.target === 'string' ? questCatalog[node.target] : undefined
+        if (!quest || typeof node.stage !== 'string' || !Object.prototype.hasOwnProperty.call(quest.stages, node.stage)) return false
+        break
+      }
+      case 'action.effects':
+        allow('effects')
+        if (!Array.isArray(node.effects) || node.effects.length < 1 || node.effects.length > 20 || !node.effects.every((effect) => isAuthoredEffect(effect, questCatalog))) return false
+        break
+      case 'action.terminal':
+        allow('target')
+        if (!TERMINAL_IDS.has(node.target ?? '')) return false
+        break
+      default: return false
+    }
+    if (Object.keys(node).some((key) => !fields.has(key))) return false
+    nodes.set(node.id, node)
+  }
+  if (eventCount !== 1 || nodes.get(graph.entry)?.type !== 'event.proximity') return false
+  const linkIds = new Set<string>()
+  const outputs = new Set<string>()
+  for (const raw of graph.links) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+    const link = raw as LevelLogicLink
+    if (Object.keys(link).some((key) => !['id', 'from', 'to', 'output'].includes(key))) return false
+    if (!safeId(link.id) || linkIds.has(link.id) || typeof link.from !== 'string' || typeof link.to !== 'string' || link.from === link.to) return false
+    const from = nodes.get(link.from), to = nodes.get(link.to)
+    if (!from || !to || to.type === 'event.proximity') return false
+    const output = link.output ?? 'exec'
+    if (from.type === 'condition.flag' ? output !== 'true' && output !== 'false' : output !== 'exec') return false
+    const key = `${link.from}:${output}`
+    if (outputs.has(key)) return false
+    outputs.add(key); linkIds.add(link.id)
+  }
+  return true
+}
+
 function isLevelQuest(value: unknown): value is LevelQuest {
   if (!value || typeof value !== 'object') return false
   const quest = value as Partial<LevelQuest>
@@ -377,7 +458,8 @@ export function isLevelDocument(value: unknown): value is LevelDocument {
         if (behavior.id === 'set_flag' ? typeof behavior.flag !== 'string' || !/^[a-zA-Z0-9_-]{1,60}$/.test(behavior.flag) : behavior.flag !== undefined) return false
         if (behavior.requiresFlag !== undefined && (typeof behavior.requiresFlag !== 'string' || !/^[a-zA-Z0-9_-]{1,60}$/.test(behavior.requiresFlag))) return false
         if (behavior.id === 'effects' ? !Array.isArray(behavior.effects) || behavior.effects.length < 1 || behavior.effects.length > 20 || !behavior.effects.every((effect) => isAuthoredEffect(effect, questCatalog)) : behavior.effects !== undefined) return false
-      } else if (behavior.text !== undefined || behavior.target !== undefined || behavior.flag !== undefined || behavior.requiresFlag !== undefined || behavior.effects !== undefined || behavior.stage !== undefined) return false
+        if (behavior.graph !== undefined && !isLevelLogicGraph(behavior.graph, questCatalog)) return false
+      } else if (behavior.text !== undefined || behavior.target !== undefined || behavior.flag !== undefined || behavior.requiresFlag !== undefined || behavior.effects !== undefined || behavior.graph !== undefined || behavior.stage !== undefined) return false
       if (kind === 'door') {
         if (behavior.width !== undefined && !inRange(behavior.width, 0.5, 8)) return false
         if (behavior.height !== undefined && !inRange(behavior.height, 0.5, 8)) return false

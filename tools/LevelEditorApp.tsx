@@ -8,10 +8,11 @@ export function LevelEditorApp() {
       level: ['panel-hierarchy', 'panel-inspector'],
       models: ['panel-create', 'panel-hierarchy', 'panel-inspector', 'panel-history'],
       materials: ['panel-hierarchy', 'panel-inspector', 'panel-materials'],
-      logic: ['panel-hierarchy', 'panel-inspector', 'panel-quests'],
+      logic: ['panel-hierarchy', 'panel-inspector', 'panel-graph'],
     }
     document.querySelectorAll<HTMLElement>('.floating-panel').forEach((panel) => { panel.hidden = !panels[mode].includes(panel.id) })
     document.body.dataset.workspaceMode = mode
+    window.dispatchEvent(new CustomEvent('archon-editor-mode', { detail: mode }))
     const statusMode = document.querySelector<HTMLElement>('#status-workspace')
     if (statusMode) statusMode.textContent = ({ level: 'УРОВЕНЬ', models: 'МОДЕЛИ', materials: 'МАТЕРИАЛЫ', logic: 'ЛОГИКА' } as const)[mode]
   }
@@ -64,6 +65,7 @@ export function LevelEditorApp() {
             <button type="button" data-panel-toggle="panel-lighting">Освещение</button>
             <button type="button" data-panel-toggle="panel-audio">Музыка / звук уровня</button>
             <button type="button" data-panel-toggle="panel-materials">Библиотека материалов</button>
+            <button type="button" data-panel-toggle="panel-graph">Blueprint-граф</button>
             <button type="button" data-panel-toggle="panel-quests">Квесты</button>
             <button type="button" data-panel-toggle="panel-history">История / сетка</button>
           </div></details>
@@ -139,6 +141,11 @@ export function LevelEditorApp() {
         <section id="panel-materials" hidden className="floating-panel" data-panel="materials" aria-label="Библиотека материалов">
           <header className="window-titlebar"><span className="window-title">Материалы уровня <span id="material-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div id="material-editor" className="window-content" />
+        </section>
+
+        <section id="panel-graph" hidden className="floating-panel blueprint-panel" data-panel="graph" aria-label="Blueprint-граф логики">
+          <header className="window-titlebar"><span className="window-title">Blueprint · логика уровня</span><span className="window-controls"><button type="button" data-panel-collapse title="Свернуть">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div id="blueprint-editor" className="window-content blueprint-content" />
         </section>
 
         <section id="panel-quests" hidden className="floating-panel" data-panel="quests" aria-label="Авторские квесты">

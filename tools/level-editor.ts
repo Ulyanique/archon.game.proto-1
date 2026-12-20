@@ -4,7 +4,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import type { KitKind } from '../src/engine/kit-contract'
 import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
 import { isLevelDocument, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
-import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
+import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelLogicGraph, LevelLogicNode, LevelLogicNodeType, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
 import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type TermDef, type TermEntry } from '../src/game/story'
 import { ENEMIES, ITEMS } from '../src/game/data'
 import { DIALOGUES } from '../src/game/story'
@@ -105,6 +105,7 @@ const environmentEditorElement = document.querySelector<HTMLDivElement>('#enviro
 const startStateEditorElement = document.querySelector<HTMLDivElement>('#start-state-editor')!
 const audioEditorElement = document.querySelector<HTMLDivElement>('#audio-editor')!
 const materialEditorElement = document.querySelector<HTMLDivElement>('#material-editor')!
+const blueprintEditorElement = document.querySelector<HTMLDivElement>('#blueprint-editor')!
 const questEditorElement = document.querySelector<HTMLDivElement>('#quest-editor')!
 
 const scene = new THREE.Scene()
@@ -187,6 +188,7 @@ let selectedQuestId: string | null = null
 let selectedMaterialId: string | null = null
 let selectedId: string | null = null
 let activeTool: 'translate' | 'rotate' | 'scale' = 'translate'
+let pendingGraphSource: { id: string; output: 'exec' | 'true' | 'false' } | null = null
 let dirty = false
 let idCounter = 1
 const roots = new Map<string, THREE.Group>()
@@ -266,7 +268,7 @@ function setToolMode(mode: 'translate' | 'rotate' | 'scale') {
   updateEditorStatus()
 }
 function copyDocument(doc = documentState): LevelDocument { return JSON.parse(JSON.stringify(doc)) as LevelDocument }
-function changed() { dirty = true; setStatus('Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor() }
+function changed() { dirty = true; setStatus('Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph() }
 function pushUndo() {
   undoStack.push(copyDocument())
   if (undoStack.length > 60) undoStack.shift()
@@ -527,6 +529,200 @@ function renderMaterialEditor() {
   const note = document.createElement('p'); note.className = 'small material-note'; note.textContent = `${references} объектов используют этот общий материал. Сохраняется внутри документа уровня.`
   materialEditorElement.append(note)
 }
+function legacyTriggerGraph(behavior: LevelBehavior): LevelLogicGraph {
+  const graph: LevelLogicGraph = { version: 1, entry: 'event_1', nodes: [{ id: 'event_1', type: 'event.proximity', position: [80, 170] }], links: [] }
+  let previous = 'event_1'
+  const add = (node: LevelLogicNode) => { graph.nodes.push(node); graph.links.push({ id: `link_${graph.links.length + 1}`, from: previous, to: node.id }); previous = node.id }
+  if (behavior.requiresFlag) add({ id: 'condition_1', type: 'condition.flag', position: [360, 170], flag: behavior.requiresFlag, expected: true })
+  const position: [number, number] = [660, 170]
+  if (behavior.id === 'message') add({ id: 'message_1', type: 'action.message', position, text: behavior.text || 'Событие активировано' })
+  else if (behavior.id === 'heal') add({ id: 'heal_1', type: 'action.heal', position })
+  else if (behavior.id === 'set_flag') add({ id: 'set_flag_1', type: 'action.setFlag', position, flag: behavior.flag || 'new_flag' })
+  else if (behavior.id === 'quest_stage') add({ id: 'quest_1', type: 'action.questStage', position, target: behavior.target!, stage: behavior.stage! })
+  else if (behavior.id === 'effects') add({ id: 'effects_1', type: 'action.effects', position, effects: behavior.effects ?? [{ t: 'msg', text: 'Событие активировано' }] })
+  else if (behavior.id === 'terminal') add({ id: 'terminal_1', type: 'action.terminal', position, target: behavior.target! })
+  delete behavior.requiresFlag
+  return graph
+}
+function graphNodeDefault(type: LevelLogicNodeType, index: number): LevelLogicNode {
+  const position: [number, number] = [90 + (index % 3) * 280, 90 + Math.floor(index / 3) * 210]
+  const id = `${type.split('.')[1]}_${index + 1}`
+  if (type === 'condition.flag') return { id, type, position, flag: 'local_flag', expected: true }
+  if (type === 'action.message') return { id, type, position, text: 'Событие активировано' }
+  if (type === 'action.setFlag') return { id, type, position, flag: 'local_flag' }
+  if (type === 'action.questStage') {
+    const target = Object.keys(questCatalog())[0]
+    return { id, type, position, target, stage: Object.keys(questCatalog()[target]!.stages)[0] }
+  }
+  if (type === 'action.effects') return { id, type, position, effects: [{ t: 'msg', text: 'Событие активировано' }] }
+  if (type === 'action.terminal') return { id, type, position, target: Object.keys(TERMINALS)[0] }
+  if (type === 'event.proximity') return { id, type, position }
+  return { id, type, position }
+}
+function renderBlueprintGraph() {
+  if (!blueprintEditorElement) return
+  blueprintEditorElement.replaceChildren()
+  const object = documentState.objects.find((item) => item.id === selectedId)
+  const behavior = object?.behavior
+  if (!object || behavior?.kind !== 'trigger') {
+    const empty = document.createElement('div'); empty.className = 'blueprint-empty'
+    empty.innerHTML = '<strong>Выберите proximity-триггер</strong><span>В иерархии выберите объект с ролью «Триггер», чтобы собрать его Blueprint-граф.</span>'
+    blueprintEditorElement.append(empty); return
+  }
+  const header = document.createElement('div'); header.className = 'blueprint-toolbar'
+  const subtitle = document.createElement('span'); subtitle.className = 'blueprint-subtitle'; subtitle.textContent = `${object.name} · запуск при входе игрока в радиус ${behavior.radius ?? 2.5} м`
+  header.append(subtitle)
+  if (!behavior.graph) {
+    const create = document.createElement('button'); create.type = 'button'; create.className = 'primary'; create.textContent = 'Преобразовать триггер в Blueprint-граф'
+    create.addEventListener('click', () => { pushUndo(); behavior.graph = legacyTriggerGraph(behavior); changed(); renderInspector() })
+    header.append(create); blueprintEditorElement.append(header)
+    const explanation = document.createElement('div'); explanation.className = 'blueprint-empty'; explanation.innerHTML = '<strong>Blueprint пока не создан</strong><span>Текущая логика сохраняется. Преобразование создаст редактируемые event, condition и action nodes в документе уровня.</span>'
+    blueprintEditorElement.append(explanation); return
+  }
+  const graph = behavior.graph
+  const typeNames: Record<LevelLogicNodeType, string> = {
+    'event.proximity': 'Событие · близость игрока', 'condition.flag': 'Условие · локальный флаг',
+    'action.message': 'Действие · сообщение', 'action.heal': 'Действие · лечение', 'action.setFlag': 'Действие · установить флаг',
+    'action.questStage': 'Действие · этап квеста', 'action.effects': 'Действие · игровые эффекты', 'action.terminal': 'Действие · терминал',
+  }
+  const palette = document.createElement('select'); palette.setAttribute('aria-label', 'Тип Blueprint-узла')
+  const nodeTypes: LevelLogicNodeType[] = ['condition.flag', 'action.message', 'action.heal', 'action.setFlag', 'action.questStage', 'action.effects', 'action.terminal']
+  for (const type of nodeTypes) { const option = document.createElement('option'); option.value = type; option.textContent = typeNames[type]; palette.append(option) }
+  const add = document.createElement('button'); add.type = 'button'; add.textContent = '+ Добавить узел'; add.disabled = graph.nodes.length >= 32
+  add.addEventListener('click', () => {
+    pushUndo(); const node = graphNodeDefault(palette.value as LevelLogicNodeType, graph.nodes.length)
+    while (graph.nodes.some((item) => item.id === node.id)) node.id = `${node.id}_x`
+    graph.nodes.push(node); changed(); renderInspector()
+  })
+  const connectionState = document.createElement('span'); connectionState.className = 'blueprint-connection-state'
+  const updateConnectionLabel = () => { connectionState.textContent = pendingGraphSource ? `Выход выбран: ${nodesForStatus(graph, pendingGraphSource.id)} · выберите вход другого узла` : 'Кликните выход узла, затем вход следующего узла для связи' }
+  updateConnectionLabel()
+  header.append(palette, add, connectionState); blueprintEditorElement.append(header)
+  const edgeList = document.createElement('div'); edgeList.className = 'blueprint-edge-list'
+  for (const link of graph.links) {
+    const from = graph.nodes.find((node) => node.id === link.from), to = graph.nodes.find((node) => node.id === link.to)
+    const row = document.createElement('div'); row.className = 'blueprint-edge-item'
+    const label = document.createElement('span'); label.textContent = `${from ? typeNames[from.type] : link.from} · ${link.output ?? 'exec'} → ${to ? typeNames[to.type] : link.to}`
+    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.title = 'Удалить связь'
+    remove.addEventListener('click', () => { pushUndo(); graph.links = graph.links.filter((edge) => edge.id !== link.id); changed(); renderInspector() })
+    row.append(label, remove); edgeList.append(row)
+  }
+  blueprintEditorElement.append(edgeList)
+  const scroll = document.createElement('div'); scroll.className = 'blueprint-scroll'
+  const board = document.createElement('div'); board.className = 'blueprint-board'
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.classList.add('blueprint-wires'); svg.setAttribute('viewBox', '0 0 1500 900'); svg.setAttribute('width', '1500'); svg.setAttribute('height', '900')
+  board.append(svg)
+  const nodeElements = new Map<string, HTMLDivElement>()
+  const drawWires = () => {
+    svg.replaceChildren()
+    for (const link of graph.links) {
+      const from = graph.nodes.find((node) => node.id === link.from), to = graph.nodes.find((node) => node.id === link.to)
+      if (!from || !to) continue
+      const startY = from.position[1] + (from.type === 'condition.flag' ? link.output === 'false' ? 128 : 92 : 62)
+      const startX = from.position[0] + 220, endX = to.position[0], endY = to.position[1] + 62
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('d', `M ${startX} ${startY} C ${startX + 65} ${startY}, ${endX - 65} ${endY}, ${endX} ${endY}`)
+      path.setAttribute('class', `blueprint-wire${link.output === 'false' ? ' is-false' : link.output === 'true' ? ' is-true' : ''}`)
+      svg.append(path)
+    }
+  }
+  const commitNodeEdit = (mutate: () => void) => { pushUndo(); mutate(); changed(); renderInspector() }
+  const connectInput = (targetId: string) => {
+    if (!pendingGraphSource) { setStatus('Сначала выберите выход узла', true); return }
+    if (pendingGraphSource.id === targetId) { setStatus('Нельзя соединить узел с самим собой', true); return }
+    if (graph.links.some((edge) => edge.from === pendingGraphSource!.id && (edge.output ?? 'exec') === pendingGraphSource!.output)) { setStatus('У этого выхода уже есть связь', true); return }
+    pushUndo(); graph.links.push({ id: `link_${graph.links.length + 1}`, from: pendingGraphSource.id, to: targetId, ...(pendingGraphSource.output === 'exec' ? {} : { output: pendingGraphSource.output }) })
+    pendingGraphSource = null; changed(); renderInspector()
+  }
+  const editNode = (node: LevelLogicNode) => {
+    const card = document.createElement('article'); card.className = `blueprint-node node-${node.type.split('.')[0]}`; card.style.left = `${node.position[0]}px`; card.style.top = `${node.position[1]}px`
+    nodeElements.set(node.id, card)
+    const title = document.createElement('header'); title.className = 'blueprint-node-title'
+    const name = document.createElement('strong'); name.textContent = typeNames[node.type]
+    const id = document.createElement('small'); id.textContent = node.id
+    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.disabled = node.id === graph.entry; remove.title = 'Удалить узел'
+    remove.addEventListener('click', () => { pushUndo(); graph.nodes = graph.nodes.filter((item) => item.id !== node.id); graph.links = graph.links.filter((edge) => edge.from !== node.id && edge.to !== node.id); changed(); renderInspector() })
+    title.append(name, id, remove); card.append(title)
+    const body = document.createElement('div'); body.className = 'blueprint-node-body'
+    const editText = (key: 'text' | 'flag', value: string, label: string) => {
+      const input = document.createElement(key === 'text' ? 'textarea' : 'input') as HTMLInputElement | HTMLTextAreaElement
+      if (key === 'text') (input as HTMLTextAreaElement).rows = 2
+      input.value = value; input.setAttribute('aria-label', label); input.placeholder = label
+      input.addEventListener('change', () => commitNodeEdit(() => { node[key] = input.value }))
+      body.append(input)
+    }
+    if (node.type === 'condition.flag') {
+      editText('flag', node.flag ?? '', 'Флаг уровня')
+      const expected = document.createElement('select'); expected.innerHTML = '<option value="true">установлен</option><option value="false">не установлен</option>'; expected.value = String(node.expected !== false)
+      expected.addEventListener('change', () => commitNodeEdit(() => { node.expected = expected.value === 'true' }))
+      body.append(expected)
+    } else if (node.type === 'action.message') editText('text', node.text ?? '', 'Текст сообщения')
+    else if (node.type === 'action.setFlag') editText('flag', node.flag ?? '', 'Флаг уровня')
+    else if (node.type === 'action.questStage') {
+      const quest = document.createElement('select')
+      for (const [questId, definition] of Object.entries(questCatalog())) { const option = document.createElement('option'); option.value = questId; option.textContent = definition.stages ? `${questId} · ${Object.keys(definition.stages).length} этапов` : questId; quest.append(option) }
+      quest.value = node.target ?? Object.keys(questCatalog())[0]!
+      const stage = document.createElement('select')
+      const fillStages = () => { stage.replaceChildren(); for (const stageId of Object.keys(questCatalog()[quest.value]!.stages)) { const option = document.createElement('option'); option.value = stageId; option.textContent = stageId; stage.append(option) } }
+      fillStages(); stage.value = node.stage ?? stage.options[0]?.value ?? ''
+      quest.addEventListener('change', () => { fillStages(); commitNodeEdit(() => { node.target = quest.value; node.stage = stage.value }) })
+      stage.addEventListener('change', () => commitNodeEdit(() => { node.stage = stage.value }))
+      body.append(quest, stage)
+    } else if (node.type === 'action.effects') {
+      const input = document.createElement('textarea'); input.rows = 4; input.spellcheck = false; input.value = JSON.stringify(node.effects ?? [], null, 2); input.setAttribute('aria-label', 'Игровые эффекты JSON')
+      input.addEventListener('change', () => {
+        let effects: unknown
+        try { effects = JSON.parse(input.value) } catch { setStatus('В узле эффектов повреждён JSON', true); input.value = JSON.stringify(node.effects ?? [], null, 2); return }
+        const previous = node.effects
+        pushUndo(); node.effects = effects as LevelLogicNode['effects']
+        if (!isLevelDocument(documentState)) { node.effects = previous; undoStack.pop(); updateHistoryButtons(); setStatus('Эффекты не прошли проверку схемы', true); input.value = JSON.stringify(previous ?? [], null, 2); return }
+        changed(); renderInspector()
+      })
+      body.append(input)
+    } else if (node.type === 'action.terminal') {
+      const terminal = document.createElement('select')
+      for (const terminalId of Object.keys(TERMINALS)) { const option = document.createElement('option'); option.value = terminalId; option.textContent = terminalId; terminal.append(option) }
+      terminal.value = node.target ?? Object.keys(TERMINALS)[0]!
+      terminal.addEventListener('change', () => commitNodeEdit(() => { node.target = terminal.value }))
+      body.append(terminal)
+    } else {
+      const note = document.createElement('small'); note.textContent = node.type === 'event.proximity' ? `Вход · ${behavior.radius ?? 2.5} м` : 'Без дополнительных параметров'; body.append(note)
+    }
+    card.append(body)
+    const ports = document.createElement('footer'); ports.className = 'blueprint-node-ports'
+    const inputPort = document.createElement('button'); inputPort.type = 'button'; inputPort.textContent = 'Вход'; inputPort.addEventListener('click', () => connectInput(node.id)); ports.append(inputPort)
+    if (node.type === 'condition.flag') {
+      for (const [output, label] of [['true', 'Да'], ['false', 'Нет']] as const) { const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.addEventListener('click', () => { pendingGraphSource = { id: node.id, output }; updateConnectionLabel() }); ports.append(button) }
+    } else {
+      const outputPort = document.createElement('button'); outputPort.type = 'button'; outputPort.textContent = 'Выход'; outputPort.addEventListener('click', () => { pendingGraphSource = { id: node.id, output: 'exec' }; updateConnectionLabel() }); ports.append(outputPort)
+    }
+    card.append(ports)
+    title.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+      const startX = event.clientX, startY = event.clientY, originX = node.position[0], originY = node.position[1]
+      title.setPointerCapture(event.pointerId)
+      const move = (next: PointerEvent) => {
+        if (next.pointerId !== event.pointerId) return
+        const bounds = board.getBoundingClientRect()
+        node.position[0] = Math.max(0, Math.min(1250, originX + next.clientX - startX + scroll.scrollLeft - bounds.left))
+        node.position[1] = Math.max(0, Math.min(740, originY + next.clientY - startY + scroll.scrollTop - bounds.top))
+        card.style.left = `${node.position[0]}px`; card.style.top = `${node.position[1]}px`; drawWires()
+      }
+      const finish = (up: PointerEvent) => {
+        if (up.pointerId !== event.pointerId) return
+        title.removeEventListener('pointermove', move); title.removeEventListener('pointerup', finish); title.removeEventListener('pointercancel', finish)
+        if (title.hasPointerCapture(event.pointerId)) title.releasePointerCapture(event.pointerId)
+        pushUndo(); changed(); renderInspector()
+      }
+      title.addEventListener('pointermove', move); title.addEventListener('pointerup', finish); title.addEventListener('pointercancel', finish); event.preventDefault()
+    })
+    board.append(card)
+  }
+  for (const node of graph.nodes) editNode(node)
+  drawWires(); scroll.append(board); blueprintEditorElement.append(scroll)
+  function nodesForStatus(current: LevelLogicGraph, id: string) { return current.nodes.find((node) => node.id === id)?.type ?? id }
+}
+window.addEventListener('archon-editor-mode', () => renderBlueprintGraph())
 function renderAudioEditor() {
   audioEditorElement.replaceChildren()
   const audio = documentState.audio ?? {}
@@ -666,6 +862,7 @@ function selectObject(id: string | null) {
   }
   renderObjectList()
   renderInspector()
+  renderBlueprintGraph()
 }
 function focusBounds(bounds: THREE.Box3) {
   const target = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3())
@@ -903,6 +1100,11 @@ function renderInspector() {
   if (object.behavior) {
     const model = document.createElement('div'); model.className = 'small'; model.textContent = 'Игровой объект (эскиз в редакторе)'
     inspectorElement.append(field('Модель', model))
+    if (object.behavior.kind === 'trigger') {
+      const openGraph = document.createElement('button'); openGraph.type = 'button'; openGraph.className = 'blueprint-open'; openGraph.textContent = object.behavior.graph ? 'Открыть Blueprint-граф' : 'Создать Blueprint-граф'
+      openGraph.addEventListener('click', () => document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(4)')?.click())
+      inspectorElement.append(openGraph)
+    }
   } else {
     const model = document.createElement('select')
     for (const value of modelOptions) { const option = document.createElement('option'); option.value = value; option.textContent = MODEL_LABELS[value] ?? value; model.append(option) }

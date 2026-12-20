@@ -8,6 +8,7 @@ import { applyLevelEnvironment } from '../src/engine/level-editor/environment'
 import { DEFAULT_LEVEL_START_STATE, resolveLevelSpawnYaw, resolveLevelStartState } from '../src/engine/level-editor/start-state'
 import { X } from '../src/engine/ctx'
 import { useGame } from '../src/game/store'
+import { setFlag } from '../src/game/logic'
 import { QUESTS } from '../src/game/story'
 import { getTerm } from '../src/ui/Overlays/hacking/resolver'
 import { choiceViews, chooseDialogue, currentNode, openAuthoredDialogue, openCustomDialogue, questMarkers } from '../src/game/logic'
@@ -120,6 +121,29 @@ stepLevelTriggers([gated, setter], new THREE.Vector3(2, 0, 0))
 assert.equal(useGame.getState().flags['editor-level:runtime-test:switch_on'], true, 'authored flag is namespaced to the level')
 stepLevelTriggers([gated], new THREE.Vector3(2, 0, 0))
 assert.equal(gated.fired, true, 'conditional trigger activates after its flag is set')
+const blueprint = {
+  version: 1 as const,
+  entry: 'event_1',
+  nodes: [
+    { id: 'event_1', type: 'event.proximity' as const, position: [40, 80] as [number, number] },
+    { id: 'check_1', type: 'condition.flag' as const, position: [320, 80] as [number, number], flag: 'blueprint_gate', expected: true },
+    { id: 'open_1', type: 'action.message' as const, position: [620, 20] as [number, number], text: 'Blueprint: открыт' },
+    { id: 'closed_1', type: 'action.message' as const, position: [620, 180] as [number, number], text: 'Blueprint: закрыт' },
+  ],
+  links: [
+    { id: 'link_1', from: 'event_1', to: 'check_1' },
+    { id: 'link_2', from: 'check_1', to: 'open_1', output: 'true' as const },
+    { id: 'link_3', from: 'check_1', to: 'closed_1', output: 'false' as const },
+  ],
+}
+setFlag('editor-level:runtime-test:blueprint_gate', false)
+const graphTrigger = { id: 'trigger-blueprint', scope: 'runtime-test', position: [10, 0, 0] as [number, number, number], radius: 2.5, behavior: { kind: 'trigger' as const, id: 'message', text: 'Legacy path', graph: blueprint }, fired: false }
+stepLevelTriggers([graphTrigger], new THREE.Vector3(10, 0, 0))
+assert.equal(useGame.getState().notes.at(-1)?.text, 'Blueprint: закрыт', 'Blueprint condition follows the false output')
+const graphTriggerTrue = { ...graphTrigger, id: 'trigger-blueprint-true', fired: false }
+setFlag('editor-level:runtime-test:blueprint_gate', true)
+stepLevelTriggers([graphTriggerTrue], new THREE.Vector3(10, 0, 0))
+assert.equal(useGame.getState().notes.at(-1)?.text, 'Blueprint: открыт', 'Blueprint condition follows the true output and executes linked action')
 useGame.setState({ quests: {} })
 const questTrigger = { id: 'trigger-quest', scope: 'runtime-test', position: [3, 0, 0] as [number, number, number], radius: 2.5, behavior: { kind: 'trigger' as const, id: 'quest_stage', target: 'side_form27', stage: 'robot' }, fired: false }
 stepLevelTriggers([questTrigger], new THREE.Vector3(3, 0, 0))

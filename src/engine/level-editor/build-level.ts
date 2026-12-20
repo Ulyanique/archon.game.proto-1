@@ -156,6 +156,32 @@ export function spawnLevelBehaviors(document: LevelDocument, chunkKey = `editor-
   return { chunkKey, actors, triggers }
 }
 
+function executeLevelLogicGraph(graph: NonNullable<LevelBehavior['graph']>, scope: string) {
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
+  const pending = [graph.entry]
+  const visited = new Set<string>()
+  const scopedFlag = (name: string) => `editor-level:${scope}:${name}`
+  for (let steps = 0; pending.length && steps < 96; steps++) {
+    const id = pending.shift()!
+    if (visited.has(id)) continue
+    visited.add(id)
+    const node = nodes.get(id)
+    if (!node) continue
+    let output: 'exec' | 'true' | 'false' = 'exec'
+    switch (node.type) {
+      case 'event.proximity': break
+      case 'condition.flag': output = flag(scopedFlag(node.flag!)) === node.expected ? 'true' : 'false'; break
+      case 'action.message': G().note(node.text!, 'info'); break
+      case 'action.heal': applyEffects([{ t: 'heal' }]); break
+      case 'action.setFlag': setFlag(scopedFlag(node.flag!), true); break
+      case 'action.questStage': advanceQuest(node.target!, node.stage!); break
+      case 'action.effects': applyEffects(node.effects!); break
+      case 'action.terminal': useGame.setState({ terminal: { id: node.target! } }); break
+    }
+    for (const link of graph.links) if (link.from === id && (link.output ?? 'exec') === output) pending.push(link.to)
+  }
+}
+
 export function stepLevelTriggers(triggers: EditorLevelTrigger[], player: THREE.Vector3) {
   for (const trigger of triggers) {
     if (trigger.fired) continue
@@ -164,6 +190,7 @@ export function stepLevelTriggers(triggers: EditorLevelTrigger[], player: THREE.
     const scopedFlag = (name: string) => `editor-level:${trigger.scope}:${name}`
     if (trigger.behavior.requiresFlag && !flag(scopedFlag(trigger.behavior.requiresFlag))) continue
     trigger.fired = true
+    if (trigger.behavior.graph) { executeLevelLogicGraph(trigger.behavior.graph, trigger.scope); continue }
     if (trigger.behavior.id === 'message') G().note(trigger.behavior.text || 'Событие активировано', 'info')
     else if (trigger.behavior.id === 'terminal' && trigger.behavior.target) useGame.setState({ terminal: { id: trigger.behavior.target } })
     else if (trigger.behavior.id === 'heal') applyEffects([{ t: 'heal' }])
