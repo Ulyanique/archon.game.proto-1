@@ -1978,7 +1978,7 @@ function renderInspector() {
     const axes = object.behavior && key === 'rotation' ? [1] : [0, 1, 2]
     axes.forEach((index) => {
       const value = object[key][index]
-      const input = document.createElement('input'); input.type = 'number'; input.step = key === 'rotation' ? '1' : '0.1'; input.value = String(key === 'rotation' ? THREE.MathUtils.radToDeg(value) : value); input.title = ['X', 'Y', 'Z'][index]
+      const input = document.createElement('input'); input.type = 'number'; input.step = key === 'rotation' ? '1' : '0.1'; input.value = String(key === 'rotation' ? THREE.MathUtils.radToDeg(value) : value); input.title = object.editorLocked ? 'Трансформ заблокирован · разблокируйте объект в иерархии' : ['X', 'Y', 'Z'][index]; input.disabled = object.editorLocked === true
       input.addEventListener('change', () => {
         const next = Number(input.value) * factor
         if (!Number.isFinite(next) || (key === 'scale' && next <= 0)) { input.value = String(value * factor); return }
@@ -2022,7 +2022,7 @@ function renderInspector() {
   const duplicate = document.createElement('button'); duplicate.textContent = 'Дублировать'; duplicate.addEventListener('click', duplicateSelected)
   const remove = document.createElement('button'); remove.className = 'danger'; remove.textContent = 'Удалить'; remove.addEventListener('click', deleteSelected)
   actions.append(duplicate, remove); inspectorElement.append(actions)
-  const help = document.createElement('p'); help.className = 'small'; help.textContent = 'Поворот вводится в градусах. Трансформируйте выбранную модель gizmo-инструментом или числами выше.'
+  const help = document.createElement('p'); help.className = 'small'; help.textContent = object.editorLocked ? 'Трансформ заблокирован: gizmo и числовые поля недоступны. Разблокируйте объект в иерархии.' : 'Поворот вводится в градусах. Трансформируйте выбранную модель gizmo-инструментом или числами выше.'
   inspectorElement.append(help)
 }
 function createProximityTrigger() {
