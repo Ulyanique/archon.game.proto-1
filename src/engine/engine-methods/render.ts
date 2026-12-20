@@ -17,6 +17,7 @@ import { updateHomeFixtureEffects } from '../home/fixtures'
 import { X, updateFx } from '../ctx'
 import { cameraTrauma } from '../camera-trauma'
 import type { Engine } from '../engine'
+import { GAME_RECOVERY_SLOT } from '../saves/session-recovery'
 import { renderProps, updateTerminalsGlow } from '../interact'
 import { mat } from '../materials'
 import { noise2, smooth } from '../noise'
@@ -127,7 +128,13 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   }
   audio.update(dt, as)
   audio.vehicleEngine(boatEngineSound(currentBoat()) ?? buggyEngineSound(currentBuggy()))
-  // автосохранение
+  // Внутренний session checkpoint не зависит от пользовательской настройки автосохранения.
+  this.gameRecoverySaveT += dt
+  if (this.gameRecoverySaveT >= 20 && s.screen === 'game' && !s.gameOver && s.flags.editor_level_preview !== true) {
+    this.gameRecoverySaveT = 0
+    void this.saveGame(GAME_RECOVERY_SLOT)
+  }
+  // Публичное автосохранение по пользовательскому интервалу
   this.saveT += dt
   if (this.saveT > 150 && s.settings.autosave && !P.dead && !ui && !this.combat) {
     this.saveT = 0

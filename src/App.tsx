@@ -8,6 +8,8 @@ import { Hud } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import { Title } from './ui/Title'
 import { isLevelDocument } from './engine/level-editor/document'
+import { readSave } from './engine/saves'
+import { isGameRecoveryActive, setGameRecoveryActive } from './engine/saves/session-recovery'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
 import { LoadingOverlay } from './ui/LoadingOverlay'
@@ -86,8 +88,20 @@ export default function App() {
       try {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         await engine.init(ref.current!)
-        setReady(true)
         const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview')
+        if (!isEditorPreview && !readEditorOpenState() && isGameRecoveryActive()) {
+          try {
+            reportLoading(94, 'Проверка checkpoint игровой сессии')
+            const checkpoint = await readSave('recovery')
+            if (!checkpoint) throw new Error('Целостный checkpoint не найден')
+            reportLoading(97, 'Восстановление мира, персонажа и транспорта')
+            if (!await engine.loadGame('recovery')) throw new Error('Не удалось применить checkpoint')
+          } catch (error) {
+            setGameRecoveryActive(false)
+            useGame.getState().note(`Сессию не удалось восстановить автоматически: ${error instanceof Error ? error.message : 'ошибка сохранения'}`, 'bad')
+          }
+        }
+        setReady(true)
         if (!isEditorPreview) { await ensureLoadingMinimum(); finishLoading() }
       } catch (e) {
         console.error(e); setErr(e instanceof Error ? e.message : String(e)); await ensureLoadingMinimum(350); finishLoading()
@@ -131,8 +145,11 @@ export default function App() {
       writeEditorOpenState(false)
       setEditorOpen(false)
       suspendGameAudio(false)
-      if (engine.ready && useGame.getState().screen === 'game') engine.quitToTitle()
-      else useGame.setState({ screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null })
+      if (engine.ready) engine.quitToTitle()
+      else {
+        setGameRecoveryActive(false)
+        useGame.setState({ screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null })
+      }
     }
     const openEditor = () => {
       writeEditorOpenState(true)

@@ -67,6 +67,7 @@ export class Engine {
   lightT = 0
   hudT = 0
   saveT = 0
+  gameRecoverySaveT = 0
   interactT = 0
   fpsAcc = 0
   fpsN = 0
