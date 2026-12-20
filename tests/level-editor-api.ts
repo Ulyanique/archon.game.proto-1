@@ -10,6 +10,10 @@ let middleware: (req: IncomingMessage, res: ServerResponse, next: (error?: Error
 const plugin = levelEditorApiPlugin(root)
 const configure = plugin.configureServer as unknown as (server: unknown) => void
 configure({ middlewares: { use: (handler: typeof middleware) => { middleware = handler } } })
+let previewMiddleware: typeof middleware | null = null
+const configurePreview = plugin.configurePreviewServer as unknown as (server: unknown) => void
+configurePreview({ middlewares: { use: (handler: typeof middleware) => { previewMiddleware = handler } } })
+assert.equal(typeof previewMiddleware, 'function', 'the repository API is installed in Vite preview as well as dev')
 const server = createServer((req, res) => middleware(req, res, () => { res.statusCode = 404; res.end('not found') }))
 await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
 const address = server.address()

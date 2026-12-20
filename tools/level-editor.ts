@@ -204,6 +204,12 @@ function modelCategory(model: AssetBrowserItem): string {
   if (model === 'barrel' || model === 'crate') return 'props'
   return 'kit'
 }
+const assetCategoryLabels: Record<string, string> = {
+  primitive: 'Примитив', props: 'Предметы и декор', light: 'Освещение', kit: 'Игровой набор',
+  vehicle: 'Транспорт', actors: 'Актор', weapons: 'Оружие', furniture: 'Мебель', devices: 'Устройство',
+}
+const assetViewToggle = document.querySelector<HTMLButtonElement>('#asset-view-toggle')!
+assetBrowser.dataset.view = 'grid'
 function renderAssetBrowser() {
   const query = assetSearch.value.trim().toLocaleLowerCase('ru')
   const category = assetCategory.value
@@ -213,19 +219,23 @@ function renderAssetBrowser() {
   })
   assetBrowser.replaceChildren()
   const count = document.querySelector<HTMLElement>('#asset-count')
-  if (count) count.textContent = String(filtered.length)
+  if (count) count.textContent = `${filtered.length} / ${assetOptions.length}`
   for (const model of filtered) {
     const canPlaceInLevel = canPlaceAsset(model)
     const label = assetLabel(model)
     const item = document.createElement('button')
     item.type = 'button'; item.className = `asset-card${selectedAsset === model ? ' selected' : ''}`; item.draggable = canPlaceInLevel
-    item.setAttribute('aria-label', canPlaceInLevel ? `${label}, перетащить в сцену` : `${label}, предпросмотр модели`)
+    item.setAttribute('aria-label', canPlaceInLevel ? `${label}, ${assetCategoryLabels[modelCategory(model)] ?? 'Модель'}, перетащить в сцену` : `${label}, ${assetCategoryLabels[modelCategory(model)] ?? 'Модель'}, предпросмотр модели`)
+    item.setAttribute('aria-pressed', String(selectedAsset === model))
     item.dataset.model = model
     const categoryName = modelCategory(model)
     const icon = document.createElement('span'); icon.className = `asset-icon asset-icon-${categoryName}`
     icon.textContent = categoryName === 'vehicle' ? '▰' : categoryName === 'actors' ? '◉' : categoryName === 'weapons' ? '⌁' : model === 'pointLight' ? '✦' : model === 'spotLight' ? '◉' : model === 'box' ? '▧' : model === 'cylinder' ? '◍' : model === 'sphere' ? '●' : '⬡'
+    const details = document.createElement('span'); details.className = 'asset-details'
     const name = document.createElement('span'); name.className = 'asset-name'; name.textContent = label
-    item.append(icon, name)
+    const meta = document.createElement('small'); meta.className = 'asset-meta'; meta.textContent = assetCategoryLabels[categoryName] ?? 'Модель'
+    details.append(name, meta)
+    item.append(icon, details)
     item.addEventListener('click', () => {
       selectedAsset = model
       if (isEditorModelAsset(model)) modelPicker.value = model
@@ -236,8 +246,15 @@ function renderAssetBrowser() {
     if (canPlaceInLevel) item.addEventListener('dragstart', (event) => { event.dataTransfer?.setData('application/x-archon-model', model); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy' })
     assetBrowser.append(item)
   }
-  if (!filtered.length) { const empty = document.createElement('div'); empty.className = 'asset-empty'; empty.textContent = 'Ничего не найдено'; assetBrowser.append(empty) }
+  if (!filtered.length) { const empty = document.createElement('div'); empty.className = 'asset-empty'; empty.textContent = query ? 'Ничего не найдено. Измените поиск или категорию.' : 'В этой категории пока нет объектов.'; assetBrowser.append(empty) }
 }
+assetViewToggle.addEventListener('click', () => {
+  const list = assetBrowser.dataset.view !== 'list'
+  assetBrowser.dataset.view = list ? 'list' : 'grid'
+  assetViewToggle.setAttribute('aria-pressed', String(list))
+  assetViewToggle.title = list ? 'Переключить на карточки' : 'Переключить на строки'
+  assetViewToggle.textContent = list ? '▦' : '☷'
+})
 assetSearch.addEventListener('input', renderAssetBrowser)
 assetCategory.addEventListener('change', renderAssetBrowser)
 modelPicker.addEventListener('change', () => { if (modelPicker.value) selectedAsset = modelPicker.value as EditorModel; renderAssetBrowser() })
@@ -2462,10 +2479,56 @@ transform.addEventListener('objectChange', () => {
 })
 transform.addEventListener('mouseUp', () => { renderInspector(); updateHistoryButtons() })
 
+const bundledLevelDocuments = import.meta.glob('../levels/editor/*.json', { eager: true, import: 'default' }) as Record<string, LevelDocument>
+const bundledModelDocuments = import.meta.glob('../assets/models/editor/*.json', { eager: true, import: 'default' }) as Record<string, ModelDocument>
+let bundledReadOnlyMode = false
+function bundledApiFallback<T>(url: string): T | null {
+  const parsed = new URL(url, window.location.href)
+  const endpoint = parsed.pathname.split('/').at(-1)
+  if (endpoint === 'levels') {
+    const levels = Object.keys(bundledLevelDocuments).map((file) => file.split('/').at(-1)!.replace(/\.json$/, '')).sort()
+    bundledReadOnlyMode = true
+    return { levels } as T
+  }
+  if (endpoint === 'level') {
+    const name = parsed.searchParams.get('name')
+    const file = Object.keys(bundledLevelDocuments).find((candidate) => candidate.split('/').at(-1) === `${name}.json`)
+    if (file) { bundledReadOnlyMode = true; return { document: bundledLevelDocuments[file] } as T }
+  }
+  if (endpoint === 'models') {
+    const models = Object.keys(bundledModelDocuments).map((file) => file.split('/').at(-1)!.replace(/\.json$/, '')).sort()
+    bundledReadOnlyMode = true
+    return { models } as T
+  }
+  if (endpoint === 'model') {
+    const name = parsed.searchParams.get('name')
+    const file = Object.keys(bundledModelDocuments).find((candidate) => candidate.split('/').at(-1) === `${name}.json`)
+    if (file) { bundledReadOnlyMode = true; return { document: bundledModelDocuments[file] } as T }
+  }
+  return null
+}
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init)
-  const data = await response.json() as T & { error?: string }
-  if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`)
+  const method = init?.method?.toUpperCase() ?? 'GET'
+  let response: Response
+  try { response = await fetch(url, init) }
+  catch (error) {
+    if (method === 'GET') {
+      const fallback = bundledApiFallback<T>(url)
+      if (fallback !== null) return fallback
+    }
+    if (method !== 'GET') throw new Error('Файловый API недоступен: для сохранения запустите dev/preview сервер редактора.')
+    throw error
+  }
+  let data: (T & { error?: string }) | null = null
+  try { data = await response.json() as T & { error?: string } } catch { /* Static hosts often return HTML for an unknown API path. */ }
+  if (!response.ok || data === null) {
+    if (method === 'GET') {
+      const fallback = bundledApiFallback<T>(url)
+      if (fallback !== null) return fallback
+    }
+    if (method !== 'GET' && bundledReadOnlyMode) throw new Error('Редактор открыл встроенные данные production-сборки. Для сохранения запустите dev/preview сервер.')
+    throw new Error(data?.error ?? `HTTP ${response.status}`)
+  }
   return data
 }
 async function refreshLevelList(selectName?: string) {
@@ -2686,8 +2749,10 @@ void (async () => {
   try {
     await refreshLevelList('starter-bunker')
     await refreshModelList().catch((error) => console.warn('Model library is unavailable', error))
-    if (levelSelect.options.length) await loadLevel(levelSelect.value)
-    else { setStatus('Нет уровней: добавьте модели и сохраните файл') }
+    if (levelSelect.options.length) {
+      await loadLevel(levelSelect.value)
+      if (bundledReadOnlyMode) setStatus(`Загружен · ${levelSelect.value} · production-сборка (только чтение)`)
+    } else { setStatus('Уровни не найдены. Создайте новый уровень и сохраните его через файловый API.', true) }
   } catch (error) { setStatus('Не удалось подключиться к файловому API. Запустите npm run dev.', true); console.error(error) }
   finally { document.body.dataset.editorReady = 'true' }
 })()
