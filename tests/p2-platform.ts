@@ -17,6 +17,7 @@ import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/s
   let openCalls = 0
   let failAllQuotas = false
   let failIfBackupPresent = false
+  let abortWrites = false
   const idbStore = new Map<string, any>()
   let lastDb: any = null
 
@@ -47,17 +48,27 @@ import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/s
           close() {},
           transaction(_st: string, _mode?: string) {
             const tx: any = { oncomplete: null, onerror: null, onabort: null, error: null }
+            let wrote = false
             tx.objectStore = () => ({
               get(key: string) {
                 const q: any = { result: undefined, onsuccess: null, onerror: null }
                 queueMicrotask(() => {
                   q.result = idbStore.get(key)
                   q.onsuccess?.()
+                  if (!wrote) tx.oncomplete?.()
                 })
                 return q
               },
               put(rec: any) {
+                wrote = true
                 queueMicrotask(() => {
+                  if (abortWrites) {
+                    const err: any = new Error('Injected IndexedDB transaction abort')
+                    err.name = 'AbortError'
+                    tx.error = err
+                    tx.onabort?.()
+                    return
+                  }
                   if (failAllQuotas || (failIfBackupPresent && idbStore.has(rec.slot + '_bak'))) {
                     const err: any = new Error('QuotaExceededError')
                     err.name = 'QuotaExceededError'
@@ -120,6 +131,37 @@ import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/s
     lastDb.onclose?.()
     await writeSave('auto', { character: { level: 1 }, hp: 80 }, 'Авто')
     assert.equal(openCalls, 2, 'После onclose соединение прозрачно переоткрывается')
+
+    // Прерывание IDB-транзакции должно переключить запись на localStorage, а чтение — увидеть свежий fallback.
+    const realNow = Date.now
+    let stamp = realNow()
+    Date.now = () => ++stamp
+    try {
+      await writeSave('recovery', { character: { level: 2 }, hp: 41 }, 'До сбоя транзакции')
+      abortWrites = true
+      await writeSave('recovery', { character: { level: 3 }, hp: 99 }, 'После аварийного abort')
+    } finally {
+      abortWrites = false
+      Date.now = realNow
+    }
+    const recoveredAfterAbort = await readSave('recovery')
+    assert.equal(recoveredAfterAbort?.data.hp, 99, 'новая localStorage-запись должна побеждать устаревшую IDB primary после abort')
+    const corruptFallback = JSON.parse(lsMap.get('archon.save.recovery')!)
+    corruptFallback.sum = 'corrupted-fallback'
+    lsMap.set('archon.save.recovery', JSON.stringify(corruptFallback))
+    assert.equal((await readSave('recovery'))?.data.hp, 41, 'повреждённый localStorage fallback не должен затмить целую IDB запись')
+
+    // Имитация позднего checkpoint от вкладки с отставшим временем не должна откатывать более свежий IDB слот.
+    const realRaceNow = Date.now
+    let raceStamp = 20_000
+    Date.now = () => raceStamp
+    try {
+      await writeSave('race', { character: { level: 8 }, hp: 200 }, 'Свежая вкладка')
+      raceStamp = 10_000
+      await writeSave('race', { character: { level: 2 }, hp: 100 }, 'Запоздалый checkpoint другой вкладки')
+    } finally { Date.now = realRaceNow }
+    const raceWinner = await rawGet('race')
+    assert.equal(JSON.parse(raceWinner.json).hp, 200, 'stale tab write must not replace a newer record in IndexedDB')
 
     // Полное исчерпание квоты выбрасывает SaveQuotaError, а не проглатывается молча
     failAllQuotas = true

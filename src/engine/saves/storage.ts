@@ -1,3 +1,5 @@
+import { fnv } from './checksum'
+
 export const DB = 'archon',
   ST = 'saves'
 
@@ -85,9 +87,30 @@ async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T> {
   }
 }
 
-export async function rawGet(slot: string): Promise<any | null> {
+function intactRecord(record: any, slot: string): boolean {
+  return !!record && record.slot === slot && typeof record.json === 'string' && typeof record.sum === 'string' &&
+    Number.isFinite(record.ts) && fnv(record.json) === record.sum
+}
+
+function writeLocal(rec: any): void {
+  const old = localGet(rec.slot)
+  if (intactRecord(old, rec.slot) && intactRecord(rec, rec.slot) && old.ts > rec.ts) return
+  globalThis.localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
+}
+
+function localGet(slot: string): any | null {
   try {
-    return await withDb(
+    const raw = globalThis.localStorage?.getItem('archon.save.' + slot)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+export async function rawGet(slot: string): Promise<any | null> {
+  let durable: any | null = null
+  try {
+    durable = await withDb(
       (db) =>
         new Promise((res, rej) => {
           const q = db.transaction(ST).objectStore(ST).get(slot)
@@ -95,16 +118,26 @@ export async function rawGet(slot: string): Promise<any | null> {
           q.onerror = () => rej(q.error)
         }),
     )
-  } catch {
-    const v = localStorage.getItem('archon.save.' + slot)
-    return v ? JSON.parse(v) : null
-  }
+  } catch { /* localStorage may contain the newer record after an aborted IDB transaction */ }
+
+  const fallback = localGet(slot)
+  const durableIntact = intactRecord(durable, slot)
+  const fallbackIntact = intactRecord(fallback, slot)
+  if (fallbackIntact && (!durableIntact || fallback.ts > durable.ts)) return fallback
+  return durable ?? fallback
 }
 
 function writeTx(db: IDBDatabase, rec: any): Promise<void> {
   return new Promise<void>((res, rej) => {
     const tx = db.transaction(ST, 'readwrite')
-    tx.objectStore(ST).put(rec)
+    const store = tx.objectStore(ST)
+    const current = store.get(rec.slot)
+    current.onsuccess = () => {
+      const old = current.result
+      // Readwrite transactions are serialized by IndexedDB across tabs. Keep a later
+      // checkpoint if an older tab's delayed write reaches this transaction afterward.
+      if (!intactRecord(old, rec.slot) || old.ts <= rec.ts) store.put(rec)
+    }
     tx.oncomplete = () => res()
     tx.onerror = () => rej(tx.error ?? new Error('idb write error'))
     tx.onabort = () => rej(tx.error ?? new Error('idb write aborted'))
@@ -143,14 +176,14 @@ export async function rawPut(rec: any): Promise<void> {
         if (typeof rec?.slot === 'string' && !rec.slot.endsWith('_bak')) {
           localStorage.removeItem('archon.save.' + rec.slot + '_bak')
         }
-        localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
+        writeLocal(rec)
         return
       } catch {
         throw new SaveQuotaError()
       }
     }
     try {
-      localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
+      writeLocal(rec)
     } catch (lsErr) {
       if (isQuotaError(lsErr)) throw new SaveQuotaError()
       throw lsErr
