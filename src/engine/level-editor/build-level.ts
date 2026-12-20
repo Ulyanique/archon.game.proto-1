@@ -11,11 +11,42 @@ import type { Spec } from '../sites'
 import { advanceQuest, applyEffects, flag, registerQuestDefinitions, setFlag } from '../../game/logic'
 import type { QuestDef } from '../../game/story'
 import { G, useGame } from '../../game/store'
+import { buggyModel } from '../vehicles/buggy/model'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
 export function createLevelObjectVisual(object: LevelObject) {
   let visual: THREE.Object3D
-  if (object.assembly) {
+  if (object.assembly?.source?.id === 'vehicle:buggy') {
+    const source = buggyModel()
+    source.group.userData.levelEditorManaged = true
+    source.group.userData.levelEditorDispose = source.dispose
+    for (const part of object.assembly.parts) {
+      if (!part.runtimeComponent) { source.group.add(createLevelObjectVisual(part)); continue }
+      const component = source.group.getObjectByName(part.runtimeComponent)
+      if (!component) { source.dispose(); throw new Error(`Unknown buggy model component: ${part.runtimeComponent}`) }
+      component.position.set(...part.position)
+      component.rotation.set(...part.rotation)
+      component.scale.set(...part.scale)
+      const material = part.materialId ? object.assembly.materials?.find((item) => item.id === part.materialId) : undefined
+      if (material || part.color || part.roughness !== undefined || part.metalness !== undefined) component.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return
+        const paint = (sourceMaterial: THREE.Material) => {
+          const target = sourceMaterial.clone() as THREE.Material & { color?: THREE.Color; roughness?: number; metalness?: number }
+          target.name = `level-editor:${object.id}:${part.id}:${sourceMaterial.name || 'material'}`
+          if (material && target.color) target.color.set(material.color)
+          else if (part.color && target.color) target.color.set(part.color)
+          if (material) { target.roughness = material.roughness; target.metalness = material.metalness }
+          else {
+            if (part.roughness !== undefined && typeof target.roughness === 'number') target.roughness = part.roughness
+            if (part.metalness !== undefined && typeof target.metalness === 'number') target.metalness = part.metalness
+          }
+          return target
+        }
+        node.material = Array.isArray(node.material) ? node.material.map(paint) : paint(node.material)
+      })
+    }
+    visual = source.group
+  } else if (object.assembly) {
     const group = new THREE.Group()
     for (const part of object.assembly.parts) {
       const material = part.materialId ? object.assembly.materials?.find((item) => item.id === part.materialId) : undefined
@@ -211,8 +242,16 @@ export function stepLevelTriggers(triggers: EditorLevelTrigger[], player: THREE.
 export function disposeLevelScene(scene: THREE.Scene, physics: Physics, built: ReturnType<typeof buildLevelScene>) {
   scene.remove(built.root)
   for (const collider of built.colliders) physics.removeCollider(collider)
+  built.root.traverse((node) => { if (node.userData.levelEditorManaged) (node.userData.levelEditorDispose as (() => void) | undefined)?.() })
   built.root.traverse((node) => {
+    let owner = node.parent
+    while (owner && !owner.userData.levelEditorManaged) owner = owner.parent
     if (!(node instanceof THREE.Mesh)) return
+    if (owner) {
+      if (Array.isArray(node.material)) node.material.filter((material) => material.name.startsWith('level-editor:')).forEach((material) => material.dispose())
+      else if (node.material.name.startsWith('level-editor:')) node.material.dispose()
+      return
+    }
     if (node.geometry.userData.ownedAssemblyGeometry) node.geometry.dispose()
     if (Array.isArray(node.material)) node.material.filter((material) => material.name.startsWith('level-editor:')).forEach((material) => material.dispose())
     else if (node.material.name.startsWith('level-editor:')) node.material.dispose()

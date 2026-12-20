@@ -10,13 +10,21 @@ import { buggyLighting } from './lighting'
 import { suspensionPoints, setWishbone, setRods, wishboneGeometry } from './suspension'
 
 export function buggyModel() {
+  const group = new THREE.Group()
+  group.name = BUGGY.id
+  const bodyShell = new THREE.Group()
+  bodyShell.name = 'body-shell'
+  group.add(bodyShell)
   const p = new Parts()
-  p.g.name = BUGGY.id
-  const lighting = buggyLighting(p.g)
+  p.g.name = 'chassis-frame'
+  bodyShell.add(p.g)
+  const lightGroup = new THREE.Group()
+  lightGroup.name = 'lighting'
+  group.add(lightGroup)
+  const lighting = buggyLighting(lightGroup)
   p.box('cabin-skid-pan', m.frame, [1.28, 0.07, 1.46], [0, -0.19, -0.12])
   p.box('nose-skid-pan', m.frame, [0.54, 0.07, 0.96], [0, -0.16, 1.09])
   p.box('engine-skid-pan', m.frame, [0.68, 0.07, 0.72], [0, -0.19, -1.2])
-  buggyBodywork(p, lighting)
   for (const side of [-1, 1]) {
     p.beam('main-cabin-rail', m.frame, [side * 0.6, -0.12, -0.82], [side * 0.6, -0.12, 0.6], 0.035)
     p.beam('front-rail-inboard-return', m.frame, [side * 0.6, -0.12, 0.6], [side * 0.25, -0.12, 0.84], 0.03)
@@ -48,10 +56,20 @@ export function buggyModel() {
     }
     p.box('shock-top-clevis', m.alloy, [0.08, 0.028, 0.32], shockTop.toArray())
   }
-  const cockpit = buggyCockpit(p)
+  const bodywork = new Parts()
+  bodywork.g.name = 'panels'
+  bodyShell.add(bodywork.g)
+  buggyBodywork(bodywork, lighting)
+  batchStaticAssembly(bodyShell)
+  const cockpitParts = new Parts()
+  cockpitParts.g.name = 'cockpit'
+  group.add(cockpitParts.g)
+  const cockpit = buggyCockpit(cockpitParts)
   cockpit.steeringTilt.removeFromParent()
-  batchStaticAssembly(p.g)
-  p.g.add(cockpit.steeringTilt, cockpit.speedNeedle)
+  batchStaticAssembly(cockpitParts.g)
+  cockpit.steeringTilt.name = 'steering-wheel'
+  cockpit.speedNeedle.name = 'speed-needle'
+  group.add(cockpit.steeringTilt, cockpit.speedNeedle)
   const wheels = WHEELS.map((pos, i) => {
     const steer = new THREE.Group(),
       spin = new THREE.Group()
@@ -59,7 +77,7 @@ export function buggyModel() {
     steer.add(spin)
     steer.position.set(...pos)
     steer.name = 'wheel:' + i
-    p.g.add(steer)
+    group.add(steer)
     return { steer, spin }
   })
   const coil = geo('buggy:inboard-coil:v2', () => {
@@ -75,13 +93,16 @@ export function buggyModel() {
     return new THREE.TubeGeometry(new Helix(), 70, 0.008, 5, false)
   })
   const links = WHEELS.map((_, i) => {
+    const component = new THREE.Group()
+    component.name = `suspension:${i}`
+    group.add(component)
     const arm = new THREE.Mesh(wishboneGeometry(), m.frame),
       upper = new THREE.Mesh(wishboneGeometry(), m.frame)
     for (const mesh of [arm, upper]) {
       mesh.userData.ownedAssemblyGeometry = true
       mesh.castShadow = true
       mesh.receiveShadow = true
-      p.g.add(mesh)
+      component.add(mesh)
     }
     const shock = new THREE.Group(),
       damper = new THREE.Mesh(wishboneGeometry(), m.alloy)
@@ -90,7 +111,7 @@ export function buggyModel() {
     const spring = new THREE.Mesh(coil, m.restraint)
     spring.castShadow = true
     shock.add(damper, spring)
-    p.g.add(shock)
+    component.add(shock)
     let lastLength = NaN,
       lastAngle = NaN
     const update = (length: number, angle: number) => {
@@ -113,16 +134,16 @@ export function buggyModel() {
       spring.scale.y = l - 0.09
     }
     update(BUGGY.restLength, 0)
-    return { arm, upper, shock, update }
+    return { arm, upper, shock, update, component }
   })
   return {
-    group: p.g,
+    group,
     wheels,
     links,
     lighting,
     ...cockpit,
     dispose: () => {
-      disposeAssembly(p.g)
+      disposeAssembly(group)
       lighting.dispose()
     },
   }

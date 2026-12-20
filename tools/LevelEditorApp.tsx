@@ -145,7 +145,7 @@ export function LevelEditorApp() {
             <select id="model-picker" className="asset-picker-hidden" aria-label="Выбранный объект" hidden />
             <div id="asset-browser" className="asset-browser-grid" aria-label="Библиотека моделей" />
             <div className="small asset-browser-hint">Перетащите объект в сцену · двойной щелчок — добавить в центре сцены</div>
-            <div className="asset-browser-actions"><button id="preview-model" type="button">Показать отдельно</button><button id="close-model-preview" type="button" hidden>Вернуться к уровню</button></div>
+            <div className="asset-browser-actions"><button id="preview-model" type="button">Показать отдельно</button><button id="edit-runtime-model" type="button" hidden>Редактировать детали багги</button><button id="close-model-preview" type="button" hidden>Вернуться к уровню</button></div>
             <div id="model-library-controls" className="model-library-controls"><button id="new-model-assembly" type="button">Новая составная модель</button><select id="saved-models" aria-label="Составная модель из репозитория"><option value="">Мои модели…</option></select><button id="open-model-assembly" type="button">Открыть</button></div>
             <div id="model-authoring-controls" className="model-authoring-controls" hidden><input id="model-assembly-name" aria-label="Имя составной модели" placeholder="Имя модели в репозитории" /><button id="save-model-assembly" type="button" className="primary">Сохранить модель</button><button id="close-model-assembly" type="button">К уровню</button></div>
           </div>

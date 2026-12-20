@@ -86,7 +86,8 @@ export interface LevelObject {
   receiveShadow?: boolean
   materialId?: string
   /** Inline reusable assembly snapshot so saved levels render without a filesystem lookup. */
-  assembly?: { version: 1; name: string; parts: LevelObject[]; materials?: LevelMaterial[] }
+  assembly?: { version: 1; name: string; parts: LevelObject[]; materials?: LevelMaterial[]; source?: { id: 'vehicle:buggy' } }
+  runtimeComponent?: string
   lightIntensity?: number
   lightDistance?: number
   lightAngle?: number
@@ -162,6 +163,11 @@ const KIT_MODELS: readonly string[] = [
 ]
 const MODELS = new Set<string>([...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight'])
 export const MAX_LEVEL_LIGHTS = 32
+export const RUNTIME_MODEL_COMPONENTS: ReadonlySet<string> = new Set([
+  'body-shell', 'lighting', 'cockpit', 'steering-wheel', 'speed-needle',
+  'wheel:0', 'wheel:1', 'wheel:2', 'wheel:3',
+  'suspension:0', 'suspension:1', 'suspension:2', 'suspension:3',
+])
 const ENEMY_IDS = new Set(['raider', 'raider_heavy', 'sentry', 'walker', 'turret', 'sniper_cult', 'swarm', 'keeper', 'echo', 'hound'])
 const NPC_IDS = new Set(['crowe', 'talia', 'oskar', 'mama', 'bollard', 'nul', 'max', 'op4', 'kira', 'nails', 'ivonne', 'tim', 'ruth', 'dash', 'marta', 'yan'])
 const ITEM_IDS = new Set(Object.keys(ITEMS))
@@ -427,6 +433,7 @@ export function isLevelDocument(value: unknown): value is LevelDocument {
     if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)) return false
     ids.add(item.id)
     if (typeof item.name !== 'string' || item.name.length > 120 || typeof item.model !== 'string' || !MODELS.has(item.model)) return false
+    if (item.runtimeComponent !== undefined && (typeof item.runtimeComponent !== 'string' || !RUNTIME_MODEL_COMPONENTS.has(item.runtimeComponent))) return false
     if (!finiteVec(item.position) || !finiteVec(item.rotation) || !finiteVec(item.scale)) return false
     if (item.scale.some((n) => n <= 0 || n > 100)) return false
     if (item.color !== undefined && (typeof item.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(item.color))) return false
@@ -441,7 +448,11 @@ export function isLevelDocument(value: unknown): value is LevelDocument {
     if (item.assembly !== undefined) {
       const assembly = item.assembly
       if (!assembly || typeof assembly !== 'object' || assembly.version !== 1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(assembly.name) || !Array.isArray(assembly.parts) || assembly.parts.length < 1 || assembly.parts.length > 512) return false
+      if (assembly.source !== undefined && (!assembly.source || assembly.source.id !== 'vehicle:buggy')) return false
       if (!assembly.parts.every((part) => part && typeof part === 'object' && part.assembly === undefined)) return false
+      const sourceComponents = assembly.parts.filter((part) => part.runtimeComponent !== undefined)
+      if (assembly.source ? !sourceComponents.length || !sourceComponents.every((part) => typeof part.runtimeComponent === 'string' && RUNTIME_MODEL_COMPONENTS.has(part.runtimeComponent)) : sourceComponents.length > 0) return false
+      if (assembly.source && new Set(sourceComponents.map((part) => part.runtimeComponent)).size !== sourceComponents.length) return false
       if (!isLevelDocument({ version: 1, name: assembly.name, spawn: [0, 0, 0], objects: assembly.parts, ...(assembly.materials !== undefined ? { materials: assembly.materials } : {}) })) return false
       if (item.behavior !== undefined || item.materialId !== undefined || item.color !== undefined || item.roughness !== undefined || item.metalness !== undefined) return false
     }

@@ -108,6 +108,22 @@ assert.equal(physics.raycast(new THREE.Vector3(20, 6, 20), new THREE.Vector3(0, 
 disposeLevelScene(scene, physics, built)
 assert.equal(scene.getObjectByName('editor-level:runtime-test'), undefined)
 assert.equal(physics.raycast(new THREE.Vector3(0, 2, 0), new THREE.Vector3(0, -1, 0), 4), null, 'scene cleanup removes physics colliders')
+const sourceBuggy: LevelDocument = {
+  version: 1, name: 'source-buggy-test', spawn: [0, 0, 0],
+  objects: [{ id: 'buggy', name: 'Editable buggy', model: 'box', position: [2, 0, 3], rotation: [0, 0, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'buggy-custom', source: { id: 'vehicle:buggy' }, parts: [
+    { id: 'shell', name: 'Body shell', model: 'box', runtimeComponent: 'body-shell', position: [0.25, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    { id: 'front-wheel', name: 'Front wheel', model: 'box', runtimeComponent: 'wheel:0', position: [-0.71, -0.27, 0.96], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    { id: 'custom-bumper-bolt', name: 'Custom bumper detail', model: 'sphere', position: [0, 0, 2], rotation: [0, 0, 0], scale: [0.12, 0.12, 0.12] },
+  ] } }],
+}
+const sourceBuilt = buildLevelScene(sourceBuggy, scene, physics)
+const sourceRoot = sourceBuilt.root.getObjectByName('buggy:model')!
+assert.ok(sourceRoot.getObjectByName('body-shell'))
+assert.deepEqual(sourceRoot.getObjectByName('body-shell')!.position.toArray(), [0.25, 0, 0], 'runtime source components apply saved transforms')
+assert.ok(sourceRoot.getObjectByName('wheel:0'), 'wheel component remains independently transformable')
+assert.ok(sourceRoot.getObjectByName('custom-bumper-bolt:model'), 'standard authored parts can extend a runtime source assembly')
+disposeLevelScene(scene, physics, sourceBuilt)
+assert.equal(scene.getObjectByName('editor-level:source-buggy-test'), undefined, 'runtime source model and owned resources release with the level')
 const trigger = { id: 'trigger-once', scope: 'runtime-test', position: [0, 0, 0] as [number, number, number], radius: 2.5, behavior: { kind: 'trigger' as const, id: 'message', text: 'Событие уровня' }, fired: false }
 const notesBefore = useGame.getState().notes.length
 stepLevelTriggers([trigger], new THREE.Vector3(0, 0, 0))

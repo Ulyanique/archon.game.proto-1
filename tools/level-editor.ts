@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import type { KitKind } from '../src/engine/kit-contract'
 import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
-import { isLevelDocument, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
+import { isLevelDocument, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS, RUNTIME_MODEL_COMPONENTS } from '../src/engine/level-editor/document'
 import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelLogicGraph, LevelLogicNode, LevelLogicNodeType, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
 import { isModelDocument, type ModelDocument } from '../src/engine/level-editor/model-document'
 import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type TermDef, type TermEntry } from '../src/game/story'
@@ -253,6 +253,9 @@ let modelAuthoringSnapshot: {
 } | null = null
 let modelAuthoringName = ''
 let modelAuthoringOriginalName = ''
+let modelAuthoringSourceId: ModelDocument['source'] | undefined
+let modelAuthoringSourceRelease: (() => void) | undefined
+const modelSourceComponentTemplates = new Map<string, THREE.Object3D>()
 
 type AssetBrowserItem = EditorModel | (string & {})
 const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight']
@@ -319,7 +322,21 @@ assetSearch.addEventListener('input', renderAssetBrowser)
 assetCategory.addEventListener('change', renderAssetBrowser)
 modelPicker.addEventListener('change', () => { if (modelPicker.value) selectedAsset = modelPicker.value as EditorModel; renderAssetBrowser() })
 previewModelButton.addEventListener('click', () => openModelPreview(selectedAsset))
-document.querySelector<HTMLButtonElement>('#new-model-assembly')!.addEventListener('click', () => startModelAuthoring('new-model'))
+document.querySelector<HTMLButtonElement>('#edit-runtime-model')!.addEventListener('click', () => {
+  const source = modelPreviewCache.get('vehicle:buggy')?.root
+  if (!source) { setStatus('Сначала дождитесь загрузки модели багги', true); return }
+  const model: ModelDocument = {
+    version: 1, name: 'buggy-custom', source: { id: 'vehicle:buggy' },
+    parts: source.children.filter((component) => RUNTIME_MODEL_COMPONENTS.has(component.name)).map((component) => ({
+      id: component.name.replace(/[^a-zA-Z0-9_-]/g, '-'), name: component.name, model: 'box', runtimeComponent: component.name,
+      position: component.position.toArray() as Vec3Tuple, rotation: [component.rotation.x, component.rotation.y, component.rotation.z], scale: component.scale.toArray() as Vec3Tuple,
+    })),
+  }
+  if (!isModelDocument(model)) { setStatus('Компоненты runtime-модели не прошли проверку схемы', true); return }
+  closeModelPreview()
+  void startModelAuthoring(model.name, model)
+})
+document.querySelector<HTMLButtonElement>('#new-model-assembly')!.addEventListener('click', () => void startModelAuthoring('new-model'))
 document.querySelector<HTMLButtonElement>('#open-model-assembly')!.addEventListener('click', () => void loadModelAssembly())
 document.querySelector<HTMLButtonElement>('#save-model-assembly')!.addEventListener('click', () => void saveModelAssembly())
 const closePreview = () => window.dispatchEvent(new CustomEvent(modelAuthoringActive ? 'archon-close-model-authoring' : 'archon-close-model-preview'))
@@ -899,7 +916,35 @@ function toggleIsolation() {
   applyEditorVisibility()
   renderObjectList()
 }
+function createRuntimeComponentVisual(object: LevelObject) {
+  const source = object.runtimeComponent ? modelSourceComponentTemplates.get(object.runtimeComponent) : undefined
+  if (!source) throw new Error(`Не загружен компонент модели ${object.runtimeComponent ?? ''}`)
+  const component = source.clone(true)
+  component.userData.levelEditorSourceClone = true
+  const root = new THREE.Group()
+  root.name = object.name; root.userData.levelObjectId = object.id; root.add(component)
+  root.position.set(...object.position); root.rotation.set(...object.rotation); root.scale.set(...object.scale)
+  const linked = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
+  if (linked || object.color || object.roughness !== undefined || object.metalness !== undefined) component.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return
+    const paint = (sourceMaterial: THREE.Material) => {
+      const material = sourceMaterial.clone() as THREE.Material & { color?: THREE.Color; roughness?: number; metalness?: number }
+      material.name = `level-editor:${object.id}:${sourceMaterial.name || 'material'}`
+      if (linked && material.color) material.color.set(linked.color)
+      else if (object.color && material.color) material.color.set(object.color)
+      if (linked) { material.roughness = linked.roughness; material.metalness = linked.metalness }
+      else {
+        if (object.roughness !== undefined && typeof material.roughness === 'number') material.roughness = object.roughness
+        if (object.metalness !== undefined && typeof material.metalness === 'number') material.metalness = object.metalness
+      }
+      return material
+    }
+    node.material = Array.isArray(node.material) ? node.material.map(paint) : paint(node.material)
+  })
+  return root
+}
 function createVisual(object: LevelObject) {
+  if (object.runtimeComponent) return createRuntimeComponentVisual(object)
   let preview = object
   if (object.behavior) {
     const behavior = object.behavior
@@ -963,6 +1008,7 @@ async function openModelPreview(asset: AssetBrowserItem) {
   if (modelAuthoringActive) { setStatus('Сначала завершите редактирование составной модели', true); return }
   if (isAssemblyAsset(asset)) { const model = modelAssemblyCache.get(asset.slice('assembly:'.length))!; startModelAuthoring(model.name, model); return }
   selectedAsset = asset
+  document.querySelector<HTMLButtonElement>('#edit-runtime-model')!.hidden = asset !== 'vehicle:buggy'
   addModelButton.disabled = true
   if (!modelPreviewActive) {
     modelPreviewActive = true
@@ -1015,6 +1061,7 @@ function closeModelPreview() {
   delete document.body.dataset.modelPreview
   document.querySelector<HTMLElement>('#model-preview-overlay')!.hidden = true
   closeModelPreviewButton.hidden = true
+  document.querySelector<HTMLButtonElement>('#edit-runtime-model')!.hidden = true
   addModelButton.disabled = !canPlaceAsset(selectedAsset)
   if (modelPreviewSnapshot) {
     for (const [object, visible] of modelPreviewSnapshot.visibility) if (!rootsHasObject(object)) object.visible = visible
@@ -1034,9 +1081,14 @@ window.addEventListener('pagehide', () => {
   for (const preview of modelPreviewCache.values()) preview.release?.()
   modelPreviewCache.clear()
 })
-function startModelAuthoring(name: string, model?: ModelDocument) {
-  if (modelPreviewActive) closeModelPreview()
+async function startModelAuthoring(name: string, model?: ModelDocument) {
   if (modelAuthoringActive && !closeModelAuthoring()) return
+  let sourcePreview: Awaited<ReturnType<typeof loadRuntimeModelPreview>> | undefined
+  if (model?.source?.id === 'vehicle:buggy') {
+    try { sourcePreview = await loadRuntimeModelPreview('vehicle:buggy') }
+    catch (error) { setStatus(error instanceof Error ? error.message : 'Не удалось загрузить исходную модель', true); return }
+  }
+  if (modelPreviewActive) closeModelPreview()
   const visibility = new Map<THREE.Object3D, boolean>()
   const levelRoots = new Map(roots)
   const stagedObjects = [grid, axes, ground, spawnMarker, boxHelper, ...levelRoots.values()]
@@ -1053,6 +1105,10 @@ function startModelAuthoring(name: string, model?: ModelDocument) {
   modelAuthoringActive = true
   modelAuthoringName = model?.name ?? name
   modelAuthoringOriginalName = model?.name ?? name
+  modelAuthoringSourceId = model?.source
+  modelAuthoringSourceRelease = sourcePreview?.release
+  modelSourceComponentTemplates.clear()
+  for (const component of sourcePreview?.root.children ?? []) modelSourceComponentTemplates.set(component.name, component)
   documentState = {
     version: 1, name: modelAuthoringName, spawn: [0, 0, 0],
     objects: model ? model.parts.map((part) => ({ ...part, position: [...part.position], rotation: [...part.rotation], scale: [...part.scale] })) : [],
@@ -1086,6 +1142,7 @@ function closeModelAuthoring(discardChanges = false) {
   transform.detach()
   for (const root of roots.values()) { scene.remove(root); disposeTree(root) }
   roots.clear()
+  modelAuthoringSourceRelease?.(); modelAuthoringSourceRelease = undefined; modelSourceComponentTemplates.clear(); modelAuthoringSourceId = undefined
   const previous = modelAuthoringSnapshot
   documentState = previous.document
   selectedId = previous.selectedId; selectedQuestId = previous.selectedQuestId; selectedMaterialId = previous.selectedMaterialId
@@ -1129,9 +1186,12 @@ function applyTransform(root: THREE.Object3D, object: LevelObject) {
   root.scale.set(...object.scale)
 }
 function disposeTree(object: THREE.Object3D) {
+  object.traverse((node) => { if (node.userData.levelEditorManaged) (node.userData.levelEditorDispose as (() => void) | undefined)?.() })
   object.traverse((node) => {
+    let owner: THREE.Object3D | null = node
+    while (owner && !owner.userData.levelEditorSourceClone && !owner.userData.levelEditorManaged) owner = owner.parent
     if (!(node instanceof THREE.Mesh)) return
-    if (node.geometry.userData.ownedAssemblyGeometry) node.geometry.dispose()
+    if (!owner && node.geometry.userData.ownedAssemblyGeometry) node.geometry.dispose()
     if (Array.isArray(node.material)) node.material.filter((material) => material.name.startsWith('level-editor:')).forEach((material) => material.dispose())
     else if (node.material !== undefined && node.material.name.startsWith('level-editor:')) node.material.dispose()
   })
@@ -1464,6 +1524,20 @@ function renderInspector() {
       openGraph.addEventListener('click', () => document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(4)')?.click())
       inspectorElement.append(openGraph)
     }
+  } else if (object.runtimeComponent) {
+    const componentLabel = document.createElement('div'); componentLabel.className = 'small'; componentLabel.textContent = `Компонент runtime · ${object.runtimeComponent}`
+    inspectorElement.append(field('Модель', componentLabel))
+    const material = document.createElement('select')
+    const local = document.createElement('option'); local.value = ''; local.textContent = 'Материал источника'; material.append(local)
+    for (const asset of documentState.materials ?? []) { const option = document.createElement('option'); option.value = asset.id; option.textContent = `${asset.name} · общий`; material.append(option) }
+    material.value = object.materialId ?? ''
+    material.addEventListener('change', () => { pushUndo(); if (material.value) { object.materialId = material.value; delete object.color; delete object.roughness; delete object.metalness } else delete object.materialId; changed(); replaceVisual(object) })
+    inspectorElement.append(field('Материал компонента', material))
+    for (const [key, label] of [['roughness', 'Шероховатость'], ['metalness', 'Металличность']] as const) {
+      const input = document.createElement('input'); input.type = 'number'; input.min = '0'; input.max = '1'; input.step = '0.05'; input.value = object[key] === undefined ? '' : String(object[key]); input.placeholder = 'материал источника'; input.disabled = !!object.materialId
+      input.addEventListener('change', () => { const value = input.value.trim(); const next = value ? Number(value) : undefined; if (next !== undefined && (!Number.isFinite(next) || next < 0 || next > 1)) return; pushUndo(); if (next === undefined) delete object[key]; else object[key] = next; changed(); replaceVisual(object) })
+      inspectorElement.append(field(label, input))
+    }
   } else if (object.assembly) {
     const assemblyLabel = document.createElement('div'); assemblyLabel.className = 'small'; assemblyLabel.textContent = `Составная модель · ${object.assembly.name} · ${object.assembly.parts.length} деталей`
     inspectorElement.append(field('Модель', assemblyLabel))
@@ -1591,6 +1665,7 @@ function renderInspector() {
       inspectorElement.append(field('Вариант', variant))
     }
   }
+  if (!object.runtimeComponent && !object.assembly) {
   const role = document.createElement('select')
   for (const [value, label] of [['static', 'Статичная модель'], ['enemy', 'Враг из каталога'], ['npc', 'NPC из каталога'], ['pickup', 'Подбираемый предмет'], ['prop', 'Физический объект'], ['door', 'Дверь'],  ['container', 'Ящик припасов'], ['terminal', 'Терминал'], ['device', 'Устройство'], ['lift', 'Грузовой подъёмник'], ['trigger', 'Триггер события']]) {
     const option = document.createElement('option'); option.value = value; option.textContent = label; role.append(option)
@@ -2268,6 +2343,7 @@ function renderInspector() {
                 : 'Срабатывает один раз при приближении игрока на 2,5 м.'
     inspectorElement.append(note)
   }
+  }
   const addVector = (title: string, key: 'position' | 'rotation' | 'scale', factor = 1, suffix = '') => {
     const values = document.createElement('div'); values.className = 'triplet'
     const axes = object.behavior && key === 'rotation' ? [1] : [0, 1, 2]
@@ -2533,7 +2609,7 @@ async function saveModelAssembly(): Promise<boolean> {
   if (!modelAuthoringActive) return false
   const name = document.querySelector<HTMLInputElement>('#model-assembly-name')!.value.trim()
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { setStatus('Имя модели: латиница, цифры, _ или -', true); return false }
-  const model: ModelDocument = { version: 1, name, parts: documentState.objects, ...(documentState.materials ? { materials: documentState.materials } : {}) }
+  const model: ModelDocument = { version: 1, name, parts: documentState.objects, ...(documentState.materials ? { materials: documentState.materials } : {}), ...(modelAuthoringSourceId ? { source: modelAuthoringSourceId } : {}) }
   if (!isModelDocument(model)) { setStatus('Добавьте допустимые детали; модель не прошла проверку схемы', true); return false }
   modelAuthoringName = name
   documentState.name = name
