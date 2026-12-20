@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react'
 
 export function LevelEditorApp() {
-  const [workspaceMode, setWorkspaceMode] = useState<'level' | 'models' | 'materials' | 'logic'>('models')
-  const selectMode = (mode: 'level' | 'models' | 'materials' | 'logic') => {
+  const [workspaceMode, setWorkspaceMode] = useState<'level' | 'models' | 'model-preview' | 'materials' | 'logic'>('models')
+  const selectMode = (mode: 'level' | 'models' | 'model-preview' | 'materials' | 'logic') => {
     setWorkspaceMode(mode)
     const panels: Record<typeof mode, string[]> = {
       level: ['panel-hierarchy', 'panel-inspector'],
       models: ['panel-create', 'panel-hierarchy', 'panel-inspector'],
+      'model-preview': ['panel-create'],
       materials: ['panel-hierarchy', 'panel-inspector', 'panel-materials'],
       logic: ['panel-hierarchy', 'panel-inspector', 'panel-graph'],
     }
     document.querySelectorAll<HTMLElement>('.floating-panel').forEach((panel) => {
-      panel.hidden = panel.dataset.userHidden === 'true' || (!panel.closest('.dock-leaf') && !panels[mode].includes(panel.id))
+      panel.hidden = panel.dataset.userHidden === 'true' || (mode === 'model-preview' ? panel.id !== 'panel-create' : !panel.closest('.dock-leaf') && !panels[mode].includes(panel.id))
     })
     document.body.dataset.workspaceMode = mode
     window.dispatchEvent(new CustomEvent('archon-editor-mode', { detail: mode }))
     const statusMode = document.querySelector<HTMLElement>('#status-workspace')
-    if (statusMode) statusMode.textContent = ({ level: 'УРОВЕНЬ', models: 'МОДЕЛИ', materials: 'МАТЕРИАЛЫ', logic: 'ЛОГИКА' } as const)[mode]
+    if (statusMode) statusMode.textContent = ({ level: 'УРОВЕНЬ', models: 'МОДЕЛИ', 'model-preview': 'ПРЕДПРОСМОТР', materials: 'МАТЕРИАЛЫ', logic: 'ЛОГИКА' } as const)[mode]
   }
   useEffect(() => {
     const menus = [...document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')]
@@ -39,7 +40,11 @@ export function LevelEditorApp() {
     document.addEventListener('click', onClick)
     document.addEventListener('keydown', onKeyDown)
     const onResetWorkspace = () => selectMode('models')
+    const onModelPreview = () => selectMode('model-preview')
+    const onCloseModelPreview = () => selectMode('models')
     window.addEventListener('archon-reset-workspace', onResetWorkspace)
+    window.addEventListener('archon-model-preview', onModelPreview)
+    window.addEventListener('archon-close-model-preview', onCloseModelPreview)
     // Mount the scene controller after React creates the workbench DOM, then apply the default workspace.
     void import('./level-editor').then(() => selectMode('models'))
     return () => {
@@ -48,6 +53,8 @@ export function LevelEditorApp() {
       document.removeEventListener('click', onClick)
       document.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('archon-reset-workspace', onResetWorkspace)
+      window.removeEventListener('archon-model-preview', onModelPreview)
+      window.removeEventListener('archon-close-model-preview', onCloseModelPreview)
     }
   }, [])
 
@@ -121,15 +128,17 @@ export function LevelEditorApp() {
       <main className="workspace">
         <section id="viewport" className="viewport" aria-label="3D-вид уровня">
           <div className="canvas-help">ЛКМ — выбрать · Gizmo — редактировать · колёсико — зум · ПКМ — орбита</div>
+          <div id="model-preview-overlay" className="model-preview-overlay" hidden><span id="model-preview-name">Предпросмотр модели</span><small>ЛКМ — орбита · колесо — масштаб</small><button id="model-preview-return" type="button">Вернуться к сцене уровня</button></div>
         </section>
 
         <section id="panel-create" className="floating-panel" data-panel="create" aria-label="Создание модели">
           <header className="window-titlebar"><span className="window-title">Браузер содержимого <span id="asset-count" className="pill">0</span></span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть" aria-expanded="true">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content asset-browser-content">
-            <div className="asset-browser-toolbar"><input id="asset-search" type="search" placeholder="Поиск объектов…" aria-label="Поиск объектов" /><select id="asset-category" aria-label="Категория объектов"><option value="all">Все категории</option><option value="primitive">Примитивы</option><option value="props">Предметы</option><option value="light">Освещение</option><option value="kit">Игровой набор</option></select><button id="add-model" title="Добавить выбранный объект">＋ В сцену</button></div>
+            <div className="asset-browser-toolbar"><input id="asset-search" type="search" placeholder="Поиск объектов…" aria-label="Поиск объектов" /><select id="asset-category" aria-label="Категория объектов"><option value="all">Все категории</option><option value="primitive">Примитивы</option><option value="props">Предметы</option><option value="light">Освещение</option><option value="kit">Игровой набор</option><option value="vehicle">Транспорт</option></select><button id="add-model" title="Добавить выбранный объект">＋ В сцену</button></div>
             <select id="model-picker" className="asset-picker-hidden" aria-label="Выбранный объект" hidden />
             <div id="asset-browser" className="asset-browser-grid" aria-label="Библиотека моделей" />
             <div className="small asset-browser-hint">Перетащите объект в сцену · двойной щелчок — добавить в центре сцены</div>
+            <div className="asset-browser-actions"><button id="preview-model" type="button">Показать отдельно</button><button id="close-model-preview" type="button" hidden>Вернуться к уровню</button></div>
           </div>
         </section>
 
