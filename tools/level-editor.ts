@@ -565,9 +565,12 @@ function renderBlueprintGraph() {
   const object = documentState.objects.find((item) => item.id === selectedId)
   const behavior = object?.behavior
   if (!object || behavior?.kind !== 'trigger') {
-    const empty = document.createElement('div'); empty.className = 'blueprint-empty'
-    empty.innerHTML = '<strong>Выберите proximity-триггер</strong><span>В иерархии выберите объект с ролью «Триггер», чтобы собрать его Blueprint-граф.</span>'
-    blueprintEditorElement.append(empty); return
+    const empty = document.createElement('div'); empty.className = 'blueprint-empty blueprint-empty-action'
+    const title = document.createElement('strong'); title.textContent = 'Начните с proximity-триггера'
+    const description = document.createElement('span'); description.textContent = object ? `Выбрано «${object.name}». Создайте триггер рядом с ним — он появится в сцене и иерархии с готовым Blueprint-входом.` : 'Создайте триггер, чтобы задать событие, условия и игровые действия в визуальном графе.'
+    const create = document.createElement('button'); create.type = 'button'; create.className = 'primary'; create.textContent = '＋ Создать триггер и открыть Blueprint'
+    create.addEventListener('click', createProximityTrigger)
+    empty.append(title, description, create); blueprintEditorElement.append(empty); return
   }
   const header = document.createElement('div'); header.className = 'blueprint-toolbar'
   const subtitle = document.createElement('span'); subtitle.className = 'blueprint-subtitle'; subtitle.textContent = `${object.name} · запуск при входе игрока в радиус ${behavior.radius ?? 2.5} м`
@@ -615,13 +618,18 @@ function renderBlueprintGraph() {
   const nodeElements = new Map<string, HTMLDivElement>()
   const drawWires = () => {
     svg.replaceChildren()
+    const boardBounds = board.getBoundingClientRect()
     for (const link of graph.links) {
-      const from = graph.nodes.find((node) => node.id === link.from), to = graph.nodes.find((node) => node.id === link.to)
-      if (!from || !to) continue
-      const startY = from.position[1] + (from.type === 'condition.flag' ? link.output === 'false' ? 128 : 92 : 62)
-      const startX = from.position[0] + 220, endX = to.position[0], endY = to.position[1] + 62
+      const source = nodeElements.get(link.from), target = nodeElements.get(link.to)
+      const output = source?.querySelector<HTMLElement>(`[data-output="${link.output ?? 'exec'}"]`)
+      const input = target?.querySelector<HTMLElement>('[data-input]')
+      if (!source || !target || !output || !input) continue
+      const outputBounds = output.getBoundingClientRect(), inputBounds = input.getBoundingClientRect()
+      const startX = outputBounds.right - boardBounds.left, startY = outputBounds.top + outputBounds.height / 2 - boardBounds.top
+      const endX = inputBounds.left - boardBounds.left, endY = inputBounds.top + inputBounds.height / 2 - boardBounds.top
+      const bend = Math.max(48, Math.abs(endX - startX) * 0.45)
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      path.setAttribute('d', `M ${startX} ${startY} C ${startX + 65} ${startY}, ${endX - 65} ${endY}, ${endX} ${endY}`)
+      path.setAttribute('d', `M ${startX} ${startY} C ${startX + bend} ${startY}, ${endX - bend} ${endY}, ${endX} ${endY}`)
       path.setAttribute('class', `blueprint-wire${link.output === 'false' ? ' is-false' : link.output === 'true' ? ' is-true' : ''}`)
       svg.append(path)
     }
@@ -629,6 +637,7 @@ function renderBlueprintGraph() {
   const commitNodeEdit = (mutate: () => void) => { pushUndo(); mutate(); changed(); renderInspector() }
   const connectInput = (targetId: string) => {
     if (!pendingGraphSource) { setStatus('Сначала выберите выход узла', true); return }
+    if (graph.nodes.find((node) => node.id === targetId)?.type === 'event.proximity') { setStatus('Событие входа не принимает связи', true); return }
     if (pendingGraphSource.id === targetId) { setStatus('Нельзя соединить узел с самим собой', true); return }
     if (graph.links.some((edge) => edge.from === pendingGraphSource!.id && (edge.output ?? 'exec') === pendingGraphSource!.output)) { setStatus('У этого выхода уже есть связь', true); return }
     pushUndo(); graph.links.push({ id: `link_${graph.links.length + 1}`, from: pendingGraphSource.id, to: targetId, ...(pendingGraphSource.output === 'exec' ? {} : { output: pendingGraphSource.output }) })
@@ -690,16 +699,17 @@ function renderBlueprintGraph() {
     }
     card.append(body)
     const ports = document.createElement('footer'); ports.className = 'blueprint-node-ports'
-    const inputPort = document.createElement('button'); inputPort.type = 'button'; inputPort.textContent = 'Вход'; inputPort.addEventListener('click', () => connectInput(node.id)); ports.append(inputPort)
+    const inputPort = document.createElement('button'); inputPort.type = 'button'; inputPort.textContent = 'Вход'; inputPort.dataset.input = 'true'; inputPort.disabled = node.type === 'event.proximity'; inputPort.addEventListener('click', () => connectInput(node.id)); ports.append(inputPort)
     if (node.type === 'condition.flag') {
-      for (const [output, label] of [['true', 'Да'], ['false', 'Нет']] as const) { const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.addEventListener('click', () => { pendingGraphSource = { id: node.id, output }; updateConnectionLabel() }); ports.append(button) }
+      for (const [output, label] of [['true', 'Да'], ['false', 'Нет']] as const) { const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset.output = output; button.classList.toggle('is-pending', pendingGraphSource?.id === node.id && pendingGraphSource.output === output); button.addEventListener('click', () => { pendingGraphSource = { id: node.id, output }; updateConnectionLabel(); blueprintEditorElement.querySelectorAll('.blueprint-node-ports [data-output]').forEach((port) => port.classList.toggle('is-pending', port === button)) }); ports.append(button) }
     } else {
-      const outputPort = document.createElement('button'); outputPort.type = 'button'; outputPort.textContent = 'Выход'; outputPort.addEventListener('click', () => { pendingGraphSource = { id: node.id, output: 'exec' }; updateConnectionLabel() }); ports.append(outputPort)
+      const outputPort = document.createElement('button'); outputPort.type = 'button'; outputPort.textContent = 'Выход'; outputPort.dataset.output = 'exec'; outputPort.classList.toggle('is-pending', pendingGraphSource?.id === node.id && pendingGraphSource.output === 'exec'); outputPort.addEventListener('click', () => { pendingGraphSource = { id: node.id, output: 'exec' }; updateConnectionLabel(); blueprintEditorElement.querySelectorAll('.blueprint-node-ports [data-output]').forEach((port) => port.classList.toggle('is-pending', port === outputPort)) }); ports.append(outputPort)
     }
     card.append(ports)
     title.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
       const startX = event.clientX, startY = event.clientY, originX = node.position[0], originY = node.position[1]
+      pushUndo()
       title.setPointerCapture(event.pointerId)
       const move = (next: PointerEvent) => {
         if (next.pointerId !== event.pointerId) return
@@ -712,7 +722,7 @@ function renderBlueprintGraph() {
         if (up.pointerId !== event.pointerId) return
         title.removeEventListener('pointermove', move); title.removeEventListener('pointerup', finish); title.removeEventListener('pointercancel', finish)
         if (title.hasPointerCapture(event.pointerId)) title.releasePointerCapture(event.pointerId)
-        pushUndo(); changed(); renderInspector()
+        changed(); renderInspector()
       }
       title.addEventListener('pointermove', move); title.addEventListener('pointerup', finish); title.addEventListener('pointercancel', finish); event.preventDefault()
     })
@@ -793,6 +803,13 @@ function createVisual(object: LevelObject) {
   const sharedMaterial = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
   if (sharedMaterial) preview = { ...preview, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness }
   const root = createLevelObjectVisual(preview)
+  if (object.behavior?.kind === 'trigger') {
+    const geometry = new THREE.SphereGeometry(object.behavior.radius ?? 2.5, 20, 14); geometry.userData.ownedAssemblyGeometry = true
+    const material = new THREE.MeshBasicMaterial({ name: `level-editor:${object.id}:trigger-radius`, color: '#f1d35d', wireframe: true, transparent: true, opacity: 0.16, depthWrite: false })
+    const radius = new THREE.Mesh(geometry, material); radius.name = `${object.id}:trigger-radius`; radius.userData.levelObjectId = object.id; radius.raycast = () => {}
+    radius.scale.set(1 / object.scale[0], 1 / object.scale[1], 1 / object.scale[2])
+    root.add(radius)
+  }
   if (!object.behavior && (object.model === 'pointLight' || object.model === 'spotLight')) {
     const geometry = new THREE.SphereGeometry(0.16, 16, 12); geometry.userData.ownedAssemblyGeometry = true
     const material = new THREE.MeshBasicMaterial({ name: `level-editor:${object.id}:light-marker`, color: object.color ?? '#ffd49a' })
@@ -1954,6 +1971,21 @@ function renderInspector() {
   actions.append(duplicate, remove); inspectorElement.append(actions)
   const help = document.createElement('p'); help.className = 'small'; help.textContent = 'Поворот вводится в градусах. Трансформируйте выбранную модель gizmo-инструментом или числами выше.'
   inspectorElement.append(help)
+}
+function createProximityTrigger() {
+  pushUndo()
+  const object = makeObject('sphere')
+  const anchor = documentState.objects.find((item) => item.id === selectedId)
+  const origin = anchor?.position ?? documentState.spawn
+  object.name = 'Триггер близости'
+  object.position = [origin[0] + 2.5, origin[1], origin[2]]
+  object.behavior = {
+    kind: 'trigger', id: 'message', radius: 2.5,
+    graph: { version: 1, entry: 'event_1', nodes: [{ id: 'event_1', type: 'event.proximity', position: [80, 170] }], links: [] },
+  }
+  documentState.objects.push(object)
+  roots.set(object.id, createVisual(object)); scene.add(roots.get(object.id)!)
+  changed(); selectObject(object.id); focusSelected()
 }
 function addModel(model: EditorModel, at?: Vec3Tuple) {
   if ((model === 'pointLight' || model === 'spotLight') && documentState.objects.filter((object) => object.model === 'pointLight' || object.model === 'spotLight').length >= MAX_LEVEL_LIGHTS) {
