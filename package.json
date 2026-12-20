@@ -49,6 +49,7 @@
     "shot:interiors": "node tools/interior-qa.mjs",
     "test:title-ui": "tsx --tsconfig tsconfig.test.json tests/title-ui.tsx",
     "shot:title": "node tools/title-qa.mjs",
+    "qa:game-recovery": "node tools/game-recovery-qa.mjs",
     "test:creation": "tsx --tsconfig tsconfig.test.json tests/creation.tsx",
     "shot:creation": "node tools/creation-qa.mjs",
     "test:routines": "tsx --tsconfig tsconfig.test.json tests/routines.ts",

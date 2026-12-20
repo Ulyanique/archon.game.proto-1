@@ -52,6 +52,8 @@
 - `npm run test:level-editor`
 - `npm run test:engine` (включая game-session recovery, checksum и backup fallback)
 - `npm run test:p2` (регрессия IndexedDB/localStorage сейвов)
+- `npm run qa:game-recovery` на работающем dev-сервере: холодный reload игрового приложения,
+  прогресс, восстановленный чанк, world-object modification, состояние багги и выход в заголовок
 - `npm run build` с проверкой страницы, запуска из меню и встроенных данных уровня
 - Проверка production preview: страница редактора и файловый API; `starter-bunker` загружается
   как документ с 14 объектами.
@@ -60,7 +62,8 @@
 
 ### Следующие задачи
 
-Фаза 0 остаётся открытой: требуется браузерный cold-reload прогон игрового checkpoint, проверка
-перемещения предмета и активного транспорта через границу чанка, а также fault-injection и
+Фаза 0 остаётся открытой: browser cold-reload checkpoint покрыт `npm run qa:game-recovery`,
+но нужно пройти границу чанка реальным игровым движением и проверить активный транспорт/предметы
+после streaming unload/reload. Также остаются fault-injection во время IndexedDB-записи и
 согласованное поведение двух вкладок/одновременной записи. Не считать наличие checkpoint-слота
 само по себе доказательством полного восстановления мира.
