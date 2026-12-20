@@ -191,7 +191,12 @@ export function LevelEditorApp() {
           <header className="window-titlebar"><span className="window-title">История / привязка</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть" aria-expanded="true">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content">
             <div className="actions"><button id="undo">↶ Отменить</button><button id="redo">↷ Повторить</button></div>
-            <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 9 }}><input id="snap-toggle" type="checkbox" defaultChecked style={{ width: 'auto' }} /> Сетка: 0,25 м · угол: 15°</label>
+            <div className="transform-preferences">
+              <label className="small transform-snap-toggle"><input id="snap-toggle" type="checkbox" defaultChecked /> Привязка к сетке</label>
+              <button id="transform-space" type="button" aria-pressed="false" title="Переключить локальные и мировые оси">Локальные оси</button>
+              <label className="small">Шаг позиции<select id="snap-translation-step" aria-label="Шаг привязки позиции" defaultValue="0.25"><option value="0.1">0,1 м</option><option value="0.25">0,25 м</option><option value="0.5">0,5 м</option><option value="1">1 м</option></select></label>
+              <label className="small">Шаг поворота<select id="snap-rotation-step" aria-label="Шаг привязки поворота" defaultValue="15"><option value="5">5°</option><option value="15">15°</option><option value="30">30°</option><option value="45">45°</option></select></label>
+            </div>
             <div className="small" style={{ marginTop: 8 }}>Ctrl/Cmd+S сохранить · Ctrl/Cmd+D дублировать · Delete удалить · W/E/R — трансформ · F — фокус · Home — весь уровень</div>
           </div>
         </section>

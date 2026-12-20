@@ -134,13 +134,29 @@ orbit.dampingFactor = 0.08
 const transform = new TransformControls(camera, renderer.domElement)
 transform.setSize(0.8)
 const snapToggle = document.querySelector<HTMLInputElement>('#snap-toggle')!
+const translationSnapStep = document.querySelector<HTMLSelectElement>('#snap-translation-step')!
+const rotationSnapStep = document.querySelector<HTMLSelectElement>('#snap-rotation-step')!
+const transformSpaceToggle = document.querySelector<HTMLButtonElement>('#transform-space')!
+let transformSpace: 'local' | 'world' = 'local'
 const applySnap = () => {
-  transform.setTranslationSnap(snapToggle.checked ? 0.25 : null)
-  transform.setRotationSnap(snapToggle.checked ? Math.PI / 12 : null)
+  transform.setTranslationSnap(snapToggle.checked ? Number(translationSnapStep.value) : null)
+  transform.setRotationSnap(snapToggle.checked ? THREE.MathUtils.degToRad(Number(rotationSnapStep.value)) : null)
   transform.setScaleSnap(snapToggle.checked ? 0.1 : null)
 }
+const applyTransformSpace = () => {
+  transform.setSpace(transformSpace)
+  transformSpaceToggle.textContent = transformSpace === 'local' ? 'Локальные оси' : 'Мировые оси'
+  transformSpaceToggle.setAttribute('aria-pressed', String(transformSpace === 'world'))
+}
 snapToggle.addEventListener('change', applySnap)
+translationSnapStep.addEventListener('change', applySnap)
+rotationSnapStep.addEventListener('change', applySnap)
+transformSpaceToggle.addEventListener('click', () => {
+  transformSpace = transformSpace === 'local' ? 'world' : 'local'
+  applyTransformSpace()
+})
 applySnap()
+applyTransformSpace()
 scene.add(transform.getHelper())
 transform.addEventListener('dragging-changed', (event) => { orbit.enabled = !event.value })
 const grid = new THREE.GridHelper(100, 100, '#8e9165', '#424d47')
