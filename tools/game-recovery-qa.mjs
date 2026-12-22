@@ -545,7 +545,14 @@ try {
   // Closing the tab that owns the fallback lock must release it so the other tab can finish its save.
   const closeSlot = 'qa:tab-close-lock-release'
   await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), closeSlot)
-  await page.evaluate(async (slot) => {
+  const closeLockOwner = await browser.newPage()
+  await closeLockOwner.setRequestInterception(true)
+  closeLockOwner.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+    else request.continue().catch(() => {})
+  })
+  await closeLockOwner.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await closeLockOwner.evaluate(async (slot) => {
     let announceLock
     const acquired = new Promise((resolve) => { announceLock = resolve })
     window.__qaHeldLockTask = navigator.locks.request(`archon-save:${slot}`, async () => {
@@ -572,7 +579,7 @@ try {
   }, closeSlot)
   assert.equal(queuedBehindTabLock.waiting, true, `the localStorage write should queue behind the first tab lock: ${JSON.stringify(queuedBehindTabLock)}`)
   assert.ok(queuedBehindTabLock.lockState.pending.some((lock) => lock.name === `archon-save:${closeSlot}`), 'the second tab should be pending on the fallback lock')
-  await page.close()
+  await closeLockOwner.close()
   const afterOwnerClosed = await peer.evaluate(async () => {
     await window.__qaPendingSave
     return (await (await import('/src/engine/saves.ts')).readSave('qa:tab-close-lock-release'))?.data.hp
@@ -642,11 +649,98 @@ try {
     Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })
     ;(await import('/src/engine/saves/storage.ts')).resetDbConnection()
   }, deleteRaceSlot)
+  await page.evaluate(async () => {
+    Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })
+    ;(await import('/src/engine/saves/storage.ts')).resetDbConnection()
+  })
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot), null)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), closeSlot), null)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), deleteRaceSlot), null)
+
+  // Closing the gameplay writer during a lock-blocked save must preserve its live snapshot via pagehide emergency recovery.
+  await page.evaluate(() => document.querySelector('.title-menu button').click())
+  await page.waitForFunction(() => localStorage.getItem('archon.game.recovery.active.v1') === 'true' && window.__archon?.G().screen === 'game', { timeout: 60_000 })
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await peer.evaluate(async () => {
+    const { deleteSave } = await import('/src/engine/saves.ts')
+    await deleteSave('recovery')
+  })
+  await page.evaluate(() => { window.__archon.G().flags.qa_writer_close_recovery = true })
+  await peer.evaluate(async () => {
+    let announceLock
+    const acquired = new Promise((resolve) => { announceLock = resolve })
+    window.__qaWriterCloseLockTask = navigator.locks.request('archon-save:recovery', async () => {
+      announceLock()
+      await new Promise((resolve) => { window.__qaReleaseWriterCloseLock = resolve })
+    })
+    await acquired
+  })
+  const closeWriterSave = await page.evaluate(async () => {
+    const databasePrototype = IDBDatabase.prototype
+    const originalTransaction = databasePrototype.transaction
+    window.__qaAbortClosingSave = true
+    window.__qaClosingSaveAbortObserved = false
+    const abortObserved = new Promise((resolve) => { window.__qaResolveClosingSaveAbort = resolve })
+    databasePrototype.transaction = function (...args) {
+      const transaction = originalTransaction.apply(this, args)
+      if (window.__qaAbortClosingSave && args[1] === 'readwrite') {
+        window.__qaAbortClosingSave = false
+        transaction.addEventListener('abort', () => {
+          window.__qaClosingSaveAbortObserved = true
+          window.__qaResolveClosingSaveAbort()
+        }, { once: true })
+        queueMicrotask(() => {
+          try { transaction.abort() } catch { /* already completed or aborted */ }
+        })
+      }
+      return transaction
+    }
+    window.__qaClosingSaveSettled = false
+    window.__qaClosingSave = window.__archon.engine.saveGame('recovery').then(
+      (result) => { window.__qaClosingSaveSettled = true; window.__qaClosingSaveResult = result },
+      (error) => { window.__qaClosingSaveSettled = true; window.__qaClosingSaveError = String(error) },
+    )
+    await abortObserved
+    databasePrototype.transaction = originalTransaction
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return {
+      abortObserved: window.__qaClosingSaveAbortObserved,
+      savePending: !window.__qaClosingSaveSettled,
+      error: window.__qaClosingSaveError ?? null,
+      lockState: await navigator.locks.query(),
+    }
+  })
+  assert.equal(closeWriterSave.abortObserved, true, 'writer-close scenario must abort its actual IndexedDB transaction')
+  assert.equal(closeWriterSave.savePending, true, 'writer save must still be waiting on the other tab lock')
+  assert.equal(closeWriterSave.error, null)
+  assert.ok(closeWriterSave.lockState.pending.some((lock) => lock.name === 'archon-save:recovery'), 'writer save must be blocked before the writer tab closes')
+  await page.close()
+  const afterWriterClosed = await peer.evaluate(async () => {
+    const { readSave } = await import('/src/engine/saves.ts')
+    const { readEmergencyGameSave, isGameRecoveryActive } = await import('/src/engine/saves/session-recovery.ts')
+    const recovered = await readSave('recovery')
+    return {
+      hp: recovered?.data.hp,
+      flag: recovered?.data.flags?.qa_writer_close_recovery,
+      restoredFromEmergency: recovered?.restoredFromEmergency === true,
+      emergencyPresent: !!readEmergencyGameSave(),
+      sessionStillMarkedActive: isGameRecoveryActive(),
+    }
+  })
+  assert.equal(afterWriterClosed.flag, true, `pagehide should preserve the live writer snapshot: ${JSON.stringify(afterWriterClosed)}`)
+  assert.equal(afterWriterClosed.restoredFromEmergency, true, 'closing writer tab should recover from its synchronous emergency checkpoint')
+  assert.equal(afterWriterClosed.emergencyPresent, true)
+  assert.equal(afterWriterClosed.sessionStillMarkedActive, true, 'an unintentional tab close must retain the active-session marker')
+  await peer.evaluate(async () => {
+    window.__qaReleaseWriterCloseLock()
+    await window.__qaWriterCloseLockTask
+    const { deleteSave } = await import('/src/engine/saves.ts')
+    const { setGameRecoveryActive } = await import('/src/engine/saves/session-recovery.ts')
+    await deleteSave('recovery')
+    setGameRecoveryActive(false)
+  })
   await peer.close()
-  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery, IDB/localStorage two-tab races, and title return')
+  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery after writer close, IDB/localStorage races, and title return')
 } finally {
   await browser.close()
 }
