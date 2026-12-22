@@ -98,6 +98,13 @@ function writeLocal(rec: any): void {
   globalThis.localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
 }
 
+async function withLocalSaveLock<T>(slot: string, action: () => T): Promise<T> {
+  const owner = slot.endsWith('_bak') ? slot.slice(0, -4) : slot
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  if (locks) return locks.request(`archon-save:${owner}`, action)
+  return action()
+}
+
 function localGet(slot: string): any | null {
   try {
     const raw = globalThis.localStorage?.getItem('archon.save.' + slot)
@@ -173,17 +180,19 @@ export async function rawPut(rec: any): Promise<void> {
     if (isQuotaError(idbErr)) {
       // Пробуем резервный localStorage, но при переполнении явно сигнализируем SaveQuotaError
       try {
-        if (typeof rec?.slot === 'string' && !rec.slot.endsWith('_bak')) {
-          localStorage.removeItem('archon.save.' + rec.slot + '_bak')
-        }
-        writeLocal(rec)
+        await withLocalSaveLock(rec.slot, () => {
+          if (typeof rec?.slot === 'string' && !rec.slot.endsWith('_bak')) {
+            localStorage.removeItem('archon.save.' + rec.slot + '_bak')
+          }
+          writeLocal(rec)
+        })
         return
       } catch {
         throw new SaveQuotaError()
       }
     }
     try {
-      writeLocal(rec)
+      await withLocalSaveLock(rec.slot, () => writeLocal(rec))
     } catch (lsErr) {
       if (isQuotaError(lsErr)) throw new SaveQuotaError()
       throw lsErr

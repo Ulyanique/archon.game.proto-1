@@ -342,10 +342,12 @@ try {
     await (await import('/src/engine/saves.ts')).deleteSave(slot)
     window.__qaOriginalIndexedDb = window.indexedDB
     Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true })
+    ;(await import('/src/engine/saves/storage.ts')).resetDbConnection()
   }, fallbackSlot)
-  await peer.evaluate(() => {
+  await peer.evaluate(async () => {
     window.__qaOriginalIndexedDb = window.indexedDB
     Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true })
+    ;(await import('/src/engine/saves/storage.ts')).resetDbConnection()
   })
   const [fallbackWriterA, fallbackWriterB] = await Promise.all([
     page.evaluate(async ({ slot, ts }) => {
@@ -374,12 +376,78 @@ try {
   ])
   assert.equal(fallbackReadA?.data.hp, 502, 'localStorage fallback should retain the newer cross-tab checkpoint')
   assert.equal(fallbackReadB?.data.hp, 502, 'both tabs should observe the latest localStorage fallback')
-  await page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), fallbackSlot)
+
+  const fallbackEqualTimestamp = raceTime + 6
   await Promise.all([
-    page.evaluate(() => Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })),
-    peer.evaluate(() => Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })),
+    page.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 8 }, hp: 503 }, 'local fallback A · collision')
+      Date.now = realNow
+      await pending
+    }, { slot: fallbackSlot, ts: fallbackEqualTimestamp }),
+    peer.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 9 }, hp: 504 }, 'local fallback B · collision')
+      Date.now = realNow
+      await pending
+    }, { slot: fallbackSlot, ts: fallbackEqualTimestamp }),
   ])
+  const [fallbackEqualReadA, fallbackEqualReadB] = await Promise.all([
+    page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot),
+    peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot),
+  ])
+  assert.ok([503, 504].includes(fallbackEqualReadA?.data.hp), 'one valid equal-timestamp local fallback should win')
+  assert.equal(fallbackEqualReadA?.data.hp, fallbackEqualReadB?.data.hp, 'both tabs should observe the same local fallback winner')
+
+  // Closing the tab that owns the fallback lock must release it so the other tab can finish its save.
+  const closeSlot = 'qa:tab-close-lock-release'
+  await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), closeSlot)
+  await page.evaluate(async (slot) => {
+    let announceLock
+    const acquired = new Promise((resolve) => { announceLock = resolve })
+    window.__qaHeldLockTask = navigator.locks.request(`archon-save:${slot}`, async () => {
+      announceLock()
+      await new Promise((resolve) => { window.__qaReleaseLock = resolve })
+    })
+    await acquired
+  }, closeSlot)
+  const queuedBehindTabLock = await peer.evaluate(async (slot) => {
+    const [{ rawPut }, { fnv }, { SAVE_VERSION }] = await Promise.all([
+      import('/src/engine/saves/storage.ts'),
+      import('/src/engine/saves/checksum.ts'),
+      import('/src/engine/saves/types.ts'),
+    ])
+    const json = JSON.stringify({ character: { level: 4 }, hp: 601, v: SAVE_VERSION })
+    const record = { slot, json, sum: fnv(json), ts: Date.now() + 1, label: 'Save waiting on another tab lock', level: 4 }
+    window.__qaSaveSettled = false
+    window.__qaPendingSave = rawPut(record).then(
+      () => { window.__qaSaveSettled = true },
+      (error) => { window.__qaSaveSettled = true; window.__qaSaveError = String(error) },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return { waiting: !window.__qaSaveSettled, lockState: await navigator.locks.query() }
+  }, closeSlot)
+  assert.equal(queuedBehindTabLock.waiting, true, `the localStorage write should queue behind the first tab lock: ${JSON.stringify(queuedBehindTabLock)}`)
+  assert.ok(queuedBehindTabLock.lockState.pending.some((lock) => lock.name === `archon-save:${closeSlot}`), 'the second tab should be pending on the fallback lock')
+  await page.close()
+  const afterOwnerClosed = await peer.evaluate(async () => {
+    await window.__qaPendingSave
+    return (await (await import('/src/engine/saves.ts')).readSave('qa:tab-close-lock-release'))?.data.hp
+  })
+  assert.equal(afterOwnerClosed, 601, 'closing a lock-owning tab should release and complete the waiting fallback write')
+  await peer.evaluate(async (slot) => {
+    const { deleteSave } = await import('/src/engine/saves.ts')
+    await deleteSave(slot)
+    await deleteSave('qa:two-tab-local-fallback')
+    Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })
+    ;(await import('/src/engine/saves/storage.ts')).resetDbConnection()
+  }, closeSlot)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot), null)
+  assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), closeSlot), null)
   await peer.close()
   console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery, IDB/localStorage two-tab races, and title return')
 } finally {
