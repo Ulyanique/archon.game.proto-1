@@ -52,12 +52,30 @@ try {
   page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
   await page.goto(editorUrl, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.waitForFunction((modelName) => [...document.querySelectorAll('#saved-models option')].some((option) => option.value === modelName), { timeout: 120_000 }, name)
+  const browseControls = await page.evaluate(() => ({
+    libraryDisplay: getComputedStyle(document.querySelector('#model-library-controls')).display,
+    authoringDisplay: getComputedStyle(document.querySelector('#model-authoring-controls')).display,
+    previewWidth: document.querySelector('#preview-model').getBoundingClientRect().width,
+    previewRowWidth: document.querySelector('.asset-browser-actions').getBoundingClientRect().width,
+    newModelWidth: document.querySelector('#new-model-assembly').getBoundingClientRect().width,
+    libraryRowWidth: document.querySelector('#model-library-controls').getBoundingClientRect().width,
+  }))
+  assert.notEqual(browseControls.libraryDisplay, 'none', 'the saved-model picker is visible in browse mode')
+  assert.equal(browseControls.authoringDisplay, 'none', 'the hidden authoring form stays hidden in browse mode')
+  assert.ok(browseControls.previewWidth < browseControls.previewRowWidth / 2, `preview action stays compact: ${JSON.stringify(browseControls)}`)
+  assert.ok(browseControls.newModelWidth < browseControls.libraryRowWidth / 2, `new assembly action stays compact: ${JSON.stringify(browseControls)}`)
   await page.select('#saved-models', name)
   await page.click('#open-model-assembly')
   await page.waitForFunction(() => {
     const button = document.querySelector('#source-patch-review-button')
     return !!button && !button.hidden
   }, { timeout: 120_000 })
+  const authoringControls = await page.evaluate(() => ({
+    libraryDisplay: getComputedStyle(document.querySelector('#model-library-controls')).display,
+    authoringDisplay: getComputedStyle(document.querySelector('#model-authoring-controls')).display,
+  }))
+  assert.equal(authoringControls.libraryDisplay, 'none', 'the saved-model picker is hidden while authoring')
+  assert.notEqual(authoringControls.authoringDisplay, 'none', 'save and return controls are visible while authoring')
   await page.click('#source-patch-review-button')
   await page.waitForFunction(() => document.querySelector('#source-patch-review-dialog')?.open === true)
 
@@ -82,10 +100,13 @@ try {
   assert.match(resolvedReview, /Current needle edit · speedometer-needle/, 'the unmodified current override remains bound after remapping its collision')
   assert.match(resolvedReview, /body-shell/)
   await page.click('#source-patch-review-done')
+  await page.waitForFunction(() => document.querySelector('#source-patch-review-dialog')?.open === false)
 
-  const saveResponse = page.waitForResponse((response) => response.url().endsWith('/__level-editor/api/save-model') && response.request().method() === 'POST', { timeout: 60_000 })
-  await page.click('#save-model-assembly')
-  assert.equal((await saveResponse).status(), 200, 'the reviewed model save request succeeds')
+  const saveResponse = page.waitForResponse((response) => response.url().endsWith('/__level-editor/api/save-model') && response.request().method() === 'POST', { timeout: 15_000 }).catch(() => null)
+  await page.$eval('#save-model-assembly', (button) => button.click())
+  const response = await saveResponse
+  assert.ok(response, `save request was not sent; status=${await page.$eval('#save-state', (node) => node.textContent ?? '')}; page errors=${pageErrors.join('; ')}`)
+  assert.equal(response.status(), 200, 'the reviewed model save request succeeds')
   const saved = await fetch(`${origin}/__level-editor/api/model?name=${encodeURIComponent(name)}`).then((response) => response.json())
   assert.equal(saved.document.source.revision, 2, 'saving the reviewed model persists the current source revision')
   assert.equal(saved.document.parts[0]?.runtimeComponent, 'lighting', 'the explicitly chosen component mapping is persisted')
@@ -100,7 +121,7 @@ try {
   assert.equal(restored.document.parts[2]?.runtimeComponent, 'speed-needle', 'restoring backup returns the original pre-migration anchor')
   assert.equal(restored.document.parts[3]?.runtimeComponent, 'speedometer-needle', 'backup also restores the pre-existing override that caused the migration collision')
   assert.deepEqual(pageErrors, [], `browser page errors: ${pageErrors.join('; ')}`)
-  console.log('SOURCE PATCH BROWSER QA OK: transform/appearance diff, rename collision resolution, explicit remap, revision save, reversible backup')
+  console.log('SOURCE PATCH BROWSER QA OK: compact browser controls, transform/appearance diff, rename collision resolution, explicit remap, revision save, reversible backup')
 } finally {
   await browser.close().catch(() => {})
   await rm(file, { force: true })
