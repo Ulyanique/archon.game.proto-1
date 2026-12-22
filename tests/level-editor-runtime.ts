@@ -142,6 +142,22 @@ assert.equal(physics.raycast(new THREE.Vector3(20, 6, 20), new THREE.Vector3(0, 
 disposeLevelScene(scene, physics, built)
 assert.equal(scene.getObjectByName('editor-level:runtime-test'), undefined)
 assert.equal(physics.raycast(new THREE.Vector3(0, 2, 0), new THREE.Vector3(0, -1, 0), 4), null, 'scene cleanup removes physics colliders')
+const cornerPhysics = await Physics.create()
+const cornerScene = new THREE.Scene()
+const cornerDocument: LevelDocument = {
+  version: 1, name: 'wall-corner-test', spawn: [0, 0, 0],
+  objects: [
+    { id: 'corner-horizontal', name: 'Corner horizontal', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [] } },
+    { id: 'corner-perpendicular', name: 'Corner perpendicular', model: 'box', position: [2, 1.5, 1], rotation: [0, -Math.PI / 2, 0], scale: [2, 3, 0.2], wall: { version: 1, openings: [] } },
+  ],
+}
+const cornerBuilt = buildLevelScene(cornerDocument, cornerScene, cornerPhysics)
+cornerPhysics.step()
+const cornerPoint = new THREE.Vector3(2.05, 1.5, -0.05)
+const cornerMeshRay = new THREE.Raycaster(new THREE.Vector3(2.05, 4, -0.05), new THREE.Vector3(0, -1, 0), 0, 4)
+assert.ok(cornerMeshRay.intersectObject(cornerBuilt.root, true).length > 0, 'runtime wall meshes close a right-angle corner gap')
+assert.ok(cornerPhysics.raycast(cornerPoint.clone().add(new THREE.Vector3(0, 2, 0)), new THREE.Vector3(0, -1, 0), 4), 'runtime wall colliders close the same corner gap')
+disposeLevelScene(cornerScene, cornerPhysics, cornerBuilt)
 const sourceBuggy: LevelDocument = {
   version: 1, name: 'source-buggy-test', spawn: [0, 0, 0],
   objects: [{ id: 'buggy', name: 'Editable buggy', model: 'box', position: [2, 0, 3], rotation: [0, 0, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'buggy-custom', source: { id: 'vehicle:buggy' }, parts: [
