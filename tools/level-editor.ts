@@ -2681,7 +2681,7 @@ async function saveModelAssembly(): Promise<boolean> {
   modelAuthoringName = name
   documentState.name = name
   try {
-    const result = await api<{ saved: string; path: string }>('/__level-editor/api/save-model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: model }) })
+    const result = await api<{ saved: string; path: string; backup?: string }>('/__level-editor/api/save-model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: model }) })
     dirty = false
     const savedAssembly = JSON.parse(JSON.stringify(model)) as ModelDocument
     const linkedLevel = modelAuthoringSnapshot?.document
@@ -2693,11 +2693,12 @@ async function saveModelAssembly(): Promise<boolean> {
       if (oldRoot) { disposeTree(oldRoot); modelAuthoringSnapshot!.roots.set(instance.id, createVisual(instance)) }
       updatedInstances++
     }
-    if (updatedInstances && modelAuthoringSnapshot) { modelAuthoringSnapshot.dirty = true; modelAuthoringOriginalName = name }
+    if (updatedInstances && modelAuthoringSnapshot) modelAuthoringSnapshot.dirty = true
+    modelAuthoringOriginalName = name
     document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${name}`
     selectedAsset = `assembly:${name}`
     await refreshModelList(name)
-    setStatus(`Модель сохранена · ${result.path}`)
+    setStatus(`Модель сохранена · ${result.path}${result.backup ? ` · предыдущая версия: ${result.backup}` : ''}`)
     scheduleEditorRecoverySave()
     return true
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения модели', true); return false }
@@ -2777,14 +2778,36 @@ async function restoreEditorRecovery(snapshot: EditorRecoverySnapshot) {
     setStatus(`Восстановлено · ${snapshot.mode === 'model' ? `модель ${snapshot.workingName}` : `уровень ${snapshot.workingName}`}${snapshot.dirty || snapshot.levelDirty ? ' · есть несохранённые изменения' : ''}`)
   } finally { recoveryRestoring = false }
 }
+async function restorePreviousVersion() {
+  const restoringModel = modelAuthoringActive
+  const name = restoringModel ? modelAuthoringOriginalName : activeLevelName
+  if (!name) { setStatus('Нет сохранённого документа для восстановления', true); return }
+  const kind = restoringModel ? 'составную модель' : 'уровень'
+  if (!window.confirm(`Восстановить предыдущую сохранённую версию: ${kind} «${name}»? Текущая версия станет новой резервной копией, несохранённые изменения будут отброшены.`)) return
+  const endpoint = restoringModel ? 'restore-model-backup' : 'restore-level-backup'
+  try {
+    const result = await api<{ restored: string; path: string }>(`/__level-editor/api/${endpoint}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+    })
+    if (restoringModel) closeModelAuthoring(true)
+    else {
+      if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
+      dirty = false
+    }
+    setStatus(`Резервная копия восстановлена · ${result.path}`)
+    if (restoringModel) await loadModelAssembly(name)
+    else { levelSelect.value = name; await loadLevel(name) }
+  } catch (error) { setStatus(error instanceof Error ? error.message : 'Не удалось восстановить резервную копию', true) }
+}
+
 async function saveLevel(): Promise<boolean> {
   if (modelAuthoringActive) return saveModelAssembly()
   const name = levelName.value.trim()
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { setStatus('Имя файла: латиница, цифры, _ или -', true); return false }
   documentState.name = name
   try {
-    const result = await api<{ saved: string; path: string }>('/__level-editor/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
-    dirty = false; activeLevelName = name; setStatus(`Сохранено в ${result.path}`); await refreshLevelList(name); scheduleEditorRecoverySave(); return true
+    const result = await api<{ saved: string; path: string; backup?: string }>('/__level-editor/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
+    dirty = false; activeLevelName = name; setStatus(`Сохранено в ${result.path}${result.backup ? ` · предыдущая версия: ${result.backup}` : ''}`); await refreshLevelList(name); scheduleEditorRecoverySave(); return true
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true); return false }
 }
 
@@ -2861,6 +2884,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   else if (command === 'focus') focusSelected()
   else if (command === 'frame') frameLevel()
   else if (command === 'save') void saveLevel()
+  else if (command === 'restore-backup') void restorePreviousVersion()
   else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
   else if (command === 'exit-editor') exitWorkbench()
   else if (command === 'reset-layout') window.dispatchEvent(new CustomEvent('archon-reset-workspace'))

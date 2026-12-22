@@ -58,7 +58,7 @@
 ### Проверки
 
 - `npm run typecheck`
-- `npm run test:level-editor`: проверяет схемы и runtime, включая совместимость procedural-model patches; удалённые/неоднозначные component anchors сохраняются в документе, дают явный конфликт preview вместо потери данных или случайного применения к другому компоненту
+- `npm run test:level-editor`: проверяет схемы и runtime, включая совместимость procedural-model patches; удалённые/неоднозначные component anchors сохраняются в документе, дают явный конфликт preview вместо потери данных или случайного применения к другому компоненту; repository API атомарно ротирует прежние level/model JSON в `.bak` и валидирует обратимое восстановление
 - `npm run test:engine` (включая game-session recovery, checksum и backup fallback)
 - `npm run test:p2`: регрессия IndexedDB/localStorage, инъекция abort, выбор самой новой целой
   fallback-записи, защита от устаревших/equal-timestamp IDB writes, localStorage-only монотонные

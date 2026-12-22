@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
@@ -7,6 +8,62 @@ import { isModelDocument } from '../src/engine/level-editor/model-document'
 
 const API = '/__level-editor/api/'
 const validName = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value)
+const writeQueues = new Map<string, Promise<void>>()
+
+async function atomicWrite(target: string, contents: string) {
+  const temporary = `${target}.${randomUUID()}.tmp`
+  try {
+    await fs.writeFile(temporary, contents, 'utf8')
+    await fs.rename(temporary, target)
+  } finally {
+    await fs.unlink(temporary).catch(() => {})
+  }
+}
+
+async function withTargetWriteLock<T>(target: string, operation: () => Promise<T>): Promise<T> {
+  const previous = writeQueues.get(target) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const tail = previous.catch(() => {}).then(() => gate)
+  writeQueues.set(target, tail)
+  await previous.catch(() => {})
+  try { return await operation() }
+  finally {
+    release()
+    if (writeQueues.get(target) === tail) writeQueues.delete(target)
+  }
+}
+
+/** Called only while holding the target lock: rotate the previous document before replacement. */
+async function replaceDocumentWithBackupUnlocked(target: string, contents: string) {
+  const oldContents = await fs.readFile(target, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (oldContents !== null) await atomicWrite(`${target}.bak`, oldContents)
+  await atomicWrite(target, contents)
+  return oldContents !== null
+}
+
+async function writeDocumentWithBackup(target: string, contents: string) {
+  return withTargetWriteLock(target, () => replaceDocumentWithBackupUnlocked(target, contents))
+}
+
+async function restoreDocumentBackup(target: string, isValid: (document: unknown) => boolean) {
+  return withTargetWriteLock(target, async () => {
+    const backup = `${target}.bak`
+    const contents = await fs.readFile(backup, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return { state: 'missing' as const }
+      throw error
+    })
+    if (typeof contents !== 'string') return contents
+    let document: unknown
+    try { document = JSON.parse(contents) } catch { return { state: 'invalid-json' as const } }
+    if (!isValid(document)) return { state: 'invalid-document' as const }
+    const hadPrevious = await replaceDocumentWithBackupUnlocked(target, contents.endsWith('\n') ? contents : `${contents}\n`)
+    return { state: 'restored' as const, hadPrevious }
+  })
+}
 
 type Next = (error?: Error) => void
 type StorageMiddleware = (req: IncomingMessage, res: ServerResponse, next: Next) => void
@@ -47,17 +104,25 @@ function createStorageMiddleware(repositoryRoot: string): StorageMiddleware {
         const contents = await fs.readFile(file, 'utf8').catch(() => null)
         if (contents === null) return json(res, 404, { error: 'Level not found' })
         const document: unknown = JSON.parse(contents)
-        if (!isLevelDocument(document)) return json(res, 500, { error: 'Stored level has an invalid format' })
+        if (!isLevelDocument(document) || document.name !== name) return json(res, 500, { error: 'Stored level has an invalid format' })
         return json(res, 200, { document })
+      }
+      if (req.method === 'POST' && url.pathname === `${API}restore-level-backup`) {
+        const body = await readBody(req)
+        if (!body || !validName(body.name)) return json(res, 400, { error: 'Invalid level name' })
+        const target = path.join(levelDir, `${body.name}.json`)
+        const result = await restoreDocumentBackup(target, (document) => isLevelDocument(document) && document.name === body.name)
+        if (result.state === 'missing') return json(res, 404, { error: 'Level backup not found' })
+        if (result.state === 'invalid-json') return json(res, 409, { error: 'Level backup is not valid JSON' })
+        if (result.state === 'invalid-document') return json(res, 409, { error: 'Level backup has an invalid format' })
+        return json(res, 200, { restored: body.name, path: path.relative(repositoryRoot, target), ...(result.hadPrevious ? { backup: path.relative(repositoryRoot, `${target}.bak`) } : {}) })
       }
       if (req.method === 'POST' && url.pathname === `${API}save`) {
         const body = await readBody(req)
-        if (!body || !validName(body.name) || !isLevelDocument(body.document)) return json(res, 400, { error: 'Invalid level document or file name' })
+        if (!body || !validName(body.name) || !isLevelDocument(body.document) || body.document.name !== body.name) return json(res, 400, { error: 'Invalid level document or file name' })
         const target = path.join(levelDir, `${body.name}.json`)
-        const temporary = `${target}.tmp`
-        await fs.writeFile(temporary, `${JSON.stringify(body.document, null, 2)}\n`, 'utf8')
-        await fs.rename(temporary, target)
-        return json(res, 200, { saved: body.name, path: path.relative(repositoryRoot, target) })
+        const hadPrevious = await writeDocumentWithBackup(target, `${JSON.stringify(body.document, null, 2)}\n`)
+        return json(res, 200, { saved: body.name, path: path.relative(repositoryRoot, target), ...(hadPrevious ? { backup: path.relative(repositoryRoot, `${target}.bak`) } : {}) })
       }
       if (req.method === 'GET' && url.pathname === `${API}models`) {
         const names = (await fs.readdir(modelDir)).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5)).sort()
@@ -73,14 +138,22 @@ function createStorageMiddleware(repositoryRoot: string): StorageMiddleware {
         if (!isModelDocument(document)) return json(res, 500, { error: 'Stored model has an invalid format' })
         return json(res, 200, { document })
       }
+      if (req.method === 'POST' && url.pathname === `${API}restore-model-backup`) {
+        const body = await readBody(req)
+        if (!body || !validName(body.name)) return json(res, 400, { error: 'Invalid model name' })
+        const target = path.join(modelDir, `${body.name}.json`)
+        const result = await restoreDocumentBackup(target, (document) => isModelDocument(document) && document.name === body.name)
+        if (result.state === 'missing') return json(res, 404, { error: 'Model backup not found' })
+        if (result.state === 'invalid-json') return json(res, 409, { error: 'Model backup is not valid JSON' })
+        if (result.state === 'invalid-document') return json(res, 409, { error: 'Model backup has an invalid format' })
+        return json(res, 200, { restored: body.name, path: path.relative(repositoryRoot, target), ...(result.hadPrevious ? { backup: path.relative(repositoryRoot, `${target}.bak`) } : {}) })
+      }
       if (req.method === 'POST' && url.pathname === `${API}save-model`) {
         const body = await readBody(req)
         if (!body || !validName(body.name) || !isModelDocument(body.document) || body.document.name !== body.name) return json(res, 400, { error: 'Invalid model document or file name' })
         const target = path.join(modelDir, `${body.name}.json`)
-        const temporary = `${target}.tmp`
-        await fs.writeFile(temporary, `${JSON.stringify(body.document, null, 2)}\n`, 'utf8')
-        await fs.rename(temporary, target)
-        return json(res, 200, { saved: body.name, path: path.relative(repositoryRoot, target) })
+        const hadPrevious = await writeDocumentWithBackup(target, `${JSON.stringify(body.document, null, 2)}\n`)
+        return json(res, 200, { saved: body.name, path: path.relative(repositoryRoot, target), ...(hadPrevious ? { backup: path.relative(repositoryRoot, `${target}.bak`) } : {}) })
       }
       return json(res, 404, { error: 'Unknown level editor endpoint' })
     } catch (error) {

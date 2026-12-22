@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { levelEditorApiPlugin } from '../tools/level-editor-api'
@@ -35,11 +35,41 @@ try {
   const loaded = await fetch(`${api}/model?name=test-assembly`).then((response) => response.json()) as { document: typeof model }
   assert.deepEqual(loaded.document, model)
   assert.equal((await readFile(join(root, 'assets/models/editor/test-assembly.json'), 'utf8')).endsWith('\n'), true)
+  assert.equal((await fetch(`${api}/restore-model-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: model.name }) })).status, 404, 'the first save has no fabricated backup to restore')
+  const changedModel = { ...model, parts: [{ ...model.parts[0], position: [1, 0, 0] }] }
+  const updatedModel = await fetch(`${api}/save-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: model.name, document: changedModel }) })
+  assert.deepEqual(await updatedModel.json(), { saved: 'test-assembly', path: 'assets/models/editor/test-assembly.json', backup: 'assets/models/editor/test-assembly.json.bak' }, 'overwriting an existing model rotates the exact previous document to a backup')
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'assets/models/editor/test-assembly.json.bak'), 'utf8')), model)
+  const restoredModel = await fetch(`${api}/restore-model-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: model.name }) })
+  assert.deepEqual(await restoredModel.json(), { restored: 'test-assembly', path: 'assets/models/editor/test-assembly.json', backup: 'assets/models/editor/test-assembly.json.bak' })
+  const restoredModelDoc = await fetch(`${api}/model?name=test-assembly`).then((response) => response.json()) as { document: typeof model }
+  assert.deepEqual(restoredModelDoc.document, model, 'restoring a backup atomically recovers the previous authored model')
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'assets/models/editor/test-assembly.json.bak'), 'utf8')), changedModel, 'restore rotates the replaced version into backup so recovery is reversible')
+  const concurrentModels = [4, 5].map((x) => ({ ...model, parts: [{ ...model.parts[0], position: [x, 0, 0] }] }))
+  const concurrentResponses = await Promise.all(concurrentModels.map((document) => fetch(`${api}/save-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: model.name, document }) })))
+  assert.ok(concurrentResponses.every((response) => response.status === 200), 'concurrent saves to one target both complete successfully')
+  const concurrentLive = JSON.parse(await readFile(join(root, 'assets/models/editor/test-assembly.json'), 'utf8')) as typeof model
+  const concurrentBackup = JSON.parse(await readFile(join(root, 'assets/models/editor/test-assembly.json.bak'), 'utf8')) as typeof model
+  assert.deepEqual(new Set([concurrentLive.parts[0].position[0], concurrentBackup.parts[0].position[0]]), new Set([4, 5]), 'same-target saves serialize so primary and backup remain distinct complete writes')
+  await writeFile(join(root, 'assets/models/editor/test-assembly.json.bak'), '{ damaged')
+  const invalidRestore = await fetch(`${api}/restore-model-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: model.name }) })
+  assert.equal(invalidRestore.status, 409, 'malformed backups are rejected before touching the current document')
+  assert.deepEqual((await fetch(`${api}/model?name=test-assembly`).then((response) => response.json()) as { document: typeof model }).document, concurrentLive)
   const level = { version: 1, name: 'assembly-playtest', spawn: [0, 0, 0], objects: [{ id: 'placed-assembly', name: 'Test assembly', model: 'box', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], assembly: { version: 1, name: model.name, parts: model.parts } }] }
   const savedLevel = await fetch(`${api}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: level.name, document: level }) })
   assert.equal(savedLevel.status, 200, 'a level with an inline model assembly passes validation and persists')
   const loadedLevel = await fetch(`${api}/level?name=assembly-playtest`).then((response) => response.json()) as { document: typeof level }
   assert.deepEqual(loadedLevel.document, level, 'a playtest level round-trips its assembly snapshot')
+  const changedLevel = structuredClone(level)
+  changedLevel.objects[0].position = [3, 0, 0]
+  const updatedLevel = await fetch(`${api}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: level.name, document: changedLevel }) })
+  assert.deepEqual(await updatedLevel.json(), { saved: level.name, path: 'levels/editor/assembly-playtest.json', backup: 'levels/editor/assembly-playtest.json.bak' })
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'levels/editor/assembly-playtest.json.bak'), 'utf8')), level)
+  const restoredLevel = await fetch(`${api}/restore-level-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: level.name }) })
+  assert.deepEqual(await restoredLevel.json(), { restored: level.name, path: 'levels/editor/assembly-playtest.json', backup: 'levels/editor/assembly-playtest.json.bak' })
+  const restoredLevelDoc = await fetch(`${api}/level?name=assembly-playtest`).then((response) => response.json()) as { document: typeof level }
+  assert.deepEqual(restoredLevelDoc.document, level, 'level backup restoration recovers the prior level document')
+  assert.equal((await fetch(`${api}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: level.name, document: { ...level, name: 'different-file' } }) })).status, 400, 'a level cannot be saved under a different document name')
   assert.equal((await fetch(`${api}/save-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '../escape', document: model }) })).status, 400)
   const behaviorModel = { ...model, parts: [{ ...model.parts[0], behavior: { kind: 'enemy', id: 'raider' } }] }
   assert.equal((await fetch(`${api}/save-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: model.name, document: behaviorModel }) })).status, 400)

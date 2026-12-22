@@ -82,6 +82,7 @@ export function LevelEditorApp() {
             <button id="load" type="button">Открыть уровень…</button>
             <div className="menu-divider" />
             <button type="button" data-command="save">Сохранить <kbd>Ctrl+S</kbd></button>
+            <button type="button" data-command="restore-backup">Восстановить предыдущую версию…</button>
             <button type="button" data-command="playtest">Тестировать уровень</button>
             <div className="menu-divider" />
             <button type="button" data-command="exit-editor">Выйти в главное меню</button>
