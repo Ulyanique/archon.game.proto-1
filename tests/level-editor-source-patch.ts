@@ -6,13 +6,16 @@ import { currentProceduralModelRevision, migrateProceduralModelPatch, Unsupporte
 
 const source = new THREE.Group()
 const body = new THREE.Group(); body.name = 'body-shell'
+const nestedSameName = new THREE.Group(); nestedSameName.name = 'body-shell'; body.add(nestedSameName)
 const wheel = new THREE.Group(); wheel.name = 'wheel:0'
 source.add(body, wheel)
 const part = (id: string, runtimeComponent?: string) => ({ id, name: id, model: 'box', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], ...(runtimeComponent ? { runtimeComponent } : {}) }) as LevelObject
-const parts = [part('body', 'body-shell'), part('custom-detail'), part('old-wheel', 'wheel:3')]
+const bodyOverride = part('body', 'body-shell'); bodyOverride.position = [0.25, 0, 0]; bodyOverride.color = '#abcdef'
+const parts = [bodyOverride, part('custom-detail'), part('old-wheel', 'wheel:3')]
 const report = inspectProceduralModelPatch(source, 'vehicle:buggy', parts)
 assert.deepEqual(report, {
   sourceId: 'vehicle:buggy', matched: ['body-shell'], added: ['custom-detail'], missing: ['wheel:3'], ambiguous: [], duplicateOverrides: [],
+  differences: [{ partId: 'body', component: 'body-shell', transform: [{ field: 'position', source: [0, 0, 0], authored: [0.25, 0, 0] }], appearance: ['color'] }],
 })
 assert.throws(() => assertProceduralModelPatchCompatible(report), (error: unknown) => {
   assert.ok(error instanceof ProceduralModelPatchConflictError)

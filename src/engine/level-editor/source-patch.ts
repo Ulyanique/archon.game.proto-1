@@ -2,6 +2,13 @@ import type * as THREE from 'three'
 import type { LevelObject } from './document'
 import type { ProceduralModelSourceId } from './model-source'
 
+export interface ProceduralModelPatchDifference {
+  partId: string
+  component: string
+  transform: Array<{ field: 'position' | 'rotation' | 'scale'; source: [number, number, number]; authored: [number, number, number] }>
+  appearance: string[]
+}
+
 export interface ProceduralModelPatchReport {
   sourceId: ProceduralModelSourceId
   matched: string[]
@@ -9,6 +16,7 @@ export interface ProceduralModelPatchReport {
   missing: string[]
   ambiguous: string[]
   duplicateOverrides: string[]
+  differences: ProceduralModelPatchDifference[]
 }
 
 /**
@@ -22,11 +30,9 @@ export function inspectProceduralModelPatch(
   parts: readonly LevelObject[],
 ): ProceduralModelPatchReport {
   const counts = new Map<string, number>()
-  sourceRoot.traverse((node) => {
-    if (node.name) counts.set(node.name, (counts.get(node.name) ?? 0) + 1)
-  })
+  for (const node of sourceRoot.children) if (node.name) counts.set(node.name, (counts.get(node.name) ?? 0) + 1)
 
-  const report: ProceduralModelPatchReport = { sourceId, matched: [], added: [], missing: [], ambiguous: [], duplicateOverrides: [] }
+  const report: ProceduralModelPatchReport = { sourceId, matched: [], added: [], missing: [], ambiguous: [], duplicateOverrides: [], differences: [] }
   const seenOverrides = new Set<string>()
   const duplicateOverrides = new Set<string>()
   for (const part of parts) {
@@ -38,9 +44,28 @@ export function inspectProceduralModelPatch(
     if (seenOverrides.has(component)) { duplicateOverrides.add(component); continue }
     seenOverrides.add(component)
     const count = counts.get(component) ?? 0
-    if (count === 1) report.matched.push(component)
-    else if (count === 0) report.missing.push(component)
-    else report.ambiguous.push(component)
+    if (count === 0) { report.missing.push(component); continue }
+    if (count > 1) { report.ambiguous.push(component); continue }
+    report.matched.push(component)
+    const source = sourceRoot.children.find((node) => node.name === component)!
+    const transform: ProceduralModelPatchDifference['transform'] = []
+    const fields = [
+      ['position', source.position.toArray(), part.position],
+      ['rotation', [source.rotation.x, source.rotation.y, source.rotation.z], part.rotation],
+      ['scale', source.scale.toArray(), part.scale],
+    ] as const
+    for (const [field, base, authored] of fields) {
+      if (base.some((value, index) => Math.abs(value - authored[index]!) > 0.0001)) {
+        transform.push({ field, source: base as [number, number, number], authored: [...authored] as [number, number, number] })
+      }
+    }
+    const appearance = [
+      ...(part.materialId ? ['shared material'] : []),
+      ...(part.color ? ['color'] : []),
+      ...(part.roughness !== undefined ? ['roughness'] : []),
+      ...(part.metalness !== undefined ? ['metalness'] : []),
+    ]
+    if (transform.length || appearance.length) report.differences.push({ partId: part.id, component, transform, appearance })
   }
   report.duplicateOverrides = [...duplicateOverrides]
   return report

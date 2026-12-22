@@ -145,7 +145,7 @@ export function LevelEditorApp() {
       <main className="workspace">
         <section id="viewport" className="viewport" aria-label="3D-вид уровня">
           <div className="canvas-help">ЛКМ — выбрать · Gizmo — редактировать · колёсико — зум · ПКМ — орбита</div>
-          <div id="model-preview-overlay" className="model-preview-overlay" hidden><span id="model-preview-name">Предпросмотр модели</span><small>ЛКМ — орбита · колесо — масштаб</small><button id="model-preview-return" type="button">Вернуться к сцене уровня</button></div>
+          <div id="model-preview-overlay" className="model-preview-overlay" hidden><span id="model-preview-name">Предпросмотр модели</span><small>ЛКМ — орбита · колесо — масштаб</small><button id="source-patch-review-button" type="button" hidden>Сверить исходник</button><button id="model-preview-return" type="button">Вернуться к сцене уровня</button></div>
         </section>
 
         <section id="panel-create" className="floating-panel" data-panel="create" aria-label="Создание модели">
@@ -229,6 +229,11 @@ export function LevelEditorApp() {
           </div>
         </section>
       </main>
+      <dialog id="source-patch-review-dialog" className="source-patch-review-dialog" aria-labelledby="source-patch-review-title">
+        <header className="source-patch-review-header"><div><h2 id="source-patch-review-title">Сверка authored patch</h2><p id="source-patch-review-summary" role="status" /></div><button id="source-patch-review-close" type="button" aria-label="Закрыть">×</button></header>
+        <div id="source-patch-review-list" className="source-patch-review-list" />
+        <footer><span>Изменения применяются локально; сохраните модель, чтобы записать миграцию. Backup создаётся автоматически.</span><button id="source-patch-review-done" type="button" className="primary">Готово</button></footer>
+      </dialog>
       <footer className="statusbar" aria-label="Информация о сцене и выделении">
         <span className="status-chip"><i className="status-dot" /> <span id="status-workspace">МОДЕЛИ</span></span>
         <span className="status-item"><b>Объект</b><span id="status-selection">ничего не выбрано</span></span>

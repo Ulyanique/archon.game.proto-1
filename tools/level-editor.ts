@@ -6,6 +6,7 @@ import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
 import { isLevelDocument, isRuntimeModelComponent, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
 import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelLogicGraph, LevelLogicNode, LevelLogicNodeType, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
 import { isModelDocument, type ModelDocument } from '../src/engine/level-editor/model-document'
+import { inspectProceduralModelPatch, type ProceduralModelPatchReport } from '../src/engine/level-editor/source-patch'
 import { currentProceduralModelRevision, migrateProceduralModelPatch } from '../src/engine/level-editor/source-patch-migrations'
 import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type TermDef, type TermEntry } from '../src/game/story'
 import { ENEMIES, ITEMS } from '../src/game/data'
@@ -197,7 +198,14 @@ let modelAuthoringName = ''
 let modelAuthoringOriginalName = ''
 let modelAuthoringSourceId: ModelDocument['source'] | undefined
 let modelAuthoringSourceRelease: (() => void) | undefined
+let modelAuthoringSourceRoot: THREE.Object3D | undefined
+let modelSourceStoredRevision = 0
+let modelSourceRenamedAnchors: Array<{ from: string; to: string }> = []
 const modelSourceComponentTemplates = new Map<string, THREE.Object3D>()
+const sourcePatchReviewButton = document.querySelector<HTMLButtonElement>('#source-patch-review-button')!
+const sourcePatchReviewDialog = document.querySelector<HTMLDialogElement>('#source-patch-review-dialog')!
+const sourcePatchReviewSummary = document.querySelector<HTMLParagraphElement>('#source-patch-review-summary')!
+const sourcePatchReviewList = document.querySelector<HTMLDivElement>('#source-patch-review-list')!
 
 type AssetBrowserItem = EditorModel | (string & {})
 const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight']
@@ -405,7 +413,111 @@ function scheduleEditorRecoverySave() {
   recoveryTimer = window.setTimeout(() => { void persistEditorRecoveryNow() }, 300)
   setRecoveryIndicator('pending', 'Изменения · сохранение черновика…')
 }
-function changed() { dirty = true; setStatus(modelAuthoringActive ? 'Есть несохранённые изменения модели' : 'Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph(); scheduleEditorRecoverySave() }
+function changed() { dirty = true; setStatus(modelAuthoringActive ? 'Есть несохранённые изменения модели' : 'Есть несохранённые изменения'); updateEditorStatus(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderBlueprintGraph(); renderSourcePatchReview(); scheduleEditorRecoverySave() }
+
+function renderSourcePatchReview() {
+  if (!modelAuthoringActive || !modelAuthoringSourceId || !modelAuthoringSourceRoot) {
+    sourcePatchReviewButton.hidden = true
+    return
+  }
+  const sourceId = modelAuthoringSourceId.id
+  const report: ProceduralModelPatchReport = inspectProceduralModelPatch(modelAuthoringSourceRoot, sourceId, documentState.objects)
+  const conflicts = new Set([...report.missing, ...report.ambiguous, ...report.duplicateOverrides])
+  const conflictCount = documentState.objects.filter((part) => part.runtimeComponent && conflicts.has(part.runtimeComponent)).length
+  sourcePatchReviewButton.hidden = false
+  sourcePatchReviewButton.textContent = `Сверить исходник · ${conflictCount ? `!${conflictCount}` : report.differences.length}`
+  sourcePatchReviewButton.setAttribute('aria-label', `Сверка исходной модели: ${report.differences.length} изменений, ${report.added.length} деталей, ${conflictCount} конфликтов`)
+  sourcePatchReviewSummary.textContent = `${sourceId} · revision ${modelSourceStoredRevision} → ${modelAuthoringSourceId.revision} · ${report.matched.length} привязок · ${report.differences.length} изменённых · ${report.added.length} добавленных · ${conflictCount} конфликтов`
+  sourcePatchReviewList.replaceChildren()
+
+  const appendSection = (title: string) => {
+    const section = document.createElement('section'); section.className = 'source-patch-review-section'
+    const heading = document.createElement('h3'); heading.textContent = title; section.append(heading)
+    sourcePatchReviewList.append(section)
+    return section
+  }
+  if (modelSourceRenamedAnchors.length) {
+    const section = appendSection('Применённые миграции')
+    for (const renamed of modelSourceRenamedAnchors) {
+      const row = document.createElement('div'); row.className = 'source-patch-review-row'
+      row.textContent = `${renamed.from} → ${renamed.to}`; section.append(row)
+    }
+  }
+  if (report.differences.length) {
+    const section = appendSection('Отличия от текущего source')
+    for (const difference of report.differences) {
+      const part = documentState.objects.find((item) => item.id === difference.partId)
+      const row = document.createElement('article'); row.className = 'source-patch-review-row'
+      const title = document.createElement('strong'); title.textContent = `${part?.name ?? difference.partId} · ${difference.component}`; row.append(title)
+      const detail = document.createElement('div'); detail.className = 'source-patch-review-detail'
+      const vectors = difference.transform.map(({ field, source, authored }) => `${field}: [${source.map((n) => n.toFixed(2)).join(', ')}] → [${authored.map((n) => n.toFixed(2)).join(', ')}]`)
+      detail.textContent = [...vectors, ...(difference.appearance.length ? [`внешний вид: ${difference.appearance.join(', ')}`] : [])].join(' · ')
+      row.append(detail); section.append(row)
+    }
+  }
+  if (report.added.length) {
+    const section = appendSection('Авторские детали')
+    for (const id of report.added) {
+      const part = documentState.objects.find((item) => item.id === id)
+      const row = document.createElement('div'); row.className = 'source-patch-review-row'
+      row.textContent = `${part?.name ?? id} · не привязана к component anchor`; section.append(row)
+    }
+  }
+  if (conflictCount) {
+    const section = appendSection('Требуют решения')
+    for (const part of documentState.objects) {
+      const anchor = part.runtimeComponent
+      if (!anchor || !conflicts.has(anchor)) continue
+      const row = document.createElement('article'); row.className = 'source-patch-review-row is-conflict'
+      const title = document.createElement('strong'); title.textContent = `${part.name} · ${anchor}`; row.append(title)
+      const reason = document.createElement('div'); reason.className = 'source-patch-review-detail'
+      reason.textContent = report.missing.includes(anchor) ? 'Якорь отсутствует в текущем source.' : report.ambiguous.includes(anchor) ? 'В source найдено несколько одинаковых якорей.' : 'Несколько authored parts переопределяют один якорь.'
+      row.append(reason)
+      const actions = document.createElement('div'); actions.className = 'source-patch-review-actions'
+      const remap = document.createElement('select'); remap.setAttribute('aria-label', `Новый component anchor для ${part.name}`)
+      const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Выбрать свободный компонент…'; remap.append(empty)
+      const occupied = new Set(documentState.objects.filter((candidate) => candidate !== part).flatMap((candidate) => candidate.runtimeComponent ? [candidate.runtimeComponent] : []))
+      for (const component of modelSourceComponentTemplates.keys()) {
+        if (occupied.has(component) || modelAuthoringSourceRoot.children.filter((candidate) => candidate.name === component).length !== 1) continue
+        const option = document.createElement('option'); option.value = component; option.textContent = component; remap.append(option)
+      }
+      actions.append(remap)
+      const apply = document.createElement('button'); apply.type = 'button'; apply.textContent = 'Переназначить'; apply.disabled = true
+      remap.addEventListener('change', () => { apply.disabled = !remap.value })
+      apply.addEventListener('click', () => {
+        if (!remap.value) return
+        pushUndo(); part.runtimeComponent = remap.value; replaceVisual(part); changed(); selectObject(part.id)
+      })
+      actions.append(apply)
+      const detach = document.createElement('button'); detach.type = 'button'; detach.textContent = 'Отвязать как box-деталь'
+      detach.addEventListener('click', () => { pushUndo(); delete part.runtimeComponent; replaceVisual(part); changed(); selectObject(part.id) })
+      actions.append(detach)
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'quiet-danger'; remove.textContent = 'Удалить'
+      remove.addEventListener('click', () => {
+        pushUndo()
+        const root = roots.get(part.id); if (root) { scene.remove(root); disposeTree(root); roots.delete(part.id) }
+        documentState.objects = documentState.objects.filter((candidate) => candidate !== part)
+        selectedId = null; changed(); selectObject(null)
+      })
+      actions.append(remove); row.append(actions); section.append(row)
+    }
+  }
+  if (!modelSourceRenamedAnchors.length && !report.differences.length && !report.added.length && !conflictCount) {
+    const empty = document.createElement('p'); empty.className = 'source-patch-review-empty'; empty.textContent = 'Патч совпадает с текущим source. Дополнительные авторские изменения не найдены.'
+    sourcePatchReviewList.append(empty)
+  }
+}
+sourcePatchReviewButton.addEventListener('click', () => {
+  renderSourcePatchReview()
+  if (!sourcePatchReviewDialog.open) sourcePatchReviewDialog.showModal()
+})
+for (const button of [document.querySelector<HTMLButtonElement>('#source-patch-review-close')!, document.querySelector<HTMLButtonElement>('#source-patch-review-done')!]) {
+  button.addEventListener('click', () => sourcePatchReviewDialog.close())
+}
+sourcePatchReviewDialog.addEventListener('click', (event) => {
+  if (event.target === sourcePatchReviewDialog) sourcePatchReviewDialog.close()
+})
+
 function pushUndo() {
   history.push(documentState)
   updateHistoryButtons()
@@ -916,7 +1028,17 @@ function toggleIsolation() {
 }
 function createRuntimeComponentVisual(object: LevelObject) {
   const source = object.runtimeComponent ? modelSourceComponentTemplates.get(object.runtimeComponent) : undefined
-  if (!source) throw new Error(`Не загружен компонент модели ${object.runtimeComponent ?? ''}`)
+  if (!source) {
+    const root = new THREE.Group()
+    root.name = object.name; root.userData.levelObjectId = object.id; root.userData.levelEditorPatchConflict = true
+    const geometry = new THREE.BoxGeometry(1, 1, 1); geometry.userData.ownedAssemblyGeometry = true
+    const material = new THREE.MeshBasicMaterial({ name: `level-editor:${object.id}:unresolved-source`, color: '#f06b5e', wireframe: true, transparent: true, opacity: 0.82 })
+    const placeholder = new THREE.Mesh(geometry, material); placeholder.name = 'unresolved-source-anchor'
+    placeholder.userData.levelEditorPatchConflict = true
+    root.add(placeholder)
+    root.position.set(...object.position); root.rotation.set(...object.rotation); root.scale.set(...object.scale)
+    return root
+  }
   const component = source.clone(true)
   component.userData.levelEditorSourceClone = true
   const root = new THREE.Group()
@@ -1102,12 +1224,16 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   let sourcePreview: Awaited<ReturnType<typeof loadRuntimeModelPreview>> | undefined
   let sourceParts = model?.parts
   let sourceNeedsSave = false
+  let sourceStoredRevision = 0
+  let renamedAnchors: Array<{ from: string; to: string }> = []
   if (model?.source) {
     try {
       sourcePreview = await loadRuntimeModelPreview(model.source.id)
       const migrated = migrateProceduralModelPatch(model.source.id, model.source.revision, model.parts)
       sourceParts = migrated.parts
-      sourceNeedsSave = migrated.fromRevision !== migrated.revision || migrated.renamedAnchors.length > 0
+      sourceStoredRevision = migrated.fromRevision
+      renamedAnchors = migrated.renamedAnchors
+      sourceNeedsSave = migrated.fromRevision !== migrated.revision || renamedAnchors.length > 0
     } catch (error) {
       sourcePreview?.release?.()
       setStatus(error instanceof Error ? error.message : 'Не удалось загрузить или обновить исходную модель', true)
@@ -1132,9 +1258,15 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   modelAuthoringName = model?.name ?? name
   modelAuthoringOriginalName = model?.name ?? name
   modelAuthoringSourceId = model?.source ? { id: model.source.id, revision: currentProceduralModelRevision(model.source.id) } : undefined
+  modelAuthoringSourceRoot = sourcePreview?.root
+  modelSourceStoredRevision = sourceStoredRevision
+  modelSourceRenamedAnchors = renamedAnchors
   modelAuthoringSourceRelease = sourcePreview?.release
   modelSourceComponentTemplates.clear()
-  for (const component of sourcePreview?.root.children ?? []) modelSourceComponentTemplates.set(component.name, component)
+  for (const component of sourcePreview?.root.children ?? []) {
+    const matches = sourcePreview?.root.children.filter((candidate) => candidate.name === component.name).length ?? 0
+    if (modelAuthoringSourceId && matches === 1 && isRuntimeModelComponent(modelAuthoringSourceId.id, component.name)) modelSourceComponentTemplates.set(component.name, component)
+  }
   documentState = {
     version: 1, name: modelAuthoringName, spawn: [0, 0, 0],
     objects: sourceParts ? sourceParts.map((part) => ({ ...part, position: [...part.position], rotation: [...part.rotation], scale: [...part.scale] })) : [],
@@ -1158,7 +1290,7 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   document.body.dataset.modelPreview = 'true'
   window.dispatchEvent(new CustomEvent('archon-model-authoring'))
   rebuildSceneObjects()
-  updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor()
+  updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); renderSourcePatchReview()
   if (documentState.objects.length) frameLevel()
   setStatus(model ? `Редактирование модели · ${modelAuthoringName}${sourceNeedsSave ? ' · схема source обновлена, сохраните для миграции' : ''}` : 'Новая составная модель · добавьте детали из браузера')
   scheduleEditorRecoverySave()
@@ -1169,7 +1301,7 @@ function closeModelAuthoring(discardChanges = false) {
   transform.detach()
   for (const root of roots.values()) { scene.remove(root); disposeTree(root) }
   roots.clear()
-  modelAuthoringSourceRelease?.(); modelAuthoringSourceRelease = undefined; modelSourceComponentTemplates.clear(); modelAuthoringSourceId = undefined
+  modelAuthoringSourceRelease?.(); modelAuthoringSourceRelease = undefined; modelSourceComponentTemplates.clear(); modelAuthoringSourceId = undefined; modelAuthoringSourceRoot = undefined; modelSourceStoredRevision = 0; modelSourceRenamedAnchors = []
   const previous = modelAuthoringSnapshot
   documentState = previous.document
   selectedId = previous.selectedId; selectedQuestId = previous.selectedQuestId; selectedMaterialId = previous.selectedMaterialId
@@ -1196,6 +1328,7 @@ function closeModelAuthoring(discardChanges = false) {
   saveState.style.color = previous.saveColor
   document.querySelector<HTMLButtonElement>('#model-preview-return')!.textContent = 'Вернуться к сцене уровня'
   renderAssetBrowser()
+  renderSourcePatchReview()
   scheduleEditorRecoverySave()
   return true
 }
@@ -2694,6 +2827,8 @@ async function saveModelAssembly(): Promise<boolean> {
   try {
     const result = await api<{ saved: string; path: string; backup?: string }>('/__level-editor/api/save-model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: model }) })
     dirty = false
+    modelSourceStoredRevision = modelAuthoringSourceId?.revision ?? modelSourceStoredRevision
+    modelSourceRenamedAnchors = []
     const savedAssembly = JSON.parse(JSON.stringify(model)) as ModelDocument
     const linkedLevel = modelAuthoringSnapshot?.document
     let updatedInstances = 0
@@ -2709,6 +2844,7 @@ async function saveModelAssembly(): Promise<boolean> {
     document.querySelector<HTMLElement>('#model-preview-name')!.textContent = `Редактор модели · ${name}`
     selectedAsset = `assembly:${name}`
     await refreshModelList(name)
+    renderSourcePatchReview()
     setStatus(`Модель сохранена · ${result.path}${result.backup ? ` · предыдущая версия: ${result.backup}` : ''}`)
     scheduleEditorRecoverySave()
     return true

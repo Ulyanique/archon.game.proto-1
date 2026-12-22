@@ -32,7 +32,7 @@ export function createLevelObjectVisual(object: LevelObject) {
     source.group.userData.levelEditorDispose = source.dispose
     for (const part of parts) {
       if (!part.runtimeComponent) { source.group.add(createLevelObjectVisual(part)); continue }
-      const component = source.group.getObjectByName(part.runtimeComponent)
+      const component = source.group.children.find((candidate) => candidate.name === part.runtimeComponent)
       if (!component) { source.dispose(); throw new Error(`Unknown ${object.assembly.source.id} model component: ${part.runtimeComponent}`) }
       component.position.set(...part.position)
       component.rotation.set(...part.rotation)
