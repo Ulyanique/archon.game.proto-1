@@ -26,7 +26,7 @@ export function createLevelObjectVisual(object: LevelObject) {
     try {
       const migrated = migrateProceduralModelPatch(sourceId, object.assembly.source.revision, object.assembly.parts)
       parts = migrated.parts
-      assertProceduralModelPatchCompatible(inspectProceduralModelPatch(source.group, sourceId, parts))
+      assertProceduralModelPatchCompatible(inspectProceduralModelPatch(source.group, sourceId, parts, object.assembly.materials))
     } catch (error) { source.dispose(); throw error }
     source.group.userData.levelEditorManaged = true
     source.group.userData.levelEditorDispose = source.dispose

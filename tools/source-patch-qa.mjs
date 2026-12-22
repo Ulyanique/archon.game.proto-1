@@ -38,7 +38,7 @@ try {
     source: { id: 'vehicle:buggy' },
     parts: [
       { id: 'legacy-wheel', name: 'Legacy wheel', model: 'box', runtimeComponent: 'removed-wheel-anchor', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-      { id: 'body-patch', name: 'Modified shell', model: 'box', runtimeComponent: 'body-shell', position: [0.25, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: 'body-patch', name: 'Modified shell', model: 'box', runtimeComponent: 'body-shell', position: [0.25, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], color: '#abcdef' },
     ],
   }
   const seedResponse = await fetch(`${origin}/__level-editor/api/save-model`, {
@@ -63,6 +63,7 @@ try {
   assert.match(initialReview, /revision 0 → 1/)
   assert.match(initialReview, /removed-wheel-anchor/)
   assert.match(initialReview, /position: \[0\.00, 0\.00, 0\.00\] → \[0\.25, 0\.00, 0\.00\]/, 'review shows a transform diff next to the source conflict')
+  assert.match(initialReview, /color: .* → #abcdef/, 'review shows authored appearance values against source materials')
 
   await page.select('select[aria-label="Новый component anchor для Legacy wheel"]', 'lighting')
   await page.click('.source-patch-review-row.is-conflict button:not(.quiet-danger)')

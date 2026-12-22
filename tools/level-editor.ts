@@ -421,7 +421,7 @@ function renderSourcePatchReview() {
     return
   }
   const sourceId = modelAuthoringSourceId.id
-  const report: ProceduralModelPatchReport = inspectProceduralModelPatch(modelAuthoringSourceRoot, sourceId, documentState.objects)
+  const report: ProceduralModelPatchReport = inspectProceduralModelPatch(modelAuthoringSourceRoot, sourceId, documentState.objects, documentState.materials)
   const conflicts = new Set([...report.missing, ...report.ambiguous, ...report.duplicateOverrides])
   const conflictCount = documentState.objects.filter((part) => part.runtimeComponent && conflicts.has(part.runtimeComponent)).length
   sourcePatchReviewButton.hidden = false
@@ -451,7 +451,12 @@ function renderSourcePatchReview() {
       const title = document.createElement('strong'); title.textContent = `${part?.name ?? difference.partId} · ${difference.component}`; row.append(title)
       const detail = document.createElement('div'); detail.className = 'source-patch-review-detail'
       const vectors = difference.transform.map(({ field, source, authored }) => `${field}: [${source.map((n) => n.toFixed(2)).join(', ')}] → [${authored.map((n) => n.toFixed(2)).join(', ')}]`)
-      detail.textContent = [...vectors, ...(difference.appearance.length ? [`внешний вид: ${difference.appearance.join(', ')}`] : [])].join(' · ')
+      const appearance = difference.appearance.map(({ field, source, authored }) => {
+        const from = source.map((value) => typeof value === 'number' ? value.toFixed(2) : value).join(' / ')
+        const to = typeof authored === 'number' ? authored.toFixed(2) : authored
+        return `${field}: ${from} → ${to}`
+      })
+      detail.textContent = [...vectors, ...appearance].join(' · ')
       row.append(detail); section.append(row)
     }
   }

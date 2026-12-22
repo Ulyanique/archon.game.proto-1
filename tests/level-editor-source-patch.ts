@@ -7,15 +7,19 @@ import { currentProceduralModelRevision, migrateProceduralModelPatch, Unsupporte
 const source = new THREE.Group()
 const body = new THREE.Group(); body.name = 'body-shell'
 const nestedSameName = new THREE.Group(); nestedSameName.name = 'body-shell'; body.add(nestedSameName)
+body.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#123456', roughness: 0.4, metalness: 0.2 })))
 const wheel = new THREE.Group(); wheel.name = 'wheel:0'
 source.add(body, wheel)
 const part = (id: string, runtimeComponent?: string) => ({ id, name: id, model: 'box', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], ...(runtimeComponent ? { runtimeComponent } : {}) }) as LevelObject
-const bodyOverride = part('body', 'body-shell'); bodyOverride.position = [0.25, 0, 0]; bodyOverride.color = '#abcdef'
+const bodyOverride = part('body', 'body-shell'); bodyOverride.position = [0.25, 0, 0]; bodyOverride.color = '#abcdef'; bodyOverride.roughness = 0.7
 const parts = [bodyOverride, part('custom-detail'), part('old-wheel', 'wheel:3')]
 const report = inspectProceduralModelPatch(source, 'vehicle:buggy', parts)
 assert.deepEqual(report, {
   sourceId: 'vehicle:buggy', matched: ['body-shell'], added: ['custom-detail'], missing: ['wheel:3'], ambiguous: [], duplicateOverrides: [],
-  differences: [{ partId: 'body', component: 'body-shell', transform: [{ field: 'position', source: [0, 0, 0], authored: [0.25, 0, 0] }], appearance: ['color'] }],
+  differences: [{ partId: 'body', component: 'body-shell', transform: [{ field: 'position', source: [0, 0, 0], authored: [0.25, 0, 0] }], appearance: [
+    { field: 'color', source: ['#123456'], authored: '#abcdef' },
+    { field: 'roughness', source: [0.4], authored: 0.7 },
+  ] }],
 })
 assert.throws(() => assertProceduralModelPatchCompatible(report), (error: unknown) => {
   assert.ok(error instanceof ProceduralModelPatchConflictError)
@@ -26,6 +30,15 @@ assert.throws(() => assertProceduralModelPatchCompatible(report), (error: unknow
 assert.deepEqual(parts.map(({ id, runtimeComponent }) => [id, runtimeComponent]), [
   ['body', 'body-shell'], ['custom-detail', undefined], ['old-wheel', 'wheel:3'],
 ], 'inspection and conflict reporting never rewrite or discard saved patch data')
+
+const linkedPart = part('linked-paint', 'body-shell'); linkedPart.materialId = 'paint'
+const linkedReport = inspectProceduralModelPatch(source, 'vehicle:buggy', [linkedPart], [
+  { id: 'paint', name: 'Paint', color: '#123456', roughness: 0.4, metalness: 0.9 },
+])
+assert.deepEqual(linkedReport.differences[0]?.appearance, [
+  { field: 'material', source: ['procedural source'], authored: 'Paint' },
+  { field: 'metalness', source: [0.2], authored: 0.9 },
+], 'shared material diffs show values against current procedural materials without reporting unchanged properties')
 
 const legacyAnchor = part('legacy-wheel', 'wheel:0')
 const migrated = migrateProceduralModelPatch('vehicle:buggy', undefined, [legacyAnchor])

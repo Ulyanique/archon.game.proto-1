@@ -1,12 +1,18 @@
 import type * as THREE from 'three'
-import type { LevelObject } from './document'
+import type { LevelMaterial, LevelObject } from './document'
 import type { ProceduralModelSourceId } from './model-source'
+
+export interface ProceduralModelPatchAppearanceDifference {
+  field: 'material' | 'color' | 'roughness' | 'metalness'
+  source: Array<string | number>
+  authored: string | number
+}
 
 export interface ProceduralModelPatchDifference {
   partId: string
   component: string
   transform: Array<{ field: 'position' | 'rotation' | 'scale'; source: [number, number, number]; authored: [number, number, number] }>
-  appearance: string[]
+  appearance: ProceduralModelPatchAppearanceDifference[]
 }
 
 export interface ProceduralModelPatchReport {
@@ -28,6 +34,7 @@ export function inspectProceduralModelPatch(
   sourceRoot: THREE.Object3D,
   sourceId: ProceduralModelSourceId,
   parts: readonly LevelObject[],
+  authoredMaterials: readonly LevelMaterial[] = [],
 ): ProceduralModelPatchReport {
   const counts = new Map<string, number>()
   for (const node of sourceRoot.children) if (node.name) counts.set(node.name, (counts.get(node.name) ?? 0) + 1)
@@ -59,12 +66,33 @@ export function inspectProceduralModelPatch(
         transform.push({ field, source: base as [number, number, number], authored: [...authored] as [number, number, number] })
       }
     }
-    const appearance = [
-      ...(part.materialId ? ['shared material'] : []),
-      ...(part.color ? ['color'] : []),
-      ...(part.roughness !== undefined ? ['roughness'] : []),
-      ...(part.metalness !== undefined ? ['metalness'] : []),
-    ]
+    const sourceMaterials: Array<{ color?: string; roughness?: number; metalness?: number }> = []
+    source.traverse((node) => {
+      if (!('material' in node)) return
+      const material = (node as THREE.Mesh).material
+      for (const item of Array.isArray(material) ? material : [material]) {
+        const candidate = item as THREE.Material & { color?: { getHexString(): string }; roughness?: number; metalness?: number }
+        sourceMaterials.push({
+          ...(candidate.color ? { color: `#${candidate.color.getHexString()}` } : {}),
+          ...(typeof candidate.roughness === 'number' ? { roughness: candidate.roughness } : {}),
+          ...(typeof candidate.metalness === 'number' ? { metalness: candidate.metalness } : {}),
+        })
+      }
+    })
+    const linkedMaterial = part.materialId ? authoredMaterials.find((material) => material.id === part.materialId) : undefined
+    const appearance: ProceduralModelPatchAppearanceDifference[] = []
+    if (part.materialId) appearance.push({ field: 'material', source: ['procedural source'], authored: linkedMaterial?.name ?? part.materialId })
+    for (const field of ['color', 'roughness', 'metalness'] as const) {
+      const authored = linkedMaterial?.[field] ?? part[field]
+      if (authored === undefined) continue
+      const sourceValues = [...new Set(sourceMaterials.flatMap((material) => material[field] === undefined ? [] : [material[field]!]))]
+      const normalizedAuthored = field === 'color' && typeof authored === 'string' ? authored.toLowerCase() : authored
+      if (!sourceValues.length || sourceValues.some((value) => typeof value === 'number' && typeof normalizedAuthored === 'number'
+        ? Math.abs(value - normalizedAuthored) > 0.0001
+        : value !== normalizedAuthored)) {
+        appearance.push({ field, source: sourceValues.length ? sourceValues : ['unspecified'], authored })
+      }
+    }
     if (transform.length || appearance.length) report.differences.push({ partId: part.id, component, transform, appearance })
   }
   report.duplicateOverrides = [...duplicateOverrides]
