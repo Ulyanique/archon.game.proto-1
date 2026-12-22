@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import type { LevelObject } from '../src/engine/level-editor/document'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch, ProceduralModelPatchConflictError } from '../src/engine/level-editor/source-patch'
+import { currentProceduralModelRevision, migrateProceduralModelPatch, UnsupportedProceduralModelRevisionError } from '../src/engine/level-editor/source-patch-migrations'
 
 const source = new THREE.Group()
 const body = new THREE.Group(); body.name = 'body-shell'
@@ -11,7 +12,7 @@ const part = (id: string, runtimeComponent?: string) => ({ id, name: id, model: 
 const parts = [part('body', 'body-shell'), part('custom-detail'), part('old-wheel', 'wheel:3')]
 const report = inspectProceduralModelPatch(source, 'vehicle:buggy', parts)
 assert.deepEqual(report, {
-  sourceId: 'vehicle:buggy', matched: ['body-shell'], added: ['custom-detail'], missing: ['wheel:3'], ambiguous: [],
+  sourceId: 'vehicle:buggy', matched: ['body-shell'], added: ['custom-detail'], missing: ['wheel:3'], ambiguous: [], duplicateOverrides: [],
 })
 assert.throws(() => assertProceduralModelPatchCompatible(report), (error: unknown) => {
   assert.ok(error instanceof ProceduralModelPatchConflictError)
@@ -23,6 +24,14 @@ assert.deepEqual(parts.map(({ id, runtimeComponent }) => [id, runtimeComponent])
   ['body', 'body-shell'], ['custom-detail', undefined], ['old-wheel', 'wheel:3'],
 ], 'inspection and conflict reporting never rewrite or discard saved patch data')
 
+const legacyAnchor = part('legacy-wheel', 'wheel:0')
+const migrated = migrateProceduralModelPatch('vehicle:buggy', undefined, [legacyAnchor])
+assert.equal(currentProceduralModelRevision('vehicle:buggy'), 1)
+assert.deepEqual(migrated, { sourceId: 'vehicle:buggy', fromRevision: 0, revision: 1, parts: [legacyAnchor], renamedAnchors: [] }, 'legacy source refs use an explicit identity migration and preserve component IDs')
+assert.notEqual(migrated.parts[0], legacyAnchor, 'migration returns an independent patch document')
+assert.throws(() => migrateProceduralModelPatch('vehicle:buggy', 2, [legacyAnchor]), UnsupportedProceduralModelRevisionError, 'future source revisions fail closed instead of silently applying old anchors')
+assert.equal(legacyAnchor.runtimeComponent, 'wheel:0', 'revision checks never mutate the stored source patch')
+
 const ambiguousSource = new THREE.Group()
 const duplicateA = new THREE.Group(); duplicateA.name = 'chassis'
 const duplicateB = new THREE.Group(); duplicateB.name = 'chassis'
@@ -30,4 +39,7 @@ ambiguousSource.add(duplicateA, duplicateB)
 const ambiguous = inspectProceduralModelPatch(ambiguousSource, 'vehicle:buggy', [part('frame', 'chassis')])
 assert.deepEqual(ambiguous.ambiguous, ['chassis'])
 assert.throws(() => assertProceduralModelPatchCompatible(ambiguous), /ambiguous: chassis/)
+const duplicate = inspectProceduralModelPatch(source, 'vehicle:buggy', [part('shell-a', 'body-shell'), part('shell-b', 'body-shell')])
+assert.deepEqual(duplicate.duplicateOverrides, ['body-shell'], 'duplicate post-migration overrides are caught before they can race to set component transforms')
+assert.throws(() => assertProceduralModelPatchCompatible(duplicate), /multiple overrides: body-shell/)
 console.log('procedural model source patch compatibility and non-destructive conflict reporting passed')

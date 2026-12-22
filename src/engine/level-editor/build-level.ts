@@ -3,6 +3,7 @@ import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
+import { migrateProceduralModelPatch } from './source-patch-migrations'
 import { kitMesh } from '../assemblies/kit'
 import { barrelMesh } from '../models/props/barrel'
 import { crateMesh } from '../models/props/crate'
@@ -21,11 +22,15 @@ export function createLevelObjectVisual(object: LevelObject) {
   if (object.assembly?.source) {
     const sourceId = object.assembly.source.id
     const source = sourceId === 'vehicle:buggy' ? buggyModel() : boatModel()
-    const compatibility = inspectProceduralModelPatch(source.group, sourceId, object.assembly.parts)
-    try { assertProceduralModelPatchCompatible(compatibility) } catch (error) { source.dispose(); throw error }
+    let parts: LevelObject[]
+    try {
+      const migrated = migrateProceduralModelPatch(sourceId, object.assembly.source.revision, object.assembly.parts)
+      parts = migrated.parts
+      assertProceduralModelPatchCompatible(inspectProceduralModelPatch(source.group, sourceId, parts))
+    } catch (error) { source.dispose(); throw error }
     source.group.userData.levelEditorManaged = true
     source.group.userData.levelEditorDispose = source.dispose
-    for (const part of object.assembly.parts) {
+    for (const part of parts) {
       if (!part.runtimeComponent) { source.group.add(createLevelObjectVisual(part)); continue }
       const component = source.group.getObjectByName(part.runtimeComponent)
       if (!component) { source.dispose(); throw new Error(`Unknown ${object.assembly.source.id} model component: ${part.runtimeComponent}`) }

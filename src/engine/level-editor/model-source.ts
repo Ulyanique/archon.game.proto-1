@@ -3,6 +3,7 @@
  */
 export const PROCEDURAL_MODEL_SOURCES = {
   'vehicle:buggy': {
+    revision: 1,
     label: 'Багги',
     components: [
       'body-shell', 'lighting', 'cockpit', 'steering-wheel', 'speed-needle',
@@ -11,6 +12,7 @@ export const PROCEDURAL_MODEL_SOURCES = {
     ],
   },
   'vehicle:boat': {
+    revision: 1,
     label: 'Лодка',
     components: ['hull', 'outboard'],
   },
@@ -24,6 +26,7 @@ export const RUNTIME_MODEL_COMPONENTS: Readonly<Record<ProceduralModelSourceId, 
 export interface ProceduralModelSourceRef {
   format: 'procedural'
   id: ProceduralModelSourceId
+  revision?: number
 }
 
 export function isProceduralModelSourceId(value: unknown): value is ProceduralModelSourceId {

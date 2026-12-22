@@ -8,6 +8,7 @@ export interface ProceduralModelPatchReport {
   added: string[]
   missing: string[]
   ambiguous: string[]
+  duplicateOverrides: string[]
 }
 
 /**
@@ -25,18 +26,23 @@ export function inspectProceduralModelPatch(
     if (node.name) counts.set(node.name, (counts.get(node.name) ?? 0) + 1)
   })
 
-  const report: ProceduralModelPatchReport = { sourceId, matched: [], added: [], missing: [], ambiguous: [] }
+  const report: ProceduralModelPatchReport = { sourceId, matched: [], added: [], missing: [], ambiguous: [], duplicateOverrides: [] }
+  const seenOverrides = new Set<string>()
+  const duplicateOverrides = new Set<string>()
   for (const part of parts) {
     const component = part.runtimeComponent
     if (!component) {
       report.added.push(part.id)
       continue
     }
+    if (seenOverrides.has(component)) { duplicateOverrides.add(component); continue }
+    seenOverrides.add(component)
     const count = counts.get(component) ?? 0
     if (count === 1) report.matched.push(component)
     else if (count === 0) report.missing.push(component)
     else report.ambiguous.push(component)
   }
+  report.duplicateOverrides = [...duplicateOverrides]
   return report
 }
 
@@ -47,6 +53,7 @@ export class ProceduralModelPatchConflictError extends Error {
     const details = [
       ...(report.missing.length ? [`unresolved (removed or renamed): ${report.missing.join(', ')}`] : []),
       ...(report.ambiguous.length ? [`ambiguous: ${report.ambiguous.join(', ')}`] : []),
+      ...(report.duplicateOverrides.length ? [`multiple overrides: ${report.duplicateOverrides.join(', ')}`] : []),
     ].join('; ')
     super(`Procedural model patch conflict for ${report.sourceId} (${details}). Authored data was preserved.`)
     this.name = 'ProceduralModelPatchConflictError'
@@ -55,5 +62,5 @@ export class ProceduralModelPatchConflictError extends Error {
 }
 
 export function assertProceduralModelPatchCompatible(report: ProceduralModelPatchReport): void {
-  if (report.missing.length || report.ambiguous.length) throw new ProceduralModelPatchConflictError(report)
+  if (report.missing.length || report.ambiguous.length || report.duplicateOverrides.length) throw new ProceduralModelPatchConflictError(report)
 }

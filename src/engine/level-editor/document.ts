@@ -88,7 +88,7 @@ export interface LevelObject {
   receiveShadow?: boolean
   materialId?: string
   /** Inline reusable assembly snapshot so saved levels render without a filesystem lookup. */
-  assembly?: { version: 1; name: string; parts: LevelObject[]; materials?: LevelMaterial[]; source?: { id: 'vehicle:buggy' | 'vehicle:boat' } }
+  assembly?: { version: 1; name: string; parts: LevelObject[]; materials?: LevelMaterial[]; source?: { id: 'vehicle:buggy' | 'vehicle:boat'; revision?: number } }
   runtimeComponent?: string
   lightIntensity?: number
   lightDistance?: number
@@ -183,6 +183,7 @@ const inRange = (value: unknown, min: number, max: number) => typeof value === '
 const safeId = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,60}$/.test(value)
 const safeFlag = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_:.-]{1,80}$/.test(value)
 const integerInRange = (value: unknown, min: number, max: number) => Number.isInteger(value) && inRange(value, min, max)
+const validSourceRevision = (value: unknown) => value === undefined || Number.isSafeInteger(value) && inRange(value, 0, 1_000_000)
 
 type QuestStages = Record<string, { stages: Record<string, string> }>
 
@@ -445,7 +446,7 @@ export function isLevelDocument(value: unknown, runtimeSourceId?: string): value
     if (item.assembly !== undefined) {
       const assembly = item.assembly
       if (!assembly || typeof assembly !== 'object' || assembly.version !== 1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(assembly.name) || !Array.isArray(assembly.parts) || assembly.parts.length < 1 || assembly.parts.length > 512) return false
-      if (assembly.source !== undefined && (!assembly.source || assembly.source.id !== 'vehicle:buggy' && assembly.source.id !== 'vehicle:boat')) return false
+      if (assembly.source !== undefined && (!assembly.source || assembly.source.id !== 'vehicle:buggy' && assembly.source.id !== 'vehicle:boat' || !validSourceRevision(assembly.source.revision))) return false
       if (!assembly.parts.every((part) => part && typeof part === 'object' && part.assembly === undefined)) return false
       const sourceComponents = assembly.parts.filter((part) => part.runtimeComponent !== undefined)
       if (assembly.source ? !sourceComponents.length || !sourceComponents.every((part) => typeof part.runtimeComponent === 'string' && /^[a-zA-Z0-9:_-]{1,80}$/.test(part.runtimeComponent)) : sourceComponents.length > 0) return false

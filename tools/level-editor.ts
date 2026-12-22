@@ -6,6 +6,7 @@ import { createLevelObjectVisual } from '../src/engine/level-editor/build-level'
 import { isLevelDocument, isRuntimeModelComponent, MAX_LEVEL_LIGHTS, PRIMITIVE_MODELS } from '../src/engine/level-editor/document'
 import type { EditorModel, LevelAudio, LevelBehavior, LevelDocument, LevelEnvironment, LevelLogicGraph, LevelLogicNode, LevelLogicNodeType, LevelMaterial, LevelNpcProfile, LevelObject, LevelQuest, LevelStartState, Vec3Tuple } from '../src/engine/level-editor/document'
 import { isModelDocument, type ModelDocument } from '../src/engine/level-editor/model-document'
+import { currentProceduralModelRevision, migrateProceduralModelPatch } from '../src/engine/level-editor/source-patch-migrations'
 import { QUESTS, LORE, NPCS, SHOPS, TERMINALS, type Eff, type TermAction, type TermDef, type TermEntry } from '../src/game/story'
 import { ENEMIES, ITEMS } from '../src/game/data'
 import { DIALOGUES } from '../src/game/story'
@@ -286,7 +287,7 @@ document.querySelector<HTMLButtonElement>('#edit-runtime-model')!.addEventListen
   const source = sourceId ? modelPreviewCache.get(sourceId)?.root : undefined
   if (!sourceId || !source) { setStatus('Дождитесь загрузки исходной модели', true); return }
   const model: ModelDocument = {
-    version: 1, name: sourceId === 'vehicle:buggy' ? 'buggy-custom' : 'boat-custom', source: { id: sourceId },
+    version: 1, name: sourceId === 'vehicle:buggy' ? 'buggy-custom' : 'boat-custom', source: { id: sourceId, revision: currentProceduralModelRevision(sourceId) },
     parts: source.children.filter((component) => isRuntimeModelComponent(sourceId, component.name)).map((component) => ({
       id: component.name.replace(/[^a-zA-Z0-9_-]/g, '-'), name: component.name, model: 'box', runtimeComponent: component.name,
       position: component.position.toArray() as Vec3Tuple, rotation: [component.rotation.x, component.rotation.y, component.rotation.z], scale: component.scale.toArray() as Vec3Tuple,
@@ -1099,9 +1100,19 @@ window.addEventListener('pagehide', () => {
 async function startModelAuthoring(name: string, model?: ModelDocument) {
   if (modelAuthoringActive && !closeModelAuthoring()) return
   let sourcePreview: Awaited<ReturnType<typeof loadRuntimeModelPreview>> | undefined
+  let sourceParts = model?.parts
+  let sourceNeedsSave = false
   if (model?.source) {
-    try { sourcePreview = await loadRuntimeModelPreview(model.source.id) }
-    catch (error) { setStatus(error instanceof Error ? error.message : 'Не удалось загрузить исходную модель', true); return }
+    try {
+      sourcePreview = await loadRuntimeModelPreview(model.source.id)
+      const migrated = migrateProceduralModelPatch(model.source.id, model.source.revision, model.parts)
+      sourceParts = migrated.parts
+      sourceNeedsSave = migrated.fromRevision !== migrated.revision || migrated.renamedAnchors.length > 0
+    } catch (error) {
+      sourcePreview?.release?.()
+      setStatus(error instanceof Error ? error.message : 'Не удалось загрузить или обновить исходную модель', true)
+      return
+    }
   }
   if (modelPreviewActive) closeModelPreview()
   const visibility = new Map<THREE.Object3D, boolean>()
@@ -1120,16 +1131,16 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   modelAuthoringActive = true
   modelAuthoringName = model?.name ?? name
   modelAuthoringOriginalName = model?.name ?? name
-  modelAuthoringSourceId = model?.source
+  modelAuthoringSourceId = model?.source ? { id: model.source.id, revision: currentProceduralModelRevision(model.source.id) } : undefined
   modelAuthoringSourceRelease = sourcePreview?.release
   modelSourceComponentTemplates.clear()
   for (const component of sourcePreview?.root.children ?? []) modelSourceComponentTemplates.set(component.name, component)
   documentState = {
     version: 1, name: modelAuthoringName, spawn: [0, 0, 0],
-    objects: model ? model.parts.map((part) => ({ ...part, position: [...part.position], rotation: [...part.rotation], scale: [...part.scale] })) : [],
+    objects: sourceParts ? sourceParts.map((part) => ({ ...part, position: [...part.position], rotation: [...part.rotation], scale: [...part.scale] })) : [],
     ...(model?.materials ? { materials: model.materials.map((material) => ({ ...material })) } : {}),
   }
-  selectedId = null; selectedMaterialId = null; selectedQuestId = null; isolatedObjectId = null; dirty = false
+  selectedId = null; selectedMaterialId = null; selectedQuestId = null; isolatedObjectId = null; dirty = sourceNeedsSave
   history.clear()
   scene.background = defaultEditorBackground.clone(); scene.fog = null
   levelName.value = modelAuthoringName; levelSelect.disabled = true; levelName.disabled = true
@@ -1149,7 +1160,7 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   rebuildSceneObjects()
   updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor()
   if (documentState.objects.length) frameLevel()
-  setStatus(model ? `Редактирование модели · ${modelAuthoringName}` : 'Новая составная модель · добавьте детали из браузера')
+  setStatus(model ? `Редактирование модели · ${modelAuthoringName}${sourceNeedsSave ? ' · схема source обновлена, сохраните для миграции' : ''}` : 'Новая составная модель · добавьте детали из браузера')
   scheduleEditorRecoverySave()
 }
 function closeModelAuthoring(discardChanges = false) {
