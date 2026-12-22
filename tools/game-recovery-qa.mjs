@@ -880,10 +880,14 @@ try {
     })
     await hardCrashObserver.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
     const hardCrashRecovery = await hardCrashObserver.evaluate(async () => {
-      const { readSave } = await import('/src/engine/saves.ts')
+      const [{ readSave }, { rawGet }] = await Promise.all([
+        import('/src/engine/saves.ts'),
+        import('/src/engine/saves/storage.ts'),
+      ])
       const { isGameRecoveryActive, readEmergencyGameSave } = await import('/src/engine/saves/session-recovery.ts')
-      const recovered = await readSave('recovery')
+      const [recovered, durable] = await Promise.all([readSave('recovery'), rawGet('recovery')])
       return {
+        durableHp: durable ? JSON.parse(durable.json).hp : null,
         hp: recovered?.data.hp,
         checkpointFlag: recovered?.data.flags?.qa_hard_crash_checkpoint,
         uncommittedFlagPresent: recovered?.data.flags?.qa_uncommitted_crash_write === true,
@@ -894,6 +898,7 @@ try {
       }
     })
     assert.deepEqual(hardCrashRecovery, {
+      durableHp: 51,
       hp: 51,
       checkpointFlag: true,
       uncommittedFlagPresent: false,
