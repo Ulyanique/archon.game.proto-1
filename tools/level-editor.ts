@@ -19,7 +19,7 @@ import { boundsSupportSpawn, positionObjectOnSurface, snapPlacementPoint, wallSe
 import { createDefaultBlueprintNode, createLegacyTriggerGraph, hasReachableBlueprintAction } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 import { runtimeAssetPlacement } from './level-editor-runtime-placement'
-import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallEndpointExtensions } from '../src/engine/level-editor/wall'
+import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallEndpointExtensions, wallEndpointMiterProfiles } from '../src/engine/level-editor/wall'
 
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
 const assetBrowser = document.querySelector<HTMLDivElement>('#asset-browser')!
@@ -207,7 +207,7 @@ let pendingGraphSource: { id: string; output: 'exec' | 'true' | 'false' } | null
 let dirty = false
 let idCounter = 1
 const roots = new Map<string, THREE.Group>()
-const wallVisualExtensions = new Map<string, { start: number; end: number }>()
+const wallVisualExtensions = new Map<string, { start: number; end: number; miterProfiles: { start?: [number, number]; end?: [number, number] } }>()
 const history = createEditorHistory<LevelDocument>(copyDocument)
 let modelPreviewActive = false
 let modelPreviewRoot: THREE.Object3D | null = null
@@ -1211,9 +1211,10 @@ function createVisual(object: LevelObject) {
   const sharedMaterial = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
   if (sharedMaterial) preview = { ...preview, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness }
   const extensions = object.wall ? wallEndpointExtensions(object, documentState.objects) : { start: 0, end: 0 }
-  if (object.wall) wallVisualExtensions.set(object.id, extensions)
+  const miterProfiles = object.wall ? wallEndpointMiterProfiles(object, documentState.objects) : {}
+  if (object.wall) wallVisualExtensions.set(object.id, { ...extensions, miterProfiles })
   else wallVisualExtensions.delete(object.id)
-  const root = createLevelObjectVisual(preview, true, extensions)
+  const root = createLevelObjectVisual(preview, true, extensions, miterProfiles)
   if (object.behavior) {
     const previewMesh = root.getObjectByName(`${object.id}:model`)
     if (previewMesh) previewMesh.position.y += 0.5
@@ -2952,11 +2953,14 @@ function refreshWallVisual(object: LevelObject) {
 }
 function refreshChangedWallVisuals() {
   let reattachSelection = false
+  const sameProfile = (left?: [number, number], right?: [number, number]) => left === undefined ? right === undefined : right !== undefined && Math.abs(left[0] - right[0]) <= 1e-4 && Math.abs(left[1] - right[1]) <= 1e-4
   for (const object of documentState.objects) {
     if (!object.wall) continue
     const previous = wallVisualExtensions.get(object.id)
     const next = wallEndpointExtensions(object, documentState.objects)
-    if (previous && (Math.abs(previous.start - next.start) > 1e-4 || Math.abs(previous.end - next.end) > 1e-4)) {
+    const nextProfiles = wallEndpointMiterProfiles(object, documentState.objects)
+    const profilesChanged = previous && (!sameProfile(previous.miterProfiles.start, nextProfiles.start) || !sameProfile(previous.miterProfiles.end, nextProfiles.end))
+    if (previous && (profilesChanged || Math.abs(previous.start - next.start) > 1e-4 || Math.abs(previous.end - next.end) > 1e-4)) {
       if (selectedId === object.id) reattachSelection = true
       refreshWallVisual(object)
     }

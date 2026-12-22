@@ -9,6 +9,65 @@ export interface WallColliderSection {
 }
 
 export interface WallEndpointExtensions { start: number; end: number }
+export interface WallMiterProfiles { start?: [number, number]; end?: [number, number] }
+
+/** Calculate complementary per-face offsets for endpoint-to-endpoint miter cuts. T-joints stay butt/overlap joints. */
+export function wallEndpointMiterProfiles(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallMiterProfiles {
+  const result: WallMiterProfiles = {}
+  if (!target.wall || target.model !== 'box' || target.behavior || target.assembly || target.wall.openings.length || !Number.isFinite(tolerance) || tolerance <= 0) return result
+  const yaw = target.rotation[1]
+  const axis = [Math.cos(yaw), -Math.sin(yaw)] as const
+  const normal = [Math.sin(yaw), Math.cos(yaw)] as const
+  const halfLength = target.scale[0] / 2
+  const endpoints = [
+    { key: 'start' as const, point: [target.position[0] - axis[0] * halfLength, target.position[2] - axis[1] * halfLength] as const, body: axis, sign: 1 },
+    { key: 'end' as const, point: [target.position[0] + axis[0] * halfLength, target.position[2] + axis[1] * halfLength] as const, body: [-axis[0], -axis[1]] as const, sign: -1 },
+  ]
+  const toleranceSquared = tolerance * tolerance
+  for (const endpoint of endpoints) {
+    let nearest: { body: [number, number]; thickness: number } | null = null
+    let ambiguousJoint = false
+    for (const other of walls) {
+      if (other === target || !other.wall || other.model !== 'box' || other.behavior || other.assembly || other.wall.openings.length) continue
+      const verticalOverlap = Math.min(target.position[1] + target.scale[1] / 2, other.position[1] + other.scale[1] / 2)
+        - Math.max(target.position[1] - target.scale[1] / 2, other.position[1] - other.scale[1] / 2)
+      if (verticalOverlap <= 1e-6) continue
+      const otherYaw = other.rotation[1]
+      const otherAxisX = Math.cos(otherYaw)
+      const otherAxisZ = -Math.sin(otherYaw)
+      const otherHalfLength = other.scale[0] / 2
+      const startX = other.position[0] - otherAxisX * otherHalfLength
+      const startZ = other.position[2] - otherAxisZ * otherHalfLength
+      const dx = otherAxisX * other.scale[0]
+      const dz = otherAxisZ * other.scale[0]
+      const lengthSquared = dx * dx + dz * dz
+      if (lengthSquared < 1e-9) continue
+      const projection = ((endpoint.point[0] - startX) * dx + (endpoint.point[1] - startZ) * dz) / lengthSquared
+      if (projection < 0 || projection > 1) continue
+      const x = startX + dx * projection
+      const z = startZ + dz * projection
+      const distanceSquared = (endpoint.point[0] - x) ** 2 + (endpoint.point[1] - z) ** 2
+      if (distanceSquared > toleranceSquared || distanceSquared > 1e-8 || (projection > 1e-6 && projection < 1 - 1e-6)) continue
+      const otherBody: [number, number] = projection <= 1e-6 ? [otherAxisX, otherAxisZ] : [-otherAxisX, -otherAxisZ]
+      const cosine = Math.max(-1, Math.min(1, endpoint.body[0] * otherBody[0] + endpoint.body[1] * otherBody[1]))
+      const angle = Math.acos(cosine)
+      if (angle < 0.05 || Math.PI - angle < 0.05) continue
+      if (nearest) { ambiguousJoint = true; break }
+      nearest = { body: otherBody, thickness: other.scale[2] }
+    }
+    if (!nearest || ambiguousJoint) continue
+    const bisectorLength = Math.hypot(endpoint.body[0] - nearest.body[0], endpoint.body[1] - nearest.body[1])
+    if (bisectorLength < 1e-6) continue
+    const bisector: [number, number] = [(endpoint.body[0] - nearest.body[0]) / bisectorLength, (endpoint.body[1] - nearest.body[1]) / bisectorLength]
+    const denominator = endpoint.body[0] * bisector[0] + endpoint.body[1] * bisector[1]
+    if (Math.abs(denominator) < 0.05) continue
+    const maxMiter = Math.max(target.scale[2], nearest.thickness) * 4
+    const offsets = [-target.scale[2] / 2, target.scale[2] / 2].map((side) => endpoint.sign * -side * (normal[0] * bisector[0] + normal[1] * bisector[1]) / denominator)
+    if (offsets.some((offset) => !Number.isFinite(offset) || Math.abs(offset) > maxMiter)) continue
+    result[endpoint.key] = [offsets[0], offsets[1]]
+  }
+  return result
+}
 
 /** Add a small hidden overlap at connected wall ends to close corner and T-joint gaps. */
 export function wallEndpointExtensions(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallEndpointExtensions {

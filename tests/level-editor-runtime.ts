@@ -153,10 +153,15 @@ const cornerDocument: LevelDocument = {
 }
 const cornerBuilt = buildLevelScene(cornerDocument, cornerScene, cornerPhysics)
 cornerPhysics.step()
-const cornerPoint = new THREE.Vector3(2.05, 1.5, -0.05)
-const cornerMeshRay = new THREE.Raycaster(new THREE.Vector3(2.05, 4, -0.05), new THREE.Vector3(0, -1, 0), 0, 4)
-assert.ok(cornerMeshRay.intersectObject(cornerBuilt.root, true).length > 0, 'runtime wall meshes close a right-angle corner gap')
-assert.ok(cornerPhysics.raycast(cornerPoint.clone().add(new THREE.Vector3(0, 2, 0)), new THREE.Vector3(0, -1, 0), 4), 'runtime wall colliders close the same corner gap')
+const cornerMeshRay = new THREE.Raycaster(new THREE.Vector3(2.02, 4, -0.08), new THREE.Vector3(0, -1, 0), 0, 4)
+assert.ok(cornerMeshRay.intersectObject(cornerBuilt.root, true).length > 0, 'mitered runtime wall meshes meet without an open corner gap')
+const cornerPhysicsHit = cornerPhysics.raycast(new THREE.Vector3(2.02, 3.5, -0.08), new THREE.Vector3(0, -1, 0), 4)
+assert.ok(cornerPhysicsHit, 'runtime wall collider follows the mitered corner geometry')
+const cornerSideHit = cornerPhysics.raycast(new THREE.Vector3(1, 1.5, -0.5), new THREE.Vector3(0, 0, 1), 2)
+assert.ok(cornerSideHit && cornerSideHit.owner?.ref === 'corner-horizontal', 'mitered trimesh collider still blocks traversal through the wall body')
+const outsideMiterRay = new THREE.Raycaster(new THREE.Vector3(2.11, 4, -0.05), new THREE.Vector3(0, -1, 0), 0, 4)
+assert.equal(outsideMiterRay.intersectObject(cornerBuilt.root, true).length, 0, 'mitered corner remains within the authored wall footprint')
+assert.equal(cornerPhysics.raycast(new THREE.Vector3(2.11, 3.5, -0.05), new THREE.Vector3(0, -1, 0), 4), null, 'miter collider does not block outside the authored wall footprint')
 disposeLevelScene(cornerScene, cornerPhysics, cornerBuilt)
 const sourceBuggy: LevelDocument = {
   version: 1, name: 'source-buggy-test', spawn: [0, 0, 0],

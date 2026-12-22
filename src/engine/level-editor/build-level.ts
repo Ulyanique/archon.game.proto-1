@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
-import { wallColliderSections, wallEndpointExtensions, wallOpeningDoorPlacement } from './wall'
+import { wallColliderSections, wallEndpointExtensions, wallEndpointMiterProfiles, wallOpeningDoorPlacement } from './wall'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
 import { migrateProceduralModelPatch } from './source-patch-migrations'
 import { inspectProceduralModelSourceComponents } from './model-source'
@@ -19,7 +19,7 @@ import { buggyModel } from '../vehicles/buggy/model'
 import { boatModel } from '../vehicles/boat/model'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
-export function createLevelObjectVisual(object: LevelObject, editorPreview = false, wallExtensions = { start: 0, end: 0 }) {
+export function createLevelObjectVisual(object: LevelObject, editorPreview = false, wallExtensions = { start: 0, end: 0 }, wallMiterProfiles: { start?: [number, number]; end?: [number, number] } = {}) {
   let visual: THREE.Object3D
   if (object.assembly?.source) {
     const sourceId = object.assembly.source.id
@@ -72,8 +72,8 @@ export function createLevelObjectVisual(object: LevelObject, editorPreview = fal
     visual = group
   } else if (object.wall) {
     const shape = new THREE.Shape()
-    const wallStart = -0.5 - wallExtensions.start / object.scale[0]
-    const wallEnd = 0.5 + wallExtensions.end / object.scale[0]
+    const wallStart = -0.5 - (wallMiterProfiles.start ? 0 : wallExtensions.start) / object.scale[0]
+    const wallEnd = 0.5 + (wallMiterProfiles.end ? 0 : wallExtensions.end) / object.scale[0]
     shape.moveTo(wallStart, -0.5); shape.lineTo(wallEnd, -0.5); shape.lineTo(wallEnd, 0.5); shape.lineTo(wallStart, 0.5); shape.closePath()
     for (const opening of object.wall.openings) {
       const left = -0.5 + opening.offset
@@ -86,6 +86,22 @@ export function createLevelObjectVisual(object: LevelObject, editorPreview = fal
     }
     const geometry = new THREE.ExtrudeGeometry(shape, { depth: 1, steps: 1, bevelEnabled: false, curveSegments: 1 })
     geometry.translate(0, 0, -0.5)
+    const position = geometry.getAttribute('position')
+    for (let index = 0; index < position.count; index++) {
+      const x = position.getX(index)
+      const z = position.getZ(index)
+      const depthWeight = z + 0.5
+      const startProfile = wallMiterProfiles.start
+      const endProfile = wallMiterProfiles.end
+      if (startProfile && Math.abs(x + 0.5) < 1e-6) position.setX(index, x + (startProfile[0] * (1 - depthWeight) + startProfile[1] * depthWeight) / object.scale[0])
+      else if (endProfile && Math.abs(x - 0.5) < 1e-6) position.setX(index, x + (endProfile[0] * (1 - depthWeight) + endProfile[1] * depthWeight) / object.scale[0])
+    }
+    if (wallMiterProfiles.start || wallMiterProfiles.end) {
+      position.needsUpdate = true
+      geometry.computeVertexNormals()
+      geometry.computeBoundingBox()
+      geometry.computeBoundingSphere()
+    }
     geometry.userData.ownedAssemblyGeometry = true
     const wallGroup = new THREE.Group()
     wallGroup.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:wall-with-openings', color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide })))
@@ -200,7 +216,9 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     if (object.behavior) continue // Native actors and interactives spawn through their gameplay systems.
     const sharedMaterial = object.materialId ? document.materials?.find((material) => material.id === object.materialId) : undefined
     const renderedObject = sharedMaterial ? { ...object, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness } : object
-    root.add(createLevelObjectVisual(renderedObject, false, object.wall ? wallEndpointExtensions(object, document.objects) : { start: 0, end: 0 }))
+    const extensions = object.wall ? wallEndpointExtensions(object, document.objects) : { start: 0, end: 0 }
+    const miterProfiles = object.wall ? wallEndpointMiterProfiles(object, document.objects) : {}
+    root.add(createLevelObjectVisual(renderedObject, false, extensions, miterProfiles))
   }
   scene.add(root)
   root.updateMatrixWorld(true)
@@ -218,6 +236,27 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
       const cosine = Math.cos(yaw)
       const sine = Math.sin(yaw)
       const extensions = wallEndpointExtensions(authored, document.objects)
+      const miterProfiles = wallEndpointMiterProfiles(authored, document.objects)
+      if (miterProfiles.start || miterProfiles.end) {
+        const wallVisual = object.getObjectByName(`${authored.id}:model`)
+        const wallMeshes: THREE.Mesh[] = []
+        wallVisual?.traverse((node) => { if (node instanceof THREE.Mesh) wallMeshes.push(node) })
+        const wallMesh = wallMeshes[0]
+        if (wallMesh) {
+          const geometry = wallMesh.geometry
+          const position = geometry.getAttribute('position')
+          const vertices = new Float32Array(position.count * 3)
+          const worldPoint = new THREE.Vector3()
+          for (let index = 0; index < position.count; index++) {
+            worldPoint.fromBufferAttribute(position, index).applyMatrix4(wallMesh.matrixWorld)
+            vertices[index * 3] = worldPoint.x; vertices[index * 3 + 1] = worldPoint.y; vertices[index * 3 + 2] = worldPoint.z
+          }
+          const sourceIndices = geometry.index?.array
+          const indices = sourceIndices ? Uint32Array.from(sourceIndices) : Uint32Array.from({ length: position.count }, (_, index) => index)
+          colliders.push(physics.staticTrimesh(vertices, indices, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+          continue
+        }
+      }
       for (const section of wallColliderSections(authored.scale, authored.wall.openings, extensions.start, extensions.end)) {
         const x = authored.position[0] + cosine * section.centerX
         const y = authored.position[1] + section.centerY
