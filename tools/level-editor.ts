@@ -15,8 +15,10 @@ import { FACTIONS, SKILLS } from '../src/game/rules'
 import { GAME_MODEL_PREVIEWS, loadRuntimeModelPreview, runtimeModelPreviewInfo } from './level-editor-model-catalog'
 import { createEditorHistory, type EditorHistorySnapshot } from './level-editor-history'
 import { createLevelEditorRecoveryStore, isEditorRecoverySnapshot, type EditorRecoverySnapshot } from './level-editor-recovery'
-import { createDefaultBlueprintNode, createLegacyTriggerGraph } from '../src/engine/level-editor/blueprint-graph'
+import { boundsSupportSpawn, positionObjectOnSurface } from '../src/engine/level-editor/placement'
+import { createDefaultBlueprintNode, createLegacyTriggerGraph, hasReachableBlueprintAction } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
+import { runtimeAssetPlacement } from './level-editor-runtime-placement'
 
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
 const assetBrowser = document.querySelector<HTMLDivElement>('#asset-browser')!
@@ -37,6 +39,28 @@ const audioEditorElement = document.querySelector<HTMLDivElement>('#audio-editor
 const materialEditorElement = document.querySelector<HTMLDivElement>('#material-editor')!
 const blueprintEditorElement = document.querySelector<HTMLDivElement>('#blueprint-editor')!
 const questEditorElement = document.querySelector<HTMLDivElement>('#quest-editor')!
+const editorGridVisible = document.querySelector<HTMLInputElement>('#editor-grid-visible')!
+const editorGridStep = document.querySelector<HTMLSelectElement>('#editor-grid-step')!
+const editorAxesVisible = document.querySelector<HTMLInputElement>('#editor-axes-visible')!
+const editorGroundVisible = document.querySelector<HTMLInputElement>('#editor-ground-visible')!
+const openLevelEnvironment = document.querySelector<HTMLButtonElement>('#open-level-environment')!
+
+const EDITOR_SCENE_VIEW_KEY = 'archon.level-editor.scene-view.v1'
+type EditorSceneViewSettings = { grid: boolean; axes: boolean; ground: boolean; gridStep: number }
+type EditorSceneVisibilitySetting = 'grid' | 'axes' | 'ground'
+function loadEditorSceneViewSettings(): EditorSceneViewSettings {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(EDITOR_SCENE_VIEW_KEY) ?? 'null') as Partial<EditorSceneViewSettings> | null
+    const supportedSteps = [0.25, 0.5, 1, 2, 5]
+    return {
+      grid: value?.grid !== false,
+      axes: value?.axes !== false,
+      ground: value?.ground !== false,
+      gridStep: supportedSteps.includes(value?.gridStep ?? 1) ? value?.gridStep ?? 1 : 1,
+    }
+  } catch { return { grid: true, axes: true, ground: true, gridStep: 1 } }
+}
+const editorSceneView = loadEditorSceneViewSettings()
 
 const scene = new THREE.Scene()
 const defaultEditorBackground = new THREE.Color('#0b0c0d')
@@ -103,11 +127,20 @@ applySnap()
 applyTransformSpace()
 scene.add(transform.getHelper())
 transform.addEventListener('dragging-changed', (event) => { orbit.enabled = !event.value })
-const grid = new THREE.GridHelper(100, 100, '#8e9165', '#424d47')
-;(grid.material as THREE.Material).transparent = true
-;(grid.material as THREE.Material).opacity = 0.38
+function createEditorGrid(step: number) {
+  const helper = new THREE.GridHelper(100, Math.round(100 / step), '#8e9165', '#424d47')
+  ;(helper.material as THREE.Material).transparent = true
+  ;(helper.material as THREE.Material).opacity = 0.38
+  return helper
+}
+let grid = createEditorGrid(editorSceneView.gridStep)
+grid.visible = editorSceneView.grid
+viewport.dataset.gridVisible = String(editorSceneView.grid)
+viewport.dataset.gridStep = String(editorSceneView.gridStep)
 scene.add(grid)
 const axes = new THREE.AxesHelper(1.2)
+axes.visible = editorSceneView.axes
+viewport.dataset.axesVisible = String(editorSceneView.axes)
 scene.add(axes)
 const hemi = new THREE.HemisphereLight('#e4e8dc', '#48524d', 2.0)
 scene.add(hemi)
@@ -127,6 +160,8 @@ ground.rotation.x = -Math.PI / 2
 ground.position.y = -0.025
 ground.receiveShadow = true
 ground.name = 'editor-ground'
+ground.visible = editorSceneView.ground
+viewport.dataset.groundVisible = String(editorSceneView.ground)
 scene.add(ground)
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
@@ -207,12 +242,52 @@ const sourcePatchReviewDialog = document.querySelector<HTMLDialogElement>('#sour
 const sourcePatchReviewSummary = document.querySelector<HTMLParagraphElement>('#source-patch-review-summary')!
 const sourcePatchReviewList = document.querySelector<HTMLDivElement>('#source-patch-review-list')!
 
+editorGridVisible.checked = editorSceneView.grid
+editorGridStep.value = String(editorSceneView.gridStep)
+editorAxesVisible.checked = editorSceneView.axes
+editorGroundVisible.checked = editorSceneView.ground
+function setEditorSceneVisibility(key: EditorSceneVisibilitySetting, object: THREE.Object3D, visible: boolean) {
+  editorSceneView[key] = visible
+  viewport.dataset[`${key}Visible`] = String(visible)
+  const recoveryVisibility = modelPreviewSnapshot?.visibility ?? modelAuthoringSnapshot?.visibility
+  if (recoveryVisibility) { recoveryVisibility.set(object, visible); object.visible = false }
+  else object.visible = visible
+  try { window.localStorage.setItem(EDITOR_SCENE_VIEW_KEY, JSON.stringify(editorSceneView)) }
+  catch { setStatus('Настройка вида не сохранена в этом браузере', true) }
+  scheduleEditorRecoverySave()
+}
+editorGridVisible.addEventListener('change', () => setEditorSceneVisibility('grid', grid, editorGridVisible.checked))
+editorAxesVisible.addEventListener('change', () => setEditorSceneVisibility('axes', axes, editorAxesVisible.checked))
+editorGroundVisible.addEventListener('change', () => setEditorSceneVisibility('ground', ground, editorGroundVisible.checked))
+editorGridStep.addEventListener('change', () => {
+  const nextStep = Number(editorGridStep.value)
+  if (![0.25, 0.5, 1, 2, 5].includes(nextStep)) { editorGridStep.value = String(editorSceneView.gridStep); return }
+  const previousGrid = grid
+  scene.remove(previousGrid)
+  previousGrid.geometry.dispose()
+  ;(Array.isArray(previousGrid.material) ? previousGrid.material : [previousGrid.material]).forEach((material) => material.dispose())
+  grid = createEditorGrid(nextStep)
+  editorSceneView.gridStep = nextStep
+  viewport.dataset.gridStep = String(nextStep)
+  const recoveryVisibility = [modelPreviewSnapshot?.visibility, modelAuthoringSnapshot?.visibility].filter((value): value is Map<THREE.Object3D, boolean> => value !== undefined)
+  for (const visibility of recoveryVisibility) { visibility.delete(previousGrid); visibility.set(grid, editorSceneView.grid) }
+  grid.visible = recoveryVisibility.length ? false : editorSceneView.grid
+  scene.add(grid)
+  try { window.localStorage.setItem(EDITOR_SCENE_VIEW_KEY, JSON.stringify(editorSceneView)) }
+  catch { setStatus('Настройка вида не сохранена в этом браузере', true) }
+  scheduleEditorRecoverySave()
+})
+openLevelEnvironment.addEventListener('click', () => document.querySelector<HTMLButtonElement>('[data-panel-toggle="panel-lighting"]')?.click())
+
 type AssetBrowserItem = EditorModel | (string & {})
 const modelOptions: EditorModel[] = [...PRIMITIVE_MODELS, ...KIT_MODELS, 'barrel', 'crate', 'pointLight', 'spotLight']
 let assetOptions: AssetBrowserItem[] = [...modelOptions, ...GAME_MODEL_PREVIEWS.map((asset) => asset.id)]
 const modelAssemblyCache = new Map<string, ModelDocument>()
 let selectedAsset: AssetBrowserItem = 'box'
 const addModelButton = document.querySelector<HTMLButtonElement>('#add-model')!
+const addSelectedAssetButton = document.querySelector<HTMLButtonElement>('#add-selected-asset')!
+const deleteSelectedObjectButton = document.querySelector<HTMLButtonElement>('#delete-selected-object')!
+function syncAddSelectedAssetButton() { addSelectedAssetButton.disabled = addModelButton.disabled }
 const previewModelButton = document.querySelector<HTMLButtonElement>('#preview-model')!
 const closeModelPreviewButton = document.querySelector<HTMLButtonElement>('#close-model-preview')!
 for (const model of modelOptions) {
@@ -223,7 +298,9 @@ for (const model of modelOptions) {
 }
 function isEditorModelAsset(model: AssetBrowserItem): model is EditorModel { return modelOptions.includes(model as EditorModel) }
 function isAssemblyAsset(model: AssetBrowserItem): boolean { return model.startsWith('assembly:') && modelAssemblyCache.has(model.slice('assembly:'.length)) }
-function canPlaceAsset(model: AssetBrowserItem): boolean { return isEditorModelAsset(model) || (!modelAuthoringActive && isAssemblyAsset(model)) }
+function canPlaceAsset(model: AssetBrowserItem): boolean {
+  return isEditorModelAsset(model) || !modelAuthoringActive && (isAssemblyAsset(model) || runtimeAssetPlacement(model) !== null)
+}
 function assetLabel(model: AssetBrowserItem) { return isAssemblyAsset(model) ? modelAssemblyCache.get(model.slice('assembly:'.length))!.name : MODEL_LABELS[model] ?? runtimeModelPreviewInfo.get(model)?.label ?? model }
 function modelCategory(model: AssetBrowserItem): string {
   if (isAssemblyAsset(model)) return 'kit'
@@ -270,6 +347,7 @@ function renderAssetBrowser() {
       selectedAsset = model
       if (isEditorModelAsset(model)) modelPicker.value = model
       addModelButton.disabled = modelPreviewActive || !canPlaceInLevel
+      syncAddSelectedAssetButton()
       renderAssetBrowser()
       scheduleEditorRecoverySave()
     })
@@ -330,7 +408,9 @@ function updateEditorStatus() {
   const tool = document.querySelector<HTMLElement>('#status-tool')
   const transformStatus = document.querySelector<HTMLElement>('#status-transform')
   const count = document.querySelector<HTMLElement>('#status-object-count')
-  if (selection) selection.textContent = object ? `${object.name} · ${object.assembly ? `Сборка: ${object.assembly.name}` : MODEL_LABELS[object.model] ?? object.model} · ${object.id}` : 'ничего не выбрано'
+  const deleteButton = document.querySelector<HTMLButtonElement>('#delete-selected-object')
+  if (deleteButton) deleteButton.disabled = !object
+  if (selection) selection.textContent = object ? `${object.name} · ${object.assembly ? `Сборка: ${object.assembly.name}` : objectModelLabel(object)} · ${object.id}` : 'ничего не выбрано'
   if (tool) tool.textContent = ({ translate: 'Перемещение · W', rotate: 'Вращение · E', scale: 'Масштаб · R' } as const)[activeTool]
   if (transformStatus) {
     const vec = (values: Vec3Tuple) => values.map((value) => Number(value).toFixed(2)).join('  ')
@@ -343,6 +423,11 @@ function updateEditorStatus() {
   }
 }
 function setToolMode(mode: 'translate' | 'rotate' | 'scale') {
+  const selected = documentState.objects.find((object) => object.id === selectedId)
+  if (mode === 'scale' && selected && (selected.behavior || selected.model === 'pointLight' || selected.model === 'spotLight')) {
+    setStatus('Масштаб игровой роли задаётся в инспекторе', true)
+    return
+  }
   activeTool = mode
   transform.setMode(mode)
   updateEditorStatus()
@@ -1092,6 +1177,10 @@ function createVisual(object: LevelObject) {
   const sharedMaterial = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
   if (sharedMaterial) preview = { ...preview, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness }
   const root = createLevelObjectVisual(preview)
+  if (object.behavior) {
+    const previewMesh = root.getObjectByName(`${object.id}:model`)
+    if (previewMesh) previewMesh.position.y += 0.5
+  }
   if (object.assembly) root.traverse((node) => { if (node.userData.levelObjectId) node.userData.levelObjectId = object.id })
   if (object.behavior?.kind === 'trigger') {
     const geometry = new THREE.SphereGeometry(object.behavior.radius ?? 2.5, 20, 14); geometry.userData.ownedAssemblyGeometry = true
@@ -1137,6 +1226,7 @@ async function openModelPreview(asset: AssetBrowserItem) {
   editRuntimeModel.hidden = asset !== 'vehicle:buggy' && asset !== 'vehicle:boat'
   editRuntimeModel.textContent = asset === 'vehicle:boat' ? 'Редактировать детали лодки' : 'Редактировать детали багги'
   addModelButton.disabled = true
+  syncAddSelectedAssetButton()
   if (!modelPreviewActive) {
     modelPreviewActive = true
     const visibility = new Map<THREE.Object3D, boolean>()
@@ -1190,6 +1280,7 @@ function closeModelPreview() {
   closeModelPreviewButton.hidden = true
   document.querySelector<HTMLButtonElement>('#edit-runtime-model')!.hidden = true
   addModelButton.disabled = !canPlaceAsset(selectedAsset)
+  syncAddSelectedAssetButton()
   if (modelPreviewSnapshot) {
     for (const [object, visible] of modelPreviewSnapshot.visibility) if (!rootsHasObject(object)) object.visible = visible
     scene.background = modelPreviewSnapshot.background
@@ -1283,7 +1374,7 @@ async function startModelAuthoring(name: string, model?: ModelDocument) {
   levelName.value = modelAuthoringName; levelSelect.disabled = true; levelName.disabled = true
   document.querySelector<HTMLButtonElement>('#save')!.textContent = 'Сохранить модель'
   document.querySelector<HTMLButtonElement>('#playtest')!.disabled = true
-  selectedAsset = 'box'; modelPicker.value = 'box'; assetSearch.value = ''; assetCategory.value = 'all'; addModelButton.textContent = '＋ Деталь'; addModelButton.disabled = false; renderAssetBrowser()
+  selectedAsset = 'box'; modelPicker.value = 'box'; assetSearch.value = ''; assetCategory.value = 'all'; addModelButton.textContent = '＋ Деталь'; addModelButton.disabled = false; syncAddSelectedAssetButton(); renderAssetBrowser()
   document.querySelector<HTMLInputElement>('#model-assembly-name')!.value = modelAuthoringName
   document.querySelector<HTMLElement>('#model-library-controls')!.hidden = true
   document.querySelector<HTMLElement>('#model-authoring-controls')!.hidden = false
@@ -1328,6 +1419,7 @@ function closeModelAuthoring(discardChanges = false) {
   document.querySelector<HTMLElement>('#model-authoring-controls')!.hidden = true
   document.querySelector<HTMLButtonElement>('#preview-model')!.disabled = false
   addModelButton.textContent = '＋ В сцену'; addModelButton.disabled = !canPlaceAsset(selectedAsset)
+  syncAddSelectedAssetButton()
   applyEditorVisibility(); updateHistoryButtons(); renderSpawnFields(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor()
   setStatus(previous.dirty ? 'Есть несохранённые изменения' : previous.saveText || 'Готово')
   saveState.style.color = previous.saveColor
@@ -1386,6 +1478,9 @@ function selectObject(id: string | null) {
   }
   const root = id ? roots.get(id) : null
   const object = id ? documentState.objects.find((item) => item.id === id) : undefined
+  if (object && activeTool === 'scale' && (object.behavior || object.model === 'pointLight' || object.model === 'spotLight')) {
+    activeTool = 'translate'; transform.setMode('translate')
+  }
   if (root) {
     const visible = object ? isObjectVisibleInEditor(object) : false
     if (!object?.editorLocked && visible) transform.attach(root)
@@ -1428,7 +1523,15 @@ function frameLevel() {
   focusBounds(bounds)
 }
 function objectModelLabel(object: LevelObject) {
-  return object.assembly ? `Сборка: ${object.assembly.name}` : MODEL_LABELS[object.model] ?? object.model
+  if (object.assembly) return `Сборка: ${object.assembly.name}`
+  const behavior = object.behavior
+  if (behavior?.kind === 'enemy') return `Враг · ${ENEMIES[behavior.id]?.name ?? behavior.id}`
+  if (behavior?.kind === 'npc') return `NPC · ${NPCS[behavior.id]?.name ?? behavior.id}`
+  if (behavior?.kind === 'pickup') return `Подбор · ${ITEMS[behavior.id]?.name ?? behavior.id}`
+  if (behavior?.kind === 'prop') return `Физический объект · ${behavior.variant ?? behavior.id}`
+  if (behavior?.kind === 'trigger') return 'Триггер события'
+  if (behavior) return ({ door: 'Дверь', container: 'Контейнер', terminal: 'Терминал', device: 'Устройство', lift: 'Подъёмник' } as const)[behavior.kind]
+  return MODEL_LABELS[object.model] ?? object.model
 }
 function renderObjectList() {
   listElement.replaceChildren()
@@ -2561,8 +2664,9 @@ function renderInspector() {
   inspectorElement.append(document.createElement('hr'))
   const actions = document.createElement('div'); actions.className = 'actions'
   const duplicate = document.createElement('button'); duplicate.textContent = 'Дублировать'; duplicate.addEventListener('click', duplicateSelected)
+  const ground = document.createElement('button'); ground.textContent = 'Поставить на пол'; ground.title = 'Совместить нижнюю границу объекта с уровнем пола'; ground.disabled = object.editorLocked === true; ground.addEventListener('click', putSelectedObjectOnGround)
   const remove = document.createElement('button'); remove.className = 'danger'; remove.textContent = 'Удалить'; remove.addEventListener('click', deleteSelected)
-  actions.append(duplicate, remove); inspectorElement.append(actions)
+  actions.append(duplicate, ground, remove); inspectorElement.append(actions)
   const help = document.createElement('p'); help.className = 'small'; help.textContent = object.editorLocked ? 'Трансформ заблокирован: gizmo и числовые поля недоступны. Разблокируйте объект в иерархии.' : 'Поворот вводится в градусах. Трансформируйте выбранную модель gizmo-инструментом или числами выше.'
   inspectorElement.append(help)
 }
@@ -2573,13 +2677,44 @@ function createProximityTrigger() {
   const origin = anchor?.position ?? documentState.spawn
   object.name = 'Триггер близости'
   object.position = [origin[0] + 2.5, origin[1], origin[2]]
-  object.behavior = {
-    kind: 'trigger', id: 'message', radius: 2.5,
-    graph: { version: 1, entry: 'event_1', nodes: [{ id: 'event_1', type: 'event.proximity', position: [80, 170] }], links: [] },
-  }
+  const behavior: LevelBehavior = { kind: 'trigger', id: 'message', radius: 2.5, text: 'Событие сработало' }
+  behavior.graph = createLegacyTriggerGraph(behavior)
+  object.behavior = behavior
   documentState.objects.push(object)
   roots.set(object.id, createVisual(object)); scene.add(roots.get(object.id)!)
   changed(); selectObject(object.id); focusSelected()
+}
+function alignObjectToSurface(object: LevelObject, root: THREE.Object3D, surfaceY: number) {
+  root.updateMatrixWorld(true)
+  const bounds = new THREE.Box3().setFromObject(root)
+  if (bounds.isEmpty()) return
+  object.position = positionObjectOnSurface(object.position, bounds.min.y, surfaceY)
+  root.position.y = object.position[1]
+  root.updateMatrixWorld(true)
+}
+function addFloorPlatform() {
+  pushUndo()
+  const floor = makeObject('box')
+  const index = documentState.objects.filter((object) => object.name.startsWith('Платформа пола')).length + 1
+  floor.name = `Платформа пола ${index}`
+  floor.position = [documentState.spawn[0], -0.25, documentState.spawn[2]]
+  floor.scale = [20, 0.5, 20]
+  floor.color = '#69716b'
+  const root = createVisual(floor)
+  documentState.objects.push(floor)
+  roots.set(floor.id, root); scene.add(root)
+  changed(); selectObject(floor.id)
+  setStatus('Добавлена платформа пола 20 × 20 · поверхность на высоте 0')
+}
+function putSelectedObjectOnGround() {
+  const object = documentState.objects.find((item) => item.id === selectedId)
+  const root = object ? roots.get(object.id) : undefined
+  if (!object || !root) { setStatus('Сначала выберите объект', true); return }
+  if (object.editorLocked) { setStatus('Сначала разблокируйте трансформ в иерархии', true); return }
+  pushUndo()
+  alignObjectToSurface(object, root, 0)
+  changed()
+  setStatus(`«${object.name}» поставлен на пол`)
 }
 function addModel(model: EditorModel, at?: Vec3Tuple) {
   if ((model === 'pointLight' || model === 'spotLight') && documentState.objects.filter((object) => object.model === 'pointLight' || object.model === 'spotLight').length >= MAX_LEVEL_LIGHTS) {
@@ -2588,9 +2723,15 @@ function addModel(model: EditorModel, at?: Vec3Tuple) {
   }
   pushUndo()
   const object = makeObject(model)
-  if (at) object.position = [at[0], Math.max(at[1], object.scale[1] * 0.5), at[2]]
+  const surfaceY = at?.[1] ?? 0
+  object.position = [at?.[0] ?? orbit.target.x, surfaceY, at?.[2] ?? orbit.target.z]
+  const root = createVisual(object)
+  if (model === 'pointLight' || model === 'spotLight') {
+    object.position[1] = surfaceY + 1.5
+    root.position.y = object.position[1]
+  } else alignObjectToSurface(object, root, surfaceY)
   documentState.objects.push(object)
-  roots.set(object.id, createVisual(object)); scene.add(roots.get(object.id)!)
+  roots.set(object.id, root); scene.add(root)
   changed(); selectObject(object.id)
 }
 function addAssemblyAsset(asset: AssetBrowserItem, at?: Vec3Tuple) {
@@ -2600,15 +2741,34 @@ function addAssemblyAsset(asset: AssetBrowserItem, at?: Vec3Tuple) {
   const object = makeObject('box')
   object.name = assembly.name
   object.scale = [1, 1, 1]
-  object.position = at ? [at[0], at[1], at[2]] : [orbit.target.x, 0, orbit.target.z]
+  const surfaceY = at?.[1] ?? 0
+  object.position = [at?.[0] ?? orbit.target.x, surfaceY, at?.[2] ?? orbit.target.z]
   object.assembly = JSON.parse(JSON.stringify(assembly)) as ModelDocument
+  const root = createVisual(object)
+  alignObjectToSurface(object, root, surfaceY)
   documentState.objects.push(object)
-  roots.set(object.id, createVisual(object)); scene.add(roots.get(object.id)!)
+  roots.set(object.id, root); scene.add(root)
+  changed(); selectObject(object.id)
+}
+function addRuntimeAsset(asset: AssetBrowserItem, at?: Vec3Tuple) {
+  const placement = runtimeAssetPlacement(asset)
+  if (!placement) return
+  pushUndo()
+  const object = makeObject(placement.model)
+  object.name = assetLabel(asset)
+  object.behavior = placement.behavior
+  const surfaceY = at?.[1] ?? documentState.spawn[1]
+  object.position = [at?.[0] ?? orbit.target.x, surfaceY, at?.[2] ?? orbit.target.z]
+  const root = createVisual(object)
+  alignObjectToSurface(object, root, surfaceY)
+  documentState.objects.push(object)
+  roots.set(object.id, root); scene.add(root)
   changed(); selectObject(object.id)
 }
 function addAsset(asset: AssetBrowserItem, at?: Vec3Tuple) {
   if (isEditorModelAsset(asset)) addModel(asset, at)
-  else addAssemblyAsset(asset, at)
+  else if (isAssemblyAsset(asset)) addAssemblyAsset(asset, at)
+  else addRuntimeAsset(asset, at)
 }
 function duplicateSelected() {
   const source = documentState.objects.find((object) => object.id === selectedId)
@@ -2651,7 +2811,72 @@ function pointerSelect(event: PointerEvent) {
   }
   selectObject(id)
 }
+let spawnDrag: { pointerId: number; mode: 'move' | 'rotate'; offsetX: number; offsetZ: number; y: number; startYaw: number; startAngle: number; changed: boolean; orbitEnabled: boolean } | null = null
+function startSpawnMarkerDrag(event: PointerEvent) {
+  if (modelPreviewActive || event.button !== 0 || transform.dragging) return
+  const rect = renderer.domElement.getBoundingClientRect()
+  pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+  raycaster.setFromCamera(pointer, camera)
+  const markerHit = raycaster.intersectObject(spawnMarker, true)[0]
+  if (!markerHit) return
+  event.preventDefault(); event.stopImmediatePropagation()
+  const [x, y, z] = documentState.spawn
+  const planeY = y + 0.08
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY)
+  const point = raycaster.ray.intersectPlane(plane, new THREE.Vector3())
+  const mode = event.shiftKey || markerHit.object === spawnArrow ? 'rotate' : 'move'
+  const startAngle = point ? Math.atan2(-(point.x - x), -(point.z - z)) : 0
+  spawnDrag = { pointerId: event.pointerId, mode, offsetX: point ? x - point.x : 0, offsetZ: point ? z - point.z : 0, y, startYaw: documentState.spawnYaw ?? 0, startAngle, changed: false, orbitEnabled: orbit.enabled }
+  orbit.enabled = false
+  renderer.domElement.style.cursor = 'grabbing'
+  try { renderer.domElement.setPointerCapture(event.pointerId) } catch { /* Pointer capture may be unavailable in synthetic events. */ }
+}
+function moveSpawnMarker(event: PointerEvent) {
+  if (!spawnDrag) {
+    if (modelPreviewActive) { renderer.domElement.style.cursor = ''; return }
+    const hoverRect = renderer.domElement.getBoundingClientRect()
+    pointer.set((event.clientX - hoverRect.left) / hoverRect.width * 2 - 1, -((event.clientY - hoverRect.top) / hoverRect.height) * 2 + 1)
+    raycaster.setFromCamera(pointer, camera)
+    const markerHit = raycaster.intersectObject(spawnMarker, true)[0]
+    renderer.domElement.style.cursor = markerHit ? (markerHit.object === spawnArrow ? 'crosshair' : 'grab') : ''
+    return
+  }
+  if (event.pointerId !== spawnDrag.pointerId) return
+  renderer.domElement.style.cursor = spawnDrag.mode === 'rotate' ? 'crosshair' : 'grabbing'
+  const rect = renderer.domElement.getBoundingClientRect()
+  pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+  raycaster.setFromCamera(pointer, camera)
+  const planeY = spawnDrag.y + 0.08
+  const point = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY), new THREE.Vector3())
+  if (!point) return
+  if (!spawnDrag.changed) pushUndo()
+  if (spawnDrag.mode === 'rotate') {
+    const angle = Math.atan2(-(point.x - documentState.spawn[0]), -(point.z - documentState.spawn[2]))
+    let yaw = spawnDrag.startYaw + (angle - spawnDrag.startAngle) * 180 / Math.PI
+    yaw = ((yaw + 180) % 360 + 360) % 360 - 180
+    documentState.spawnYaw = yaw
+    updateSpawnMarker()
+  } else {
+    documentState.spawn = [point.x + spawnDrag.offsetX, spawnDrag.y, point.z + spawnDrag.offsetZ]
+    updateSpawnMarker()
+  }
+  spawnDrag.changed = true
+}
+function finishSpawnMarkerDrag(event: PointerEvent) {
+  if (!spawnDrag || event.pointerId !== spawnDrag.pointerId) return
+  const drag = spawnDrag
+  spawnDrag = null
+  orbit.enabled = drag.orbitEnabled
+  renderer.domElement.style.cursor = ''
+  try { if (renderer.domElement.hasPointerCapture(event.pointerId)) renderer.domElement.releasePointerCapture(event.pointerId) } catch { /* Pointer capture may already be released. */ }
+  if (!drag.changed) return
+  renderSpawnFields(); changed(); setStatus(drag.mode === 'rotate' ? 'Направление точки старта изменено мышью' : 'Точка старта перемещена мышью')
+}
 renderer.domElement.addEventListener('pointerdown', pointerSelect)
+renderer.domElement.addEventListener('pointerdown', startSpawnMarkerDrag, true)
+renderer.domElement.addEventListener('pointermove', moveSpawnMarker)
+renderer.domElement.addEventListener('pointerup', finishSpawnMarkerDrag)
+renderer.domElement.addEventListener('pointercancel', finishSpawnMarkerDrag)
 renderer.domElement.addEventListener('dragover', (event) => {
   if (modelPreviewActive) return
   if (event.dataTransfer?.types.includes('application/x-archon-model')) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' }
@@ -2664,9 +2889,15 @@ renderer.domElement.addEventListener('drop', (event) => {
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
   raycaster.setFromCamera(pointer, camera)
-  const point = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
-  const dropPoint = point ?? orbit.target.clone()
-  addAsset(asset, [dropPoint.x, 0, dropPoint.z])
+  const hit = raycaster.intersectObjects([...roots.values()], true)[0]
+  let support = hit?.face ? hit.point : null
+  if (hit?.face) {
+    const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
+    if (normal.y < 0.5) support = null
+  }
+  const floorPoint = support ?? raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+  const dropPoint = floorPoint ?? orbit.target.clone()
+  addAsset(asset, [dropPoint.x, support ? dropPoint.y : 0, dropPoint.z])
 })
 const objectContextMenu = document.createElement('div')
 objectContextMenu.className = 'context-menu'
@@ -2683,6 +2914,7 @@ const contextAction = (label: string, action: () => void, danger = false) => {
 const focusAction = contextAction('Сфокусировать · F', focusSelected); focusAction.dataset.requiresSelection = 'true'
 const isolateAction = contextAction('Изолировать объект', toggleIsolation); isolateAction.dataset.requiresSelection = 'true'
 const duplicateAction = contextAction('Дублировать · Ctrl+D', duplicateSelected); duplicateAction.dataset.requiresSelection = 'true'
+const groundAction = contextAction('Поставить на пол', putSelectedObjectOnGround); groundAction.dataset.requiresSelection = 'true'
 const materialAction = contextAction('Материалы объекта', () => document.querySelector<HTMLButtonElement>('.workspace-modes button:nth-child(3)')?.click()); materialAction.dataset.requiresSelection = 'true'
 const contextSeparator = document.createElement('div'); contextSeparator.className = 'context-menu-separator'; contextSeparator.setAttribute('role', 'separator'); objectContextMenu.append(contextSeparator)
 contextAction('Добавить ящик', () => addModel('box'))
@@ -2693,9 +2925,11 @@ function showObjectContextMenu(x: number, y: number) {
   const selectedObject = documentState.objects.find((object) => object.id === selectedId)
   isolateAction.textContent = isolatedObjectId === selectedId ? 'Показать все объекты' : 'Изолировать объект'
   isolateAction.disabled = !selectedObject || selectedObject.editorHidden === true && isolatedObjectId !== selectedId
-  objectContextMenu.style.left = `${Math.min(x, window.innerWidth - 185)}px`
-  objectContextMenu.style.top = `${Math.min(y, window.innerHeight - 175)}px`
+  groundAction.disabled = !selectedObject || selectedObject.editorLocked === true
   objectContextMenu.hidden = false
+  const bounds = objectContextMenu.getBoundingClientRect()
+  objectContextMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`
+  objectContextMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`
 }
 renderer.domElement.addEventListener('contextmenu', (event) => {
   if (modelPreviewActive) { event.preventDefault(); return }
@@ -2725,13 +2959,16 @@ transform.addEventListener('objectChange', () => {
   if (!object) return
   object.position = root.position.toArray() as Vec3Tuple
   object.rotation = [root.rotation.x, root.rotation.y, root.rotation.z]
-  object.scale = root.scale.toArray() as Vec3Tuple
-  if (object.behavior || object.model === 'pointLight' || object.model === 'spotLight') {
+  if (object.behavior) {
+    object.scale = [1, 1, 1]
+    object.rotation[0] = 0; object.rotation[2] = 0
+    root.rotation.x = 0; root.rotation.z = 0
+  } else if (object.model === 'pointLight' || object.model === 'spotLight') {
     object.scale = [1, 1, 1]
     object.rotation[0] = 0; object.rotation[2] = 0
     root.scale.set(1, 1, 1)
     root.rotation.x = 0; root.rotation.z = 0
-  }
+  } else object.scale = root.scale.toArray() as Vec3Tuple
   boxHelper.setFromObject(root)
   changed()
 })
@@ -2962,7 +3199,27 @@ async function saveLevel(): Promise<boolean> {
     dirty = false; activeLevelName = name; setStatus(`Сохранено в ${result.path}${result.backup ? ` · предыдущая версия: ${result.backup}` : ''}`); await refreshLevelList(name); scheduleEditorRecoverySave(); return true
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true); return false }
 }
+function collectPlaytestWarnings(): string[] {
+  const warnings: string[] = []
+  const hasSpawnSupport = documentState.objects.some((object) => {
+    if (object.behavior || object.collider === false || object.model === 'pointLight' || object.model === 'spotLight') return false
+    const root = roots.get(object.id)
+    if (!root) return false
+    const bounds = new THREE.Box3().setFromObject(root)
+    if (bounds.isEmpty()) return false
+    return boundsSupportSpawn({
+      min: [bounds.min.x, bounds.min.y, bounds.min.z],
+      max: [bounds.max.x, bounds.max.y, bounds.max.z],
+    }, documentState.spawn)
+  })
+  if (!hasSpawnSupport) warnings.push('Под точкой старта нет пола/коллизии. Добавьте «Добавить → Платформа пола 20 × 20», иначе персонаж может упасть.')
+  const unconnected = documentState.objects.filter((object) => object.behavior?.kind === 'trigger' && object.behavior.graph && !hasReachableBlueprintAction(object.behavior.graph))
+  if (unconnected.length) warnings.push(`${unconnected.length} Blueprint-триггер(а) не ведут ни к одному действию. Соедините узел события с узлом Action.`)
+  return warnings
+}
 
+addSelectedAssetButton.addEventListener('click', () => { if (!addModelButton.disabled) addModelButton.click() })
+deleteSelectedObjectButton.addEventListener('click', deleteSelected)
 document.querySelector<HTMLButtonElement>('#focus-selected')!.addEventListener('click', focusSelected)
 document.querySelector<HTMLButtonElement>('#frame-level')!.addEventListener('click', frameLevel)
 document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click', () => {
@@ -2982,6 +3239,11 @@ document.querySelector<HTMLButtonElement>('#spawn-from-selected')!.addEventListe
 document.querySelector<HTMLButtonElement>('#save')!.addEventListener('click', () => void saveLevel())
 document.querySelector<HTMLButtonElement>('#playtest')!.addEventListener('click', async () => {
   if (modelAuthoringActive) { setStatus('Вернитесь к уровню для запуска playtest', true); return }
+  const warnings = collectPlaytestWarnings()
+  if (warnings.length && !window.confirm(`Перед запуском проверьте уровень:\n\n${warnings.map((warning) => `• ${warning}`).join('\n')}\n\nЗапустить всё равно?`)) {
+    setStatus('Playtest отменён · исправьте предупреждения или запустите снова')
+    return
+  }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   if (!await saveLevel()) return
   const mode = document.querySelector<HTMLDivElement>('#game-mode')!
@@ -3029,6 +3291,7 @@ document.querySelector<HTMLButtonElement>('#redo')!.addEventListener('click', re
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command]')) button.addEventListener('click', () => {
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   const command = button.dataset.command
+  if (modelAuthoringActive && (command === 'add-floor' || command === 'add-trigger')) { setStatus('Вернитесь к уровню для добавления пола или логики', true); return }
   if (command === 'undo') undo()
   else if (command === 'redo') redo()
   else if (command === 'duplicate') duplicateSelected()
@@ -3038,6 +3301,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   else if (command === 'save') void saveLevel()
   else if (command === 'restore-backup') void restorePreviousVersion()
   else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
+  else if (command === 'add-floor') addFloorPlatform()
+  else if (command === 'add-trigger') { createProximityTrigger(); window.dispatchEvent(new CustomEvent('archon-editor-mode', { detail: 'logic' })) }
   else if (command === 'exit-editor') exitWorkbench()
   else if (command === 'reset-layout') window.dispatchEvent(new CustomEvent('archon-reset-workspace'))
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false

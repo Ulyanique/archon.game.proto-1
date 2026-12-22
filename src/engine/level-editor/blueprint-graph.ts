@@ -6,6 +6,21 @@ export interface BlueprintNodeDefaults {
   terminalId?: string
 }
 
+/** Whether execution starting at the graph entry can reach at least one action node. */
+export function hasReachableBlueprintAction(graph: LevelLogicGraph): boolean {
+  const reachable = new Set<string>([graph.entry])
+  const queue = [graph.entry]
+  while (queue.length) {
+    const current = queue.shift()!
+    for (const link of graph.links) {
+      if (link.from !== current || reachable.has(link.to)) continue
+      reachable.add(link.to)
+      queue.push(link.to)
+    }
+  }
+  return graph.nodes.some((node) => reachable.has(node.id) && node.type.startsWith('action.'))
+}
+
 /** Translate a legacy trigger definition into the editable node graph without mutating it. */
 export function createLegacyTriggerGraph(behavior: LevelBehavior): LevelLogicGraph {
   if (behavior.kind !== 'trigger') throw new TypeError('Only trigger behaviors can be converted to Blueprint graphs')

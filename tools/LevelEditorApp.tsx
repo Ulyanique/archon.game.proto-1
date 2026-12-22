@@ -100,6 +100,9 @@ export function LevelEditorApp() {
             <button type="button" data-add-model="sphere">Сфера</button>
             <button type="button" data-add-model="barrel">Бочка</button>
             <button type="button" data-add-model="crate">Ящик</button>
+            <div className="menu-divider" />
+            <button type="button" data-command="add-floor">Платформа пола 20 × 20</button>
+            <button type="button" data-command="add-trigger">Триггер события + Blueprint</button>
             <button type="button" data-show-panel="panel-create">Другие модели…</button>
           </div></details>
           <details className="menu-dropdown"><summary>Инструменты</summary><div className="menu-popover">
@@ -116,12 +119,13 @@ export function LevelEditorApp() {
             <button type="button" data-panel-toggle="panel-inspector">Инспектор</button>
             <button type="button" data-panel-toggle="panel-spawn">Точка старта</button>
             <button type="button" data-panel-toggle="panel-start">Стартовые условия</button>
-            <button type="button" data-panel-toggle="panel-lighting">Освещение</button>
             <button type="button" data-panel-toggle="panel-audio">Музыка / звук уровня</button>
             <button type="button" data-panel-toggle="panel-materials">Библиотека материалов</button>
             <button type="button" data-panel-toggle="panel-graph">Blueprint-граф</button>
             <button type="button" data-panel-toggle="panel-quests">Квесты</button>
-            <button type="button" data-panel-toggle="panel-history">История / сетка</button>
+            <button type="button" data-panel-toggle="panel-scene">Сцена и сетка</button>
+            <button type="button" data-panel-toggle="panel-lighting">Освещение / атмосфера</button>
+            <button type="button" data-panel-toggle="panel-history">История / привязка</button>
             <div className="menu-divider" />
             <button type="button" data-command="reset-layout">Сбросить раскладку</button>
           </div></details>
@@ -144,7 +148,7 @@ export function LevelEditorApp() {
       </header>
       <main className="workspace">
         <section id="viewport" className="viewport" aria-label="3D-вид уровня">
-          <div className="canvas-help">ЛКМ — выбрать · Gizmo — редактировать · колёсико — зум · ПКМ — орбита</div>
+          <div className="canvas-help">ЛКМ — выбрать · Gizmo — редактировать · перетащите кольцо маркера, чтобы переместить точку старта; стрелку или Shift+перетаскивание — повернуть · колёсико — зум · ПКМ — орбита</div>
           <div id="model-preview-overlay" className="model-preview-overlay" hidden><span id="model-preview-name">Предпросмотр модели</span><small>ЛКМ — орбита · колесо — масштаб</small><button id="source-patch-review-button" type="button" hidden>Сверить исходник</button><button id="model-preview-return" type="button">Вернуться к сцене уровня</button></div>
         </section>
 
@@ -167,7 +171,7 @@ export function LevelEditorApp() {
             <div className="hierarchy-tools"><input id="object-search" type="search" placeholder="Найти объект…" aria-label="Поиск в иерархии" /><select id="object-filter" aria-label="Фильтр объектов"><option value="all">Все</option><option value="gameplay">Игровые роли</option><option value="models">Модели</option><option value="lights">Свет</option></select></div>
             <div id="object-filter-count" className="hierarchy-filter-count" aria-live="polite" />
             <div id="object-list" className="object-list" />
-            <div className="actions hierarchy-actions"><button id="focus-selected">Фокус · F</button><button id="frame-level">Весь уровень · Home</button></div>
+            <div className="actions hierarchy-actions"><button id="add-selected-asset" type="button">＋ Добавить</button><button id="delete-selected-object" type="button" className="danger" disabled>Удалить</button><button id="focus-selected">Фокус · F</button><button id="frame-level">Весь уровень · Home</button></div>
           </div>
         </section>
 
@@ -190,8 +194,8 @@ export function LevelEditorApp() {
           <div className="window-content"><div id="start-state-editor" className="small" /></div>
         </section>
 
-        <section id="panel-lighting" hidden className="floating-panel" data-panel="lighting" aria-label="Освещение тестовой сцены">
-          <header className="window-titlebar"><span className="window-title">Освещение / атмосфера</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть" aria-expanded="true">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+        <section id="panel-lighting" hidden className="floating-panel" data-panel="lighting" aria-label="Окружение уровня">
+          <header className="window-titlebar"><span className="window-title">Окружение уровня</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть" aria-expanded="true">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
           <div className="window-content"><div id="environment-editor" className="small" /></div>
         </section>
 
@@ -226,6 +230,18 @@ export function LevelEditorApp() {
               <label className="small">Шаг поворота<select id="snap-rotation-step" aria-label="Шаг привязки поворота" defaultValue="15"><option value="5">5°</option><option value="15">15°</option><option value="30">30°</option><option value="45">45°</option></select></label>
             </div>
             <div className="small" style={{ marginTop: 8 }}>Ctrl/Cmd+S сохранить · Ctrl/Cmd+D дублировать · Delete удалить · W/E/R — трансформ · F — фокус · Home — весь уровень</div>
+          </div>
+        </section>
+
+        <section id="panel-scene" hidden className="floating-panel" data-panel="scene" aria-label="Настройки вида сцены">
+          <header className="window-titlebar"><span className="window-title">Сцена и сетка</span><span className="window-controls"><button type="button" data-panel-pin title="Закрепить панель" aria-pressed="false">◇</button><button type="button" data-panel-collapse title="Свернуть" aria-expanded="true">−</button><button type="button" data-panel-close title="Скрыть">×</button></span></header>
+          <div className="window-content scene-view-settings">
+            <label><input id="editor-grid-visible" type="checkbox" defaultChecked /> Сетка отображения</label>
+            <label className="scene-grid-step">Шаг линий сетки<select id="editor-grid-step" aria-label="Шаг линий сетки"><option value="0.25">0,25 м</option><option value="0.5">0,5 м</option><option value="1">1 м</option><option value="2">2 м</option><option value="5">5 м</option></select></label>
+            <label><input id="editor-axes-visible" type="checkbox" defaultChecked /> Оси XYZ</label>
+            <label><input id="editor-ground-visible" type="checkbox" defaultChecked /> Плоскость сцены</label>
+            <p className="small">Видимость сетки не зависит от привязки трансформа к шагу.</p>
+            <button id="open-level-environment" type="button">Настроить фон, туман и свет уровня…</button>
           </div>
         </section>
       </main>
