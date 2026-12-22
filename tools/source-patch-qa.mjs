@@ -47,12 +47,7 @@ try {
   assert.equal(seedResponse.status, 200, 'legacy source-linked model fixture is accepted by the editor API')
 
   const page = await browser.newPage()
-  const knownDockingErrors = []
-  page.on('pageerror', (error) => {
-    const detail = error.stack ?? error.message
-    if (detail.includes('setupLevelEditorDocking') && detail.includes("insertBefore' on 'Node'")) knownDockingErrors.push(detail)
-    else pageErrors.push(detail)
-  })
+  page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
   await page.goto(editorUrl, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.waitForFunction((modelName) => [...document.querySelectorAll('#saved-models option')].some((option) => option.value === modelName), { timeout: 120_000 }, name)
   await page.select('#saved-models', name)
@@ -75,8 +70,9 @@ try {
   assert.match(await page.$eval('#source-patch-review-list', (node) => node.textContent ?? ''), /body-shell/)
   await page.click('#source-patch-review-done')
 
+  const saveResponse = page.waitForResponse((response) => response.url().endsWith('/__level-editor/api/save-model') && response.request().method() === 'POST', { timeout: 60_000 })
   await page.click('#save-model-assembly')
-  await page.waitForFunction(() => /Модель сохранена/.test(document.querySelector('#save-state')?.textContent ?? ''), { timeout: 30_000 })
+  assert.equal((await saveResponse).status(), 200, 'the reviewed model save request succeeds')
   const saved = await fetch(`${origin}/__level-editor/api/model?name=${encodeURIComponent(name)}`).then((response) => response.json())
   assert.equal(saved.document.source.revision, 1, 'saving the reviewed model persists the current source revision')
   assert.equal(saved.document.parts[0]?.runtimeComponent, 'lighting', 'the explicitly chosen component mapping is persisted')
@@ -87,7 +83,6 @@ try {
   assert.equal(restored.document.source.revision, undefined)
   assert.equal(restored.document.parts[0]?.runtimeComponent, 'removed-wheel-anchor')
   assert.deepEqual(pageErrors, [], `browser page errors: ${pageErrors.join('; ')}`)
-  if (knownDockingErrors.length) console.warn(`Known unrelated editor docking error observed during startup (${knownDockingErrors.length}); source-patch checks completed.`)
   console.log('SOURCE PATCH BROWSER QA OK: transform diff, explicit anchor remap, revision save, reversible legacy backup')
 } finally {
   await browser.close().catch(() => {})
