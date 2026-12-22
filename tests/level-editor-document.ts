@@ -23,12 +23,16 @@ assert.equal(isModelDocument({ ...validModel, parts: Array.from({ length: 513 },
 const buggySourceModel = { version: 1 as const, name: 'buggy-custom', source: { id: 'vehicle:buggy' as const }, parts: [{ ...validModel.parts[0], id: 'body-shell', runtimeComponent: 'body-shell' }] }
 assert.equal(isModelDocument(buggySourceModel), true)
 assert.equal(isModelDocument({ ...buggySourceModel, parts: [...buggySourceModel.parts, { ...validModel.parts[1], id: 'added-bolt' }] }), true)
-assert.equal(isModelDocument({ ...buggySourceModel, parts: [{ ...buggySourceModel.parts[0], runtimeComponent: 'physics-body' }] }), false)
+assert.equal(isModelDocument({ ...buggySourceModel, parts: [{ ...buggySourceModel.parts[0], runtimeComponent: 'physics-body' }] }), true, 'unknown stable anchors remain loadable so compatibility can be reported non-destructively')
+const orphanedSourcePatch = { ...buggySourceModel, parts: [{ ...buggySourceModel.parts[0], runtimeComponent: 'removed-generator-component' }] }
+assert.equal(isModelDocument(orphanedSourcePatch), true, 'schema validation preserves a stable authored patch anchor removed from the current generator')
+assert.equal(isModelDocument({ ...buggySourceModel, parts: [{ ...buggySourceModel.parts[0], runtimeComponent: '../unsafe' }] }), false, 'orphaned component references remain constrained to safe identifiers')
 assert.equal(isModelDocument({ ...validModel, parts: [{ ...validModel.parts[0], runtimeComponent: 'body-shell' }] }), false)
 const boatSourceModel = { version: 1 as const, name: 'boat-custom', source: { id: 'vehicle:boat' as const }, parts: [{ ...validModel.parts[0], id: 'hull', runtimeComponent: 'hull' }] }
 assert.equal(isModelDocument(boatSourceModel), true)
-assert.equal(isModelDocument({ ...boatSourceModel, parts: [{ ...boatSourceModel.parts[0], runtimeComponent: 'body-shell' }] }), false)
+assert.equal(isModelDocument({ ...boatSourceModel, parts: [{ ...boatSourceModel.parts[0], runtimeComponent: 'body-shell' }] }), true, 'a valid but no-longer-matching anchor remains available to compatibility analysis')
 assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, assembly: buggySourceModel }] }), true)
+assert.equal(isLevelDocument({ ...valid, objects: [{ ...assemblyRoot, assembly: orphanedSourcePatch }] }), true, 'level schema keeps obsolete source anchors available for conflict resolution')
 assert.equal(isLevelDocument({ ...valid, spawnYaw: -180 }), true)
 assert.equal(isLevelDocument({ ...valid, spawnYaw: 361 }), false)
 assert.equal(isLevelDocument({ ...valid, startState: { time: 24, power: 0, radiation: 100 } }), true)

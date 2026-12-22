@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
+import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
 import { kitMesh } from '../assemblies/kit'
 import { barrelMesh } from '../models/props/barrel'
 import { crateMesh } from '../models/props/crate'
@@ -18,7 +19,10 @@ import { boatModel } from '../vehicles/boat/model'
 export function createLevelObjectVisual(object: LevelObject) {
   let visual: THREE.Object3D
   if (object.assembly?.source) {
-    const source = object.assembly.source.id === 'vehicle:buggy' ? buggyModel() : boatModel()
+    const sourceId = object.assembly.source.id
+    const source = sourceId === 'vehicle:buggy' ? buggyModel() : boatModel()
+    const compatibility = inspectProceduralModelPatch(source.group, sourceId, object.assembly.parts)
+    try { assertProceduralModelPatchCompatible(compatibility) } catch (error) { source.dispose(); throw error }
     source.group.userData.levelEditorManaged = true
     source.group.userData.levelEditorDispose = source.dispose
     for (const part of object.assembly.parts) {

@@ -82,7 +82,7 @@ export function isEditorRecoverySnapshot(value: unknown): value is EditorRecover
   const historyValid = (history: unknown): history is EditorHistorySnapshot<LevelDocument> => {
     if (!history || typeof history !== 'object') return false
     const snapshot = history as Partial<EditorHistorySnapshot<LevelDocument>>
-    return Array.isArray(snapshot.past) && Array.isArray(snapshot.future) && snapshot.past.every(isLevelDocument) && snapshot.future.every(isLevelDocument)
+    return Array.isArray(snapshot.past) && Array.isArray(snapshot.future) && snapshot.past.every((entry) => isLevelDocument(entry)) && snapshot.future.every((entry) => isLevelDocument(entry))
   }
   const viewValid = (view: unknown): view is EditorRecoveryView => {
     if (!view || typeof view !== 'object') return false

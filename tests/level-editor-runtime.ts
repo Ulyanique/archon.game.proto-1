@@ -2,6 +2,7 @@ import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { buildLevelScene, disposeLevelScene, registerLevelQuests } from '../src/engine/level-editor/build-level'
+import { ProceduralModelPatchConflictError } from '../src/engine/level-editor/source-patch'
 import { Physics } from '../src/engine/physics'
 import { stepLevelTriggers } from '../src/engine/level-editor/build-level'
 import { applyLevelEnvironment } from '../src/engine/level-editor/environment'
@@ -124,6 +125,17 @@ assert.ok(sourceRoot.getObjectByName('wheel:0'), 'wheel component remains indepe
 assert.ok(sourceRoot.getObjectByName('custom-bumper-bolt:model'), 'standard authored parts can extend a runtime source assembly')
 disposeLevelScene(scene, physics, sourceBuilt)
 assert.equal(scene.getObjectByName('editor-level:source-buggy-test'), undefined, 'runtime source model and owned resources release with the level')
+const incompatibleSourcePatch = structuredClone(sourceBuggy)
+incompatibleSourcePatch.name = 'source-conflict-test'
+incompatibleSourcePatch.objects[0]!.assembly!.parts[0]!.runtimeComponent = 'removed-generator-component'
+assert.throws(() => buildLevelScene(incompatibleSourcePatch, scene, physics), (error: unknown) => {
+  assert.ok(error instanceof ProceduralModelPatchConflictError)
+  assert.equal(error.report.sourceId, 'vehicle:buggy')
+  assert.deepEqual(error.report.missing, ['removed-generator-component'])
+  return true
+}, 'playtest fails with a structured migration conflict instead of applying an orphaned patch')
+assert.equal(scene.getObjectByName('editor-level:source-conflict-test'), undefined, 'a conflicted level preview never partially enters the scene')
+assert.equal(incompatibleSourcePatch.objects[0]!.assembly!.parts[0]!.runtimeComponent, 'removed-generator-component', 'failed preview preserves the original serialized patch anchor')
 const sourceBoat: LevelDocument = {
   version: 1, name: 'source-boat-test', spawn: [0, 0, 0],
   objects: [{ id: 'boat', name: 'Editable boat', model: 'box', position: [0, 0, 0], rotation: [0, 0.2, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'boat-custom', source: { id: 'vehicle:boat' }, parts: [

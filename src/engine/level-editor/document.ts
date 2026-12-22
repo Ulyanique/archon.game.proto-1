@@ -2,7 +2,7 @@ import type { KitKind } from '../kit-contract'
 import { DIALOGUES, LORE, NPCS, QUESTS, SHOPS, TERMINALS, type AuthoredDialogue, type Cond, type Eff, type TermDef } from '../../game/story'
 import { BACKGROUNDS, FACTIONS, PERKS, SKILLS, SPECIAL_INFO } from '../../game/rules'
 import { ITEMS } from '../../game/data'
-import { RUNTIME_MODEL_COMPONENTS, isRuntimeModelComponent } from './model-source'
+import { isProceduralModelSourceId } from './model-source'
 export { RUNTIME_MODEL_COMPONENTS, isRuntimeModelComponent } from './model-source'
 
 export const PRIMITIVE_MODELS = ['box', 'cylinder', 'sphere'] as const
@@ -380,7 +380,7 @@ function isLevelQuest(value: unknown): value is LevelQuest {
   return true
 }
 
-export function isLevelDocument(value: unknown): value is LevelDocument {
+export function isLevelDocument(value: unknown, runtimeSourceId?: string): value is LevelDocument {
   if (!value || typeof value !== 'object') return false
   const doc = value as Partial<LevelDocument>
   if (doc.version !== 1 || typeof doc.name !== 'string' || doc.name.length > 80 || !finiteVec(doc.spawn) || !Array.isArray(doc.objects) || doc.objects.length > 5000) return false
@@ -430,7 +430,7 @@ export function isLevelDocument(value: unknown): value is LevelDocument {
     if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)) return false
     ids.add(item.id)
     if (typeof item.name !== 'string' || item.name.length > 120 || typeof item.model !== 'string' || !MODELS.has(item.model)) return false
-    if (item.runtimeComponent !== undefined && (typeof item.runtimeComponent !== 'string' || !Object.values(RUNTIME_MODEL_COMPONENTS).some((components) => components.has(item.runtimeComponent!)))) return false
+    if (item.runtimeComponent !== undefined && (!runtimeSourceId || !isProceduralModelSourceId(runtimeSourceId) || typeof item.runtimeComponent !== 'string' || !/^[a-zA-Z0-9:_-]{1,80}$/.test(item.runtimeComponent))) return false
     if (!finiteVec(item.position) || !finiteVec(item.rotation) || !finiteVec(item.scale)) return false
     if (item.scale.some((n) => n <= 0 || n > 100)) return false
     if (item.color !== undefined && (typeof item.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(item.color))) return false
@@ -448,9 +448,9 @@ export function isLevelDocument(value: unknown): value is LevelDocument {
       if (assembly.source !== undefined && (!assembly.source || assembly.source.id !== 'vehicle:buggy' && assembly.source.id !== 'vehicle:boat')) return false
       if (!assembly.parts.every((part) => part && typeof part === 'object' && part.assembly === undefined)) return false
       const sourceComponents = assembly.parts.filter((part) => part.runtimeComponent !== undefined)
-      if (assembly.source ? !sourceComponents.length || !sourceComponents.every((part) => typeof part.runtimeComponent === 'string' && isRuntimeModelComponent(assembly.source!.id, part.runtimeComponent)) : sourceComponents.length > 0) return false
+      if (assembly.source ? !sourceComponents.length || !sourceComponents.every((part) => typeof part.runtimeComponent === 'string' && /^[a-zA-Z0-9:_-]{1,80}$/.test(part.runtimeComponent)) : sourceComponents.length > 0) return false
       if (assembly.source && new Set(sourceComponents.map((part) => part.runtimeComponent)).size !== sourceComponents.length) return false
-      if (!isLevelDocument({ version: 1, name: assembly.name, spawn: [0, 0, 0], objects: assembly.parts, ...(assembly.materials !== undefined ? { materials: assembly.materials } : {}) })) return false
+      if (!isLevelDocument({ version: 1, name: assembly.name, spawn: [0, 0, 0], objects: assembly.parts, ...(assembly.materials !== undefined ? { materials: assembly.materials } : {}) }, assembly.source?.id)) return false
       if (item.behavior !== undefined || item.materialId !== undefined || item.color !== undefined || item.roughness !== undefined || item.metalness !== undefined) return false
     }
     const isLight = item.model === 'pointLight' || item.model === 'spotLight'
