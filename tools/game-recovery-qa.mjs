@@ -387,7 +387,14 @@ try {
   }, abortRaceSlot)
   const abortRaceBase = await page.evaluate(async (slot) => (await (await import('/src/engine/saves/storage.ts')).rawGet(slot))?.ts, abortRaceSlot)
   assert.equal(typeof abortRaceBase, 'number', 'cross-tab abort race requires an existing durable checkpoint')
-  await peer.evaluate(async (slot) => {
+  const abortLockOwner = await browser.newPage()
+  await abortLockOwner.setRequestInterception(true)
+  abortLockOwner.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+    else request.continue().catch(() => {})
+  })
+  await abortLockOwner.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await abortLockOwner.evaluate(async (slot) => {
     let announceLock
     const acquired = new Promise((resolve) => { announceLock = resolve })
     window.__qaAbortRaceLockTask = navigator.locks.request(`archon-save:${slot}`, async () => {
@@ -449,9 +456,8 @@ try {
     ])
     const json = JSON.stringify({ character: { level: 9 }, hp: 713, v: SAVE_VERSION })
     await rawPut({ slot, json, sum: fnv(json), ts: ts + 2, label: 'newer durable cross-tab writer', level: 9 })
-    window.__qaReleaseAbortRaceLock()
-    await window.__qaAbortRaceLockTask
   }, { slot: abortRaceSlot, ts: abortRaceBase })
+  await abortLockOwner.close()
   await page.evaluate(() => window.__qaAbortedRaceWrite)
   const abortRaceFinal = await page.evaluate(() => ({ settled: window.__qaAbortedRaceWriteSettled, error: window.__qaAbortedRaceWriteError ?? null }))
   assert.deepEqual(abortRaceFinal, { settled: true, error: null }, 'aborted fallback writer should complete successfully')
