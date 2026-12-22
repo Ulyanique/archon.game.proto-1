@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { LevelObject } from '../src/engine/level-editor/document'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch, ProceduralModelPatchConflictError } from '../src/engine/level-editor/source-patch'
 import { currentProceduralModelRevision, migrateProceduralModelPatch, UnsupportedProceduralModelRevisionError } from '../src/engine/level-editor/source-patch-migrations'
+import { inspectProceduralModelSourceComponents } from '../src/engine/level-editor/model-source'
 
 const source = new THREE.Group()
 const body = new THREE.Group(); body.name = 'body-shell'
@@ -50,6 +51,10 @@ const renamedNeedle = migrateProceduralModelPatch('vehicle:buggy', 1, [oldNeedle
 assert.deepEqual(renamedNeedle.parts.map(({ runtimeComponent }) => runtimeComponent), ['speedometer-needle'])
 assert.deepEqual(renamedNeedle.renamedAnchors, [{ from: 'speed-needle', to: 'speedometer-needle' }], 'revisioned topology migrations explicitly rename stable component anchors')
 assert.equal(oldNeedle.runtimeComponent, 'speed-needle', 'migration never mutates the saved patch')
+assert.deepEqual(inspectProceduralModelSourceComponents('vehicle:buggy', ['body-shell', 'speed-needle']), {
+  sourceId: 'vehicle:buggy', missing: ['lighting', 'cockpit', 'steering-wheel', 'speedometer-needle', 'wheel:0', 'wheel:1', 'wheel:2', 'wheel:3', 'suspension:0', 'suspension:1', 'suspension:2', 'suspension:3'],
+  unregistered: ['speed-needle'], duplicate: [],
+}, 'a generator rename without its manifest/revision migration is detected as stale and unregistered topology')
 assert.throws(() => migrateProceduralModelPatch('vehicle:buggy', 3, [legacyAnchor]), UnsupportedProceduralModelRevisionError, 'future source revisions fail closed instead of silently applying old anchors')
 assert.equal(legacyAnchor.runtimeComponent, 'wheel:0', 'revision checks never mutate the stored source patch')
 

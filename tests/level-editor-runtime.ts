@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { buildLevelScene, disposeLevelScene, registerLevelQuests } from '../src/engine/level-editor/build-level'
 import { ProceduralModelPatchConflictError } from '../src/engine/level-editor/source-patch'
+import { inspectProceduralModelSourceComponents } from '../src/engine/level-editor/model-source'
+import { buggyModel } from '../src/engine/vehicles/buggy/model'
+import { boatModel } from '../src/engine/vehicles/boat/model'
 import { Physics } from '../src/engine/physics'
 import { stepLevelTriggers } from '../src/engine/level-editor/build-level'
 import { applyLevelEnvironment } from '../src/engine/level-editor/environment'
@@ -14,6 +17,13 @@ import { QUESTS } from '../src/game/story'
 import { getTerm } from '../src/ui/Overlays/hacking/resolver'
 import { choiceViews, chooseDialogue, currentNode, openAuthoredDialogue, openCustomDialogue, questMarkers } from '../src/game/logic'
 import type { LevelDocument } from '../src/engine/level-editor/document'
+
+for (const [id, build] of [['vehicle:buggy', buggyModel], ['vehicle:boat', boatModel]] as const) {
+  const source = build()
+  const manifest = inspectProceduralModelSourceComponents(id, source.group.children.map((component) => component.name))
+  assert.deepEqual(manifest, { sourceId: id, missing: [], unregistered: [], duplicate: [] }, `${id} generator root components match its revisioned source manifest`)
+  source.dispose()
+}
 
 assert.deepEqual(resolveLevelStartState(), DEFAULT_LEVEL_START_STATE, 'authored playtest inherits the standard game start conditions by default')
 assert.equal(resolveLevelSpawnYaw(90), Math.PI / 2, 'authored spawn direction converts degrees to the runtime yaw')

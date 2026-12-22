@@ -223,7 +223,7 @@ cold recovery его читает. Отдельный multiprocess Chromium QA �
 отвязать в box-деталь или удалить. `npm run qa:source-patch` браузером проверяет diff, remap,
 сохранение revision и восстановление legacy backup. Сохранение уровня/модели атомарно ротирует
 прошлый JSON в `.bak`, а восстановление меняет предыдущую и текущую версии местами. Source refs
-содержат revision: legacy-вход без поля проходит identity-переход `0 → 1`, а buggy migration `1 → 2` явно переносит anchor `speed-needle` в `speedometer-needle`; неизвестная будущая revision блокируется. Это проверенный пример rename-map, но миграции для более широких реальных перестроек topology и authored patches для seeded world/chunks ещё не реализованы.
+содержат revision: legacy-вход без поля проходит identity-переход `0 → 1`, а buggy migration `1 → 2` явно переносит anchor `speed-needle` в `speedometer-needle`; неизвестная будущая revision блокируется. Это проверенный пример rename-map; runtime сверяет фактические root anchors с revisioned manifest и fail-closed блокирует рассинхронизацию без migration. Миграции для более широких реальных перестроек topology и authored patches для seeded world/chunks ещё не реализованы.
 
 ### Фаза 1 — предсказуемое авторство уровней · P0/P1
 

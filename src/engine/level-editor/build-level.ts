@@ -4,6 +4,7 @@ import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
 import { migrateProceduralModelPatch } from './source-patch-migrations'
+import { inspectProceduralModelSourceComponents } from './model-source'
 import { kitMesh } from '../assemblies/kit'
 import { barrelMesh } from '../models/props/barrel'
 import { crateMesh } from '../models/props/crate'
@@ -24,6 +25,10 @@ export function createLevelObjectVisual(object: LevelObject) {
     const source = sourceId === 'vehicle:buggy' ? buggyModel() : boatModel()
     let parts: LevelObject[]
     try {
+      const manifest = inspectProceduralModelSourceComponents(sourceId, source.group.children.map((component) => component.name))
+      if (manifest.missing.length || manifest.unregistered.length || manifest.duplicate.length) {
+        throw new Error(`Procedural model source manifest mismatch for ${sourceId}: missing [${manifest.missing.join(', ')}], unregistered [${manifest.unregistered.join(', ')}], duplicate [${manifest.duplicate.join(', ')}]. Update the source revision and add an explicit patch migration.`)
+      }
       const migrated = migrateProceduralModelPatch(sourceId, object.assembly.source.revision, object.assembly.parts)
       parts = migrated.parts
       assertProceduralModelPatchCompatible(inspectProceduralModelPatch(source.group, sourceId, parts, object.assembly.materials))
