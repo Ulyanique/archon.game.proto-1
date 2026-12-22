@@ -64,6 +64,7 @@ const document: LevelDocument = {
   objects: [
     { id: 'floor', name: 'floor', model: 'box', position: [0, -0.15, 0], rotation: [0, 0, 0], scale: [8, 0.3, 8], color: '#777777' },
     { id: 'wall', name: 'wall', model: 'box', position: [0, 1.5, -3.8], rotation: [0, 0, 0], scale: [8, 3, 0.4], color: '#888888', materialId: 'painted_steel' },
+    { id: 'diagonal-wall', name: 'diagonal wall', model: 'box', position: [25, 1.5, 0], rotation: [0, Math.PI / 4, 0], scale: [4, 3, 0.2] },
     { id: 'barrel', name: 'barrel', model: 'barrel', variant: 'fuel', position: [10, 0.9, 10], rotation: [0, 0, 0], scale: [0.8, 1, 0.8] },
     { id: 'crate', name: 'crate', model: 'crate', variant: 'mil', position: [12, 0.5, 10], rotation: [0, 0, 0], scale: [1, 1, 1] },
     { id: 'decoration', name: 'non-colliding decoration', model: 'sphere', position: [20, 3, 20], rotation: [0, 0, 0], scale: [1, 1, 1], collider: false, roughness: 0.15, metalness: 0.85, castShadow: false, receiveShadow: false },
@@ -81,8 +82,8 @@ const document: LevelDocument = {
 }
 const built = buildLevelScene(document, scene, physics)
 assert.equal(scene.getObjectByName('editor-level:runtime-test'), built.root)
-assert.equal(built.root.children.length, 8, 'each placed model and inline assembly keeps an independent root')
-assert.equal(built.colliders.length, 5, 'static objects and composed assemblies default to collidable while authored decoration can opt out')
+assert.equal(built.root.children.length, 9, 'each placed model and inline assembly keeps an independent root')
+assert.equal(built.colliders.length, 6, 'static objects and composed assemblies default to collidable while authored decoration can opt out')
 const assemblyPart = built.root.getObjectByName('top:model') as THREE.Mesh
 assert.ok(assemblyPart instanceof THREE.Mesh, 'inline model parts are built by the runtime level scene')
 assert.equal((assemblyPart.material as THREE.MeshStandardMaterial).color.getHexString(), '604020', 'assembly-owned materials resolve when the level is built')
@@ -115,6 +116,9 @@ const floorHit = physics.raycast(new THREE.Vector3(0, 2, 0), new THREE.Vector3(0
 assert.ok(floorHit && floorHit.owner?.ref === 'floor', 'spawn ray hits the authored floor collider')
 const wallHit = physics.raycast(new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(0, 0, -1), 5)
 assert.ok(wallHit && wallHit.owner?.ref === 'wall', 'playtest ray hits the authored wall collider')
+const diagonalWallHit = physics.raycast(new THREE.Vector3(25 + 2 * Math.sin(Math.PI / 4), 1.5, 2 * Math.cos(Math.PI / 4)), new THREE.Vector3(-Math.sin(Math.PI / 4), 0, -Math.cos(Math.PI / 4)), 4)
+assert.ok(diagonalWallHit && diagonalWallHit.owner?.ref === 'diagonal-wall', 'rotated wall mesh keeps a matching oriented runtime collider')
+assert.equal(physics.raycast(new THREE.Vector3(25, 1.5, 1.3), new THREE.Vector3(0, 0, 1), 1), null, 'rotated wall collider does not fill the empty corners of its world AABB')
 assert.equal(physics.raycast(new THREE.Vector3(20, 6, 20), new THREE.Vector3(0, -1, 0), 6), null, 'non-colliding decoration stays visual only')
 disposeLevelScene(scene, physics, built)
 assert.equal(scene.getObjectByName('editor-level:runtime-test'), undefined)

@@ -102,6 +102,7 @@ export function LevelEditorApp() {
             <button type="button" data-add-model="crate">Ящик</button>
             <div className="menu-divider" />
             <button type="button" data-command="add-floor">Платформа пола 20 × 20</button>
+            <button type="button" data-command="draw-wall" aria-pressed="false">Инструмент стены</button>
             <button type="button" data-command="add-trigger">Триггер события + Blueprint</button>
             <button type="button" data-show-panel="panel-create">Другие модели…</button>
           </div></details>

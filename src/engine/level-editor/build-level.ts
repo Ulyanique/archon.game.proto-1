@@ -143,7 +143,12 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     const center = bounds.getCenter(new THREE.Vector3())
     const size = bounds.getSize(new THREE.Vector3())
     if (size.x < 0.02 || size.y < 0.02 || size.z < 0.02) continue
-    colliders.push(physics.staticBox(center.x, center.y, center.z, size.x / 2, size.y / 2, size.z / 2, 0, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+    if (authored?.model === 'box' && !authored.assembly) {
+      // Authoring boxes have a known local cuboid; keep collider rotation aligned with the mesh instead of using its looser world AABB.
+      colliders.push(physics.staticBox(authored.position[0], authored.position[1], authored.position[2], Math.abs(authored.scale[0]) / 2, Math.abs(authored.scale[1]) / 2, Math.abs(authored.scale[2]) / 2, authored.rotation[1], { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+    } else {
+      colliders.push(physics.staticBox(center.x, center.y, center.z, size.x / 2, size.y / 2, size.z / 2, 0, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+    }
   }
   return { root, colliders }
 }

@@ -15,7 +15,7 @@ import { FACTIONS, SKILLS } from '../src/game/rules'
 import { GAME_MODEL_PREVIEWS, loadRuntimeModelPreview, runtimeModelPreviewInfo } from './level-editor-model-catalog'
 import { createEditorHistory, type EditorHistorySnapshot } from './level-editor-history'
 import { createLevelEditorRecoveryStore, isEditorRecoverySnapshot, type EditorRecoverySnapshot } from './level-editor-recovery'
-import { boundsSupportSpawn, positionObjectOnSurface } from '../src/engine/level-editor/placement'
+import { boundsSupportSpawn, positionObjectOnSurface, snapPlacementPoint, wallSegmentTransform } from '../src/engine/level-editor/placement'
 import { createDefaultBlueprintNode, createLegacyTriggerGraph, hasReachableBlueprintAction } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 import { runtimeAssetPlacement } from './level-editor-runtime-placement'
@@ -163,6 +163,13 @@ ground.name = 'editor-ground'
 ground.visible = editorSceneView.ground
 viewport.dataset.groundVisible = String(editorSceneView.ground)
 scene.add(ground)
+let wallToolActive = false
+let wallAnchor: Vec3Tuple | null = null
+const wallPreview = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#d4d7d1', roughness: 0.75, transparent: true, opacity: 0.42, depthWrite: false }))
+wallPreview.name = 'editor-wall-preview'
+wallPreview.visible = false
+wallPreview.raycast = () => {}
+scene.add(wallPreview)
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
 const boxHelper = new THREE.BoxHelper(new THREE.Object3D(), '#edb347')
@@ -2797,6 +2804,72 @@ function redo() {
   const next = history.redo(documentState); if (!next) return
   documentState = next; dirty = true; selectedId = null; rebuildSceneObjects(); updateHistoryButtons(); changed()
 }
+function wallPointFromPointer(event: PointerEvent): Vec3Tuple | null {
+  const rect = renderer.domElement.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+  raycaster.setFromCamera(pointer, camera)
+  const point = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+  if (!point) return null
+  return snapPlacementPoint([point.x, 0, point.z], Number(editorGridStep.value))
+}
+function updateWallPreview(end: Vec3Tuple | null) {
+  if (!wallToolActive || !wallAnchor || !end) { wallPreview.visible = false; return }
+  const transform = wallSegmentTransform(wallAnchor, end)
+  if (!transform) { wallPreview.visible = false; return }
+  wallPreview.visible = true
+  wallPreview.position.set(...transform.position)
+  wallPreview.scale.set(...transform.scale)
+  wallPreview.rotation.set(...transform.rotation)
+}
+function setWallToolActive(active: boolean) {
+  wallToolActive = active
+  wallAnchor = null
+  wallPreview.visible = false
+  renderer.domElement.style.cursor = active ? 'crosshair' : ''
+  const button = document.querySelector<HTMLButtonElement>('[data-command="draw-wall"]')
+  button?.setAttribute('aria-pressed', String(active))
+  viewport.dataset.wallTool = String(active)
+  if (active) setStatus('Стена: щёлкните начало, затем точки соединённых сегментов · Esc — завершить')
+}
+function addWallSegment(start: Vec3Tuple, end: Vec3Tuple) {
+  const transform = wallSegmentTransform(start, end)
+  if (!transform) { setStatus('Сегмент стены слишком короткий (минимум 0,2 м)', true); return false }
+  pushUndo()
+  const wall = makeObject('box')
+  const index = documentState.objects.filter((object) => object.name.startsWith('Стена ')).length + 1
+  wall.name = `Стена ${index}`
+  wall.position = transform.position
+  wall.scale = transform.scale
+  wall.rotation = transform.rotation
+  wall.color = '#858a84'
+  wall.collider = true
+  const root = createVisual(wall)
+  documentState.objects.push(wall)
+  roots.set(wall.id, root); scene.add(root)
+  changed(); selectObject(wall.id)
+  setStatus(`Добавлена стена ${transform.scale[0].toFixed(2)} × ${transform.scale[1].toFixed(2)} м · высота 3 м, толщина 0,2 м`)
+  return true
+}
+function handleWallToolPointerDown(event: PointerEvent) {
+  if (!wallToolActive || modelPreviewActive || modelAuthoringActive || event.button !== 0 || transform.dragging) return
+  event.preventDefault(); event.stopImmediatePropagation()
+  const point = wallPointFromPointer(event)
+  if (!point) return
+  if (!wallAnchor) {
+    wallAnchor = point
+    renderer.domElement.style.cursor = 'crosshair'
+    setStatus(`Начало стены: ${point[0].toFixed(2)}, ${point[2].toFixed(2)} · щёлкните конец сегмента`)
+    return
+  }
+  if (addWallSegment(wallAnchor, point)) wallAnchor = point
+  updateWallPreview(point)
+}
+function handleWallToolPointerMove(event: PointerEvent) {
+  if (!wallToolActive || modelPreviewActive || !wallAnchor) return
+  updateWallPreview(wallPointFromPointer(event))
+  renderer.domElement.style.cursor = 'crosshair'
+}
 function pointerSelect(event: PointerEvent) {
   if (modelPreviewActive || event.button !== 0 || transform.dragging) return
   const rect = renderer.domElement.getBoundingClientRect()
@@ -2872,9 +2945,14 @@ function finishSpawnMarkerDrag(event: PointerEvent) {
   if (!drag.changed) return
   renderSpawnFields(); changed(); setStatus(drag.mode === 'rotate' ? 'Направление точки старта изменено мышью' : 'Точка старта перемещена мышью')
 }
+renderer.domElement.addEventListener('pointerdown', handleWallToolPointerDown, true)
 renderer.domElement.addEventListener('pointerdown', pointerSelect)
 renderer.domElement.addEventListener('pointerdown', startSpawnMarkerDrag, true)
 renderer.domElement.addEventListener('pointermove', moveSpawnMarker)
+renderer.domElement.addEventListener('pointermove', handleWallToolPointerMove)
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && wallToolActive) { setWallToolActive(false); setStatus('Инструмент стены завершён') }
+})
 renderer.domElement.addEventListener('pointerup', finishSpawnMarkerDrag)
 renderer.domElement.addEventListener('pointercancel', finishSpawnMarkerDrag)
 renderer.domElement.addEventListener('dragover', (event) => {
@@ -3291,7 +3369,8 @@ document.querySelector<HTMLButtonElement>('#redo')!.addEventListener('click', re
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command]')) button.addEventListener('click', () => {
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   const command = button.dataset.command
-  if (modelAuthoringActive && (command === 'add-floor' || command === 'add-trigger')) { setStatus('Вернитесь к уровню для добавления пола или логики', true); return }
+  if (wallToolActive && command !== 'draw-wall') setWallToolActive(false)
+  if (modelAuthoringActive && (command === 'add-floor' || command === 'draw-wall' || command === 'add-trigger')) { setStatus('Вернитесь к уровню для добавления пола или логики', true); return }
   if (command === 'undo') undo()
   else if (command === 'redo') redo()
   else if (command === 'duplicate') duplicateSelected()
@@ -3302,12 +3381,14 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   else if (command === 'restore-backup') void restorePreviousVersion()
   else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
   else if (command === 'add-floor') addFloorPlatform()
+  else if (command === 'draw-wall') setWallToolActive(!wallToolActive)
   else if (command === 'add-trigger') { createProximityTrigger(); window.dispatchEvent(new CustomEvent('archon-editor-mode', { detail: 'logic' })) }
   else if (command === 'exit-editor') exitWorkbench()
   else if (command === 'reset-layout') window.dispatchEvent(new CustomEvent('archon-reset-workspace'))
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.menu-dropdown')) menu.open = false
 })
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-add-model]')) button.addEventListener('click', () => {
+  if (wallToolActive) setWallToolActive(false)
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   const model = button.dataset.addModel as EditorModel
   modelPicker.value = model
