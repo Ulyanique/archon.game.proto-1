@@ -87,6 +87,46 @@ export function createLevelObjectVisual(object: LevelObject, editorPreview = fal
     geometry.userData.ownedAssemblyGeometry = true
     const wallGroup = new THREE.Group()
     wallGroup.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:wall-with-openings', color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide })))
+    const glazedWindows = object.wall.openings.filter((opening) => opening.kind === 'window' && opening.window)
+    if (glazedWindows.length) {
+      const frameGeometry = new THREE.BoxGeometry(1, 1, 1); frameGeometry.userData.ownedAssemblyGeometry = true
+      const frameMaterial = new THREE.MeshStandardMaterial({ name: `level-editor:${object.id}:window-frame`, color: '#59636a', roughness: 0.48, metalness: 0.58 })
+      const frames = new THREE.InstancedMesh(frameGeometry, frameMaterial, glazedWindows.length * 8)
+      frames.name = `${object.id}:window-frames`
+      let frameIndex = 0
+      const matrix = new THREE.Matrix4()
+      const placeFrame = (x: number, y: number, z: number, width: number, height: number, depth: number) => {
+        matrix.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(width, height, depth))
+        frames.setMatrixAt(frameIndex++, matrix)
+      }
+      const glassGeometry = new THREE.BoxGeometry(1, 1, 1); glassGeometry.userData.ownedAssemblyGeometry = true
+      const glassMaterial = new THREE.MeshStandardMaterial({ name: `level-editor:${object.id}:window-glass`, color: '#8fa9b0', roughness: 0.16, metalness: 0.06, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })
+      const glass = new THREE.InstancedMesh(glassGeometry, glassMaterial, glazedWindows.length)
+      glass.name = `${object.id}:window-panes`; glass.renderOrder = 2
+      for (let index = 0; index < glazedWindows.length; index++) {
+        const opening = glazedWindows[index]
+        const left = -0.5 + opening.offset
+        const right = left + opening.width
+        const bottom = -0.5 + opening.sill
+        const top = bottom + opening.height
+        const centerX = (left + right) / 2
+        const centerY = (bottom + top) / 2
+        const frameX = Math.min(0.015, opening.width * 0.08)
+        const frameY = Math.min(0.015, opening.height * 0.08)
+        const frameDepth = 0.12
+        for (const z of [-0.36, 0.36]) {
+          placeFrame(left + frameX / 2, centerY, z, frameX, opening.height, frameDepth)
+          placeFrame(right - frameX / 2, centerY, z, frameX, opening.height, frameDepth)
+          placeFrame(centerX, bottom + frameY / 2, z, opening.width, frameY, frameDepth)
+          placeFrame(centerX, top - frameY / 2, z, opening.width, frameY, frameDepth)
+        }
+        matrix.compose(new THREE.Vector3(centerX, centerY, 0), new THREE.Quaternion(), new THREE.Vector3(opening.width - frameX * 2, opening.height - frameY * 2, 0.14))
+        glass.setMatrixAt(index, matrix)
+      }
+      frames.instanceMatrix.needsUpdate = true; glass.instanceMatrix.needsUpdate = true
+      frames.renderOrder = 1
+      wallGroup.add(frames, glass)
+    }
     if (editorPreview) for (const opening of object.wall.openings) {
       if (!opening.door) continue
       const leafGeometry = new THREE.BoxGeometry(opening.width * 0.92, opening.height * 0.98, 0.12)

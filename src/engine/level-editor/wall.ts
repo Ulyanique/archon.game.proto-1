@@ -36,8 +36,11 @@ export function isValidWallOpenings(scale: Vec3Tuple, openings: LevelWallOpening
     if (opening.kind !== 'door' && opening.kind !== 'window') return false
     if (opening.door !== undefined && typeof opening.door !== 'boolean') return false
     if (opening.door !== undefined && opening.kind !== 'door') return false
+    if (opening.window !== undefined && typeof opening.window !== 'boolean') return false
+    if (opening.window !== undefined && opening.kind !== 'window') return false
     if (![opening.offset, opening.width, opening.height, opening.sill].every(Number.isFinite)) return false
     if (opening.offset < 0 || opening.width <= 0 || opening.offset + opening.width > 1 + 1e-9) return false
+    if (opening.offset * scale[0] < 0.05 - 1e-9 || (1 - opening.offset - opening.width) * scale[0] < 0.05 - 1e-9) return false
     if (opening.height <= 0 || opening.sill < 0 || opening.sill + opening.height > 1 + 1e-9) return false
     if (opening.kind === 'door' && opening.sill > 1e-9) return false
     if (opening.width * scale[0] < 0.4 || opening.height * scale[1] < 0.4) return false
@@ -58,16 +61,18 @@ export function createWallOpening(scale: Vec3Tuple, openings: LevelWallOpening[]
   const width = widthMeters / scale[0]
   const height = heightMeters / scale[1]
   const sorted = [...openings].sort((a, b) => a.offset - b.offset)
+  const edgeMargin = 0.05 / scale[0]
   let offset = (1 - width) / 2
-  const centerIsFree = sorted.every((existing) => offset + width <= existing.offset + 1e-9 || existing.offset + existing.width <= offset + 1e-9)
+  const centerIsFree = offset >= edgeMargin && offset + width <= 1 - edgeMargin
+    && sorted.every((existing) => offset + width <= existing.offset + 1e-9 || existing.offset + existing.width <= offset + 1e-9)
   if (!centerIsFree) {
-    let cursor = 0
+    let cursor = edgeMargin
     let found = false
     for (const existing of sorted) {
       if (existing.offset - cursor >= width - 1e-9) { offset = cursor; found = true; break }
       cursor = Math.max(cursor, existing.offset + existing.width)
     }
-    if (!found && cursor + width <= 1 + 1e-9) { offset = cursor; found = true }
+    if (!found && cursor + width <= 1 - edgeMargin + 1e-9) { offset = cursor; found = true }
     if (!found) return null
   }
   if (offset + width > 1 + 1e-9) return null
@@ -118,6 +123,19 @@ export function wallColliderSections(scale: Vec3Tuple, openings: LevelWallOpenin
     const holeTop = holeBottom + opening.height
     appendSection(interval.from, interval.to, -0.5, holeBottom)
     appendSection(interval.from, interval.to, holeTop, 0.5)
+    if (opening.window) {
+      const frameInsetX = Math.min(0.015, opening.width * 0.08) * scale[0]
+      const frameInsetY = Math.min(0.015, opening.height * 0.08) * scale[1]
+      const halfX = Math.max(0, (opening.width * scale[0] - frameInsetX * 2) / 2)
+      const halfY = Math.max(0, (opening.height * scale[1] - frameInsetY * 2) / 2)
+      if (halfX > 0.02 && halfY > 0.02) sections.push({
+        centerX: (interval.from + interval.to) * 0.5 * scale[0],
+        centerY: (holeBottom + holeTop) * 0.5 * scale[1],
+        halfX,
+        halfY,
+        halfZ: Math.min(scale[2] / 2, 0.015),
+      })
+    }
   }
   return sections
 }

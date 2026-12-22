@@ -1844,6 +1844,16 @@ function renderWallInspectorControls(object: LevelObject) {
         changed(); replaceVisual(object)
       })
       panel.append(installDoor)
+    } else {
+      const installWindow = document.createElement('button'); installWindow.type = 'button'; installWindow.className = opening.window ? 'primary' : ''; installWindow.textContent = opening.window ? 'Рама и стекло установлены' : 'Установить раму и стекло'
+      installWindow.setAttribute('aria-pressed', String(opening.window === true))
+      installWindow.addEventListener('click', () => {
+        pushUndo()
+        if (opening.window) delete opening.window
+        else opening.window = true
+        changed(); replaceVisual(object)
+      })
+      panel.append(installWindow)
     }
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger'; remove.textContent = 'Удалить проём'
     remove.addEventListener('click', () => { pushUndo(); object.wall!.openings = object.wall!.openings.filter((candidate) => candidate.id !== opening.id); changed(); replaceVisual(object) })
