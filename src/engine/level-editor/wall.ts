@@ -8,6 +8,24 @@ export interface WallColliderSection {
   halfZ: number
 }
 
+export interface WallOpeningDoorPlacement { position: Vec3Tuple; width: number; height: number; yaw: number }
+
+/** Place the native door leaf at the opening floor, following the wall's translation and yaw. */
+export function wallOpeningDoorPlacement(position: Vec3Tuple, rotation: Vec3Tuple, scale: Vec3Tuple, opening: LevelWallOpening): WallOpeningDoorPlacement {
+  const localX = (opening.offset + opening.width / 2 - 0.5) * scale[0]
+  const yaw = rotation[1]
+  return {
+    position: [
+      position[0] + Math.cos(yaw) * localX,
+      position[1] - scale[1] / 2 + opening.sill * scale[1],
+      position[2] - Math.sin(yaw) * localX,
+    ],
+    width: opening.width * scale[0],
+    height: opening.height * scale[1],
+    yaw,
+  }
+}
+
 /** Opening dimensions are fractions of wall width/height, preserving their shape when the wall is scaled. */
 export function isValidWallOpenings(scale: Vec3Tuple, openings: LevelWallOpening[]): boolean {
   if (!Array.isArray(openings) || openings.length > 32) return false
@@ -16,6 +34,8 @@ export function isValidWallOpenings(scale: Vec3Tuple, openings: LevelWallOpening
     if (!opening || !/^[a-zA-Z0-9_-]{1,64}$/.test(opening.id) || ids.has(opening.id)) return false
     ids.add(opening.id)
     if (opening.kind !== 'door' && opening.kind !== 'window') return false
+    if (opening.door !== undefined && typeof opening.door !== 'boolean') return false
+    if (opening.door !== undefined && opening.kind !== 'door') return false
     if (![opening.offset, opening.width, opening.height, opening.sill].every(Number.isFinite)) return false
     if (opening.offset < 0 || opening.width <= 0 || opening.offset + opening.width > 1 + 1e-9) return false
     if (opening.height <= 0 || opening.sill < 0 || opening.sill + opening.height > 1 + 1e-9) return false

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { LevelObject } from '../src/engine/level-editor/document'
 import { isLevelDocument } from '../src/engine/level-editor/document'
-import { createWallOpening, isValidWallOpenings, wallColliderSections } from '../src/engine/level-editor/wall'
+import { createWallOpening, isValidWallOpenings, wallColliderSections, wallOpeningDoorPlacement } from '../src/engine/level-editor/wall'
 
 const scale: [number, number, number] = [4, 3, 0.2]
 const door = createWallOpening(scale, [], 'door')!
@@ -22,6 +22,12 @@ assert.ok(sections.every((section) => section.halfX > 0 && section.halfY > 0 && 
 const windowSections = wallColliderSections(scale, [window])
 assert.ok(windowSections.some((section) => section.centerY < 0), 'window keeps a solid wall below its sill')
 assert.ok(windowSections.some((section) => section.centerY > 0.5), 'window keeps a solid lintel above the opening')
+const doorPlacement = wallOpeningDoorPlacement([10, 1.5, -4], [0, Math.PI / 2, 0], scale, { ...door, offset: 0.5, width: 0.2, height: 0.7, door: true })
+assert.ok(Math.abs(doorPlacement.position[0] - 10) < 1e-12)
+assert.ok(Math.abs(doorPlacement.position[1]) < 1e-12, 'native door origin aligns to the wall floor')
+assert.ok(Math.abs(doorPlacement.position[2] + 4.4) < 1e-12, 'door follows wall yaw and local opening offset')
+assert.equal(doorPlacement.width, 0.8)
+assert.ok(Math.abs(doorPlacement.height - 2.1) < 1e-12)
 
 const wallObject: LevelObject = {
   id: 'wall-a', name: 'Wall', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale,
@@ -29,6 +35,8 @@ const wallObject: LevelObject = {
 }
 const validDoc = { version: 1, name: 'wall-test', spawn: [0, 0, 0], objects: [wallObject] }
 assert.equal(isLevelDocument(validDoc), true, 'parametric wall openings serialize in the regular level document')
+assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, wall: { version: 1, openings: [{ ...door, door: true }] } }] }), true, 'native interactive doors serialize on door openings')
+assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, wall: { version: 1, openings: [{ ...window, door: true }] } }] }), false, 'interactive doors cannot be installed in window openings')
 assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, wall: { version: 2, openings: [] } }] }), false, 'unknown wall format is rejected')
 assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, wall: { version: 1, openings: [{ ...door, width: 2 }] } }] }), false, 'opening extending outside wall bounds is rejected')
 assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, behavior: { kind: 'prop', id: 'barrel' } }] }), false, 'wall cutouts cannot be combined with gameplay behavior objects')

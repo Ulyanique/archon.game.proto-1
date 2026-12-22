@@ -1209,7 +1209,7 @@ function createVisual(object: LevelObject) {
   }
   const sharedMaterial = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
   if (sharedMaterial) preview = { ...preview, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness }
-  const root = createLevelObjectVisual(preview)
+  const root = createLevelObjectVisual(preview, true)
   if (object.behavior) {
     const previewMesh = root.getObjectByName(`${object.id}:model`)
     if (previewMesh) previewMesh.position.y += 0.5
@@ -1834,6 +1834,17 @@ function renderWallInspectorControls(object: LevelObject) {
       pushUndo(); object.wall!.openings = updated; changed(); replaceVisual(object)
     }
     for (const input of [offset, width, height, sill]) input.addEventListener('change', apply)
+    if (opening.kind === 'door') {
+      const installDoor = document.createElement('button'); installDoor.type = 'button'; installDoor.className = opening.door ? 'primary' : ''; installDoor.textContent = opening.door ? 'Игровая дверь установлена' : 'Установить игровую дверь'
+      installDoor.setAttribute('aria-pressed', String(opening.door === true))
+      installDoor.addEventListener('click', () => {
+        pushUndo()
+        if (opening.door) delete opening.door
+        else opening.door = true
+        changed(); replaceVisual(object)
+      })
+      panel.append(installDoor)
+    }
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger'; remove.textContent = 'Удалить проём'
     remove.addEventListener('click', () => { pushUndo(); object.wall!.openings = object.wall!.openings.filter((candidate) => candidate.id !== opening.id); changed(); replaceVisual(object) })
     panel.append(remove); section.append(panel)

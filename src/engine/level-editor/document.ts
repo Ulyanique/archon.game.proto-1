@@ -76,7 +76,7 @@ export interface LevelBehavior {
 }
 
 export type LevelWallOpeningKind = 'door' | 'window'
-export interface LevelWallOpening { id: string; kind: LevelWallOpeningKind; offset: number; width: number; height: number; sill: number }
+export interface LevelWallOpening { id: string; kind: LevelWallOpeningKind; offset: number; width: number; height: number; sill: number; door?: boolean }
 export interface LevelWall { version: 1; openings: LevelWallOpening[] }
 
 export interface LevelObject {

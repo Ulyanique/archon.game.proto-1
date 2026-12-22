@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
-import { wallColliderSections } from './wall'
+import { wallColliderSections, wallOpeningDoorPlacement } from './wall'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
 import { migrateProceduralModelPatch } from './source-patch-migrations'
 import { inspectProceduralModelSourceComponents } from './model-source'
@@ -19,7 +19,7 @@ import { buggyModel } from '../vehicles/buggy/model'
 import { boatModel } from '../vehicles/boat/model'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
-export function createLevelObjectVisual(object: LevelObject) {
+export function createLevelObjectVisual(object: LevelObject, editorPreview = false) {
   let visual: THREE.Object3D
   if (object.assembly?.source) {
     const sourceId = object.assembly.source.id
@@ -85,7 +85,18 @@ export function createLevelObjectVisual(object: LevelObject) {
     const geometry = new THREE.ExtrudeGeometry(shape, { depth: 1, steps: 1, bevelEnabled: false, curveSegments: 1 })
     geometry.translate(0, 0, -0.5)
     geometry.userData.ownedAssemblyGeometry = true
-    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:wall-with-openings', color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide }))
+    const wallGroup = new THREE.Group()
+    wallGroup.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:wall-with-openings', color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide })))
+    if (editorPreview) for (const opening of object.wall.openings) {
+      if (!opening.door) continue
+      const leafGeometry = new THREE.BoxGeometry(opening.width * 0.92, opening.height * 0.98, 0.12)
+      leafGeometry.userData.ownedAssemblyGeometry = true
+      const leaf = new THREE.Mesh(leafGeometry, new THREE.MeshStandardMaterial({ name: `level-editor:${object.id}:${opening.id}:door-preview`, color: '#626d73', roughness: 0.58, metalness: 0.42 }))
+      leaf.name = `${opening.id}:door-preview`
+      leaf.position.set(-0.5 + opening.offset + opening.width / 2, -0.5 + opening.sill + opening.height / 2, 0.28)
+      wallGroup.add(leaf)
+    }
+    visual = wallGroup
   } else if (object.model === 'box') {
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     geometry.userData.ownedAssemblyGeometry = true
@@ -238,6 +249,19 @@ export function spawnLevelBehaviors(document: LevelDocument, chunkKey = `editor-
         actors.push(actor)
       }
     } else spawnSpec(spec, chunkKey)
+  }
+  for (const wall of document.objects) {
+    if (!wall.wall) continue
+    for (const opening of wall.wall.openings) {
+      if (!opening.door) continue
+      const placement = wallOpeningDoorPlacement(wall.position, wall.rotation, wall.scale, opening)
+      spawnSpec({
+        id: `${chunkKey}:${wall.id}:${opening.id}:door`, k: 'door',
+        x: placement.position[0], y: placement.position[1], z: placement.position[2], ry: placement.yaw,
+        w: placement.width, h: placement.height, mode: 'hinge', variant: 'human', swing: 1, defaultOpen: false,
+        name: `${wall.name} · дверь`,
+      }, chunkKey)
+    }
   }
   return { chunkKey, actors, triggers }
 }
