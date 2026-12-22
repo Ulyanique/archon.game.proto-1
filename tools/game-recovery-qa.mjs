@@ -268,7 +268,49 @@ try {
   await page.evaluate(() => window.__archon.engine.quitToTitle())
   await page.waitForFunction(() => window.__archon.G().screen === 'title')
   assert.equal(await page.evaluate(() => localStorage.getItem('archon.game.recovery.active.v1')), null, 'intentional return to title must stop auto-resume')
-  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop restore, collected pickup persistence, emergency-only cold reload, vehicle state, and title return')
+
+  // A same-origin second tab races a newer checkpoint against an older one in the shared IndexedDB slot.
+  const peer = await browser.newPage()
+  await peer.setRequestInterception(true)
+  peer.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+    else request.continue().catch(() => {})
+  })
+  await peer.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  const raceSlot = 'qa:two-tab-recovery'
+  await page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), raceSlot)
+  const raceTime = Date.now() + 60_000
+  const concurrentWriters = await Promise.all([
+    page.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 2 }, hp: 101 }, 'Вкладка A · старый checkpoint')
+      Date.now = realNow
+      await pending
+      return 'A'
+    }, { slot: raceSlot, ts: raceTime + 1 }),
+    peer.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 7 }, hp: 202 }, 'Вкладка B · новый checkpoint')
+      Date.now = realNow
+      await pending
+      return 'B'
+    }, { slot: raceSlot, ts: raceTime + 2 }),
+  ])
+  assert.deepEqual(concurrentWriters.sort(), ['A', 'B'])
+  const [readA, readB] = await Promise.all([
+    page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), raceSlot),
+    peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), raceSlot),
+  ])
+  assert.equal(readA?.data.hp, 202, 'tab A should observe the newest concurrent checkpoint')
+  assert.equal(readB?.data.hp, 202, 'tab B should observe the newest concurrent checkpoint')
+  await page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), raceSlot)
+  assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), raceSlot), null, 'deleting the shared QA slot in one tab should be visible in the other')
+  await peer.close()
+  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery, two-tab save race, and title return')
 } finally {
   await browser.close()
 }
