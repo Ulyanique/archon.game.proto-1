@@ -3,6 +3,7 @@
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -776,7 +777,142 @@ try {
     setGameRecoveryActive(false)
   })
   await peer.close()
-  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery after writer close, IDB/localStorage races, and title return')
+
+  // The regular QA browser is single-process. Use a separate multiprocess browser to crash only a writer renderer.
+  const hardCrashBrowser = await puppeteer.launch({
+    args: chromium.args.filter((arg) => arg !== '--single-process' && arg !== '--in-process-gpu' && !arg.startsWith('--renderer-process-limit')).concat(['--no-sandbox', '--disable-dev-shm-usage']),
+    defaultViewport: { width: 900, height: 650, deviceScaleFactor: 1 },
+    executablePath: await chromium.executablePath(),
+    headless: true,
+    protocolTimeout: 30_000,
+  })
+  try {
+    const setup = await hardCrashBrowser.newPage()
+    await setup.setRequestInterception(true)
+    setup.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+      else request.continue().catch(() => {})
+    })
+    await setup.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    const hardCrashBaseline = await setup.evaluate(async () => {
+      const [{ deleteSave, writeSave }, { rawGet }] = await Promise.all([
+        import('/src/engine/saves.ts'),
+        import('/src/engine/saves/storage.ts'),
+      ])
+      const { setGameRecoveryActive, writeEmergencyGameSave } = await import('/src/engine/saves/session-recovery.ts')
+      const data = { character: { level: 3 }, hp: 51, flags: { qa_hard_crash_checkpoint: true } }
+      await deleteSave('recovery')
+      await writeSave('recovery', data, 'confirmed checkpoint before hard renderer crash')
+      const durable = await rawGet('recovery')
+      writeEmergencyGameSave(data, 'emergency checkpoint before hard renderer crash', undefined, durable.ts + 1)
+      setGameRecoveryActive(true)
+      return durable.ts
+    })
+    await setup.close()
+
+    const crashWriter = await hardCrashBrowser.newPage()
+    await crashWriter.setRequestInterception(true)
+    crashWriter.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+      else request.continue().catch(() => {})
+    })
+    await crashWriter.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    const crashSession = await crashWriter.createCDPSession()
+    const targetCrashed = new Promise((resolve) => crashSession.once('Inspector.targetCrashed', resolve))
+    let writeReadyResolve, writeReadyReject
+    const writeReady = new Promise((resolve, reject) => { writeReadyResolve = resolve; writeReadyReject = reject })
+    crashWriter.on('console', (message) => {
+      if (message.text() !== 'ARCHON_QA_RENDERER_CRASH_READY') return
+      try {
+        const browserPid = hardCrashBrowser.process()?.pid
+        if (!browserPid) throw new Error('multiprocess Chromium process id is unavailable')
+        const processes = execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' }).trim().split(String.fromCharCode(10))
+        const rendererPids = processes
+          .map((line) => line.trim().match(/^([0-9]+)[ ]+([0-9]+)[ ]+(.*)$/))
+          .filter((match) => match && Number(match[2]) === browserPid && match[3].includes('--type=renderer'))
+          .map((match) => Number(match[1]))
+        if (!rendererPids.length) throw new Error('no renderer process found for the blocked crash writer')
+        for (const pid of rendererPids) {
+          try { process.kill(pid, 'SIGKILL') } catch (error) {
+            if (error?.code !== 'ESRCH') throw error
+          }
+        }
+        writeReadyResolve(rendererPids)
+      } catch (error) { writeReadyReject(error) }
+    })
+    const pendingHardCrashWrite = crashWriter.evaluate(async (ts) => {
+      const { rawPut, rawGet } = await import('/src/engine/saves/storage.ts')
+      const { fnv } = await import('/src/engine/saves/checksum.ts')
+      const { SAVE_VERSION } = await import('/src/engine/saves/types.ts')
+      await rawGet('recovery') // ensure the database is open before instrumenting the next write transaction
+      localStorage.removeItem('qa.renderer-crash.pagehide')
+      window.addEventListener('pagehide', () => localStorage.setItem('qa.renderer-crash.pagehide', 'called'), { once: true })
+      const databasePrototype = IDBDatabase.prototype
+      const originalTransaction = databasePrototype.transaction
+      window.__qaCrashNextWrite = true
+      databasePrototype.transaction = function (...args) {
+        const transaction = originalTransaction.apply(this, args)
+        if (window.__qaCrashNextWrite && args[1] === 'readwrite') {
+          window.__qaCrashNextWrite = false
+          console.log('ARCHON_QA_RENDERER_CRASH_READY')
+          while (true) { /* hold the renderer before the transaction can enqueue a write request */ }
+        }
+        return transaction
+      }
+      const json = JSON.stringify({ character: { level: 9 }, hp: 99, flags: { qa_uncommitted_crash_write: true }, v: SAVE_VERSION })
+      await rawPut({ slot: 'recovery', json, sum: fnv(json), ts: ts + 2, label: 'uncommitted at renderer crash', level: 9 })
+    }, hardCrashBaseline).catch(() => {})
+    await Promise.race([
+      writeReady,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('renderer did not reach the in-flight IDB transaction')), 15_000)),
+    ])
+    await Promise.race([
+      targetCrashed,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Chromium did not report the crashed writer renderer')), 15_000)),
+    ])
+    await crashSession.detach().catch(() => {})
+
+    const hardCrashObserver = await hardCrashBrowser.newPage()
+    await hardCrashObserver.setRequestInterception(true)
+    hardCrashObserver.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+      else request.continue().catch(() => {})
+    })
+    await hardCrashObserver.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    const hardCrashRecovery = await hardCrashObserver.evaluate(async () => {
+      const { readSave } = await import('/src/engine/saves.ts')
+      const { isGameRecoveryActive, readEmergencyGameSave } = await import('/src/engine/saves/session-recovery.ts')
+      const recovered = await readSave('recovery')
+      return {
+        hp: recovered?.data.hp,
+        checkpointFlag: recovered?.data.flags?.qa_hard_crash_checkpoint,
+        uncommittedFlagPresent: recovered?.data.flags?.qa_uncommitted_crash_write === true,
+        restoredFromEmergency: recovered?.restoredFromEmergency === true,
+        emergencyStillValid: !!readEmergencyGameSave(),
+        activeSession: isGameRecoveryActive(),
+        pagehideCalled: localStorage.getItem('qa.renderer-crash.pagehide'),
+      }
+    })
+    assert.deepEqual(hardCrashRecovery, {
+      hp: 51,
+      checkpointFlag: true,
+      uncommittedFlagPresent: false,
+      restoredFromEmergency: true,
+      emergencyStillValid: true,
+      activeSession: true,
+      pagehideCalled: null,
+    }, `hard renderer crash must preserve the last confirmed checkpoint without pagehide: ${JSON.stringify(hardCrashRecovery)}`)
+    await hardCrashObserver.evaluate(async () => {
+      const { deleteSave } = await import('/src/engine/saves.ts')
+      const { setGameRecoveryActive } = await import('/src/engine/saves/session-recovery.ts')
+      await deleteSave('recovery')
+      setGameRecoveryActive(false)
+    })
+    await hardCrashObserver.close()
+  } finally {
+    await hardCrashBrowser.close().catch(() => {})
+  }
+  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, writer-close and hard-crash recovery, IDB/localStorage races')
 } finally {
   await browser.close()
 }

@@ -211,10 +211,13 @@ ARCHON должен стать цельной профессионально с�
 с последующим fallback предшествует записи второй вкладки; отдельно проверены IDB primary+backup
 write-vs-delete и localStorage fallback delete-vs-write. Закрытие реальной gameplay-вкладки при
 заблокированном save подтверждает, что `pagehide` сохраняет живой snapshot в аварийную запись и
-cold recovery его читает. `npm run test:p2` проверяет abort через тестовый адаптер, монотонность
-timestamp, сохранение после отката системных часов и защиту от устаревшей записи.
-Это **частичное выполнение**, не закрытие DoD: аварийное завершение renderer без `pagehide` и
-authored patches при изменении seed/generator всё ещё требуют отдельной проверки.
+cold recovery его читает. Отдельный multiprocess Chromium QA аварийно завершает renderer прямо
+перед постановкой IDB write-request, не dispatch-ит `pagehide` и подтверждает восстановление
+последнего подтверждённого durable/emergency checkpoint. `npm run test:p2` проверяет abort через
+тестовый адаптер, монотонность timestamp, сохранение после отката системных часов и защиту от
+устаревшей записи.
+Это **частичное выполнение**, не закрытие DoD: authored patches при изменении seed/generator всё
+ещё требуют отдельной проверки.
 
 ### Фаза 1 — предсказуемое авторство уровней · P0/P1
 
