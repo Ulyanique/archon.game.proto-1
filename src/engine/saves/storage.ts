@@ -207,7 +207,7 @@ export async function rawDel(slot: string): Promise<void> {
     /* fallback below */
   }
   try {
-    localStorage.removeItem('archon.save.' + slot)
+    await withLocalSaveLock(slot, () => localStorage.removeItem('archon.save.' + slot))
   } catch {
     /* ignore */
   }

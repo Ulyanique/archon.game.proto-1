@@ -439,15 +439,73 @@ try {
     return (await (await import('/src/engine/saves.ts')).readSave('qa:tab-close-lock-release'))?.data.hp
   })
   assert.equal(afterOwnerClosed, 601, 'closing a lock-owning tab should release and complete the waiting fallback write')
+
+  // A delete queued after a fallback write must run after it, preventing a stale save from reappearing.
+  const deleteRaceSlot = 'qa:fallback-delete-race'
+  await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), deleteRaceSlot)
+  const deleteLockOwner = await browser.newPage()
+  await deleteLockOwner.setRequestInterception(true)
+  deleteLockOwner.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+    else request.continue().catch(() => {})
+  })
+  await deleteLockOwner.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await deleteLockOwner.evaluate(async (slot) => {
+    let announceLock
+    const acquired = new Promise((resolve) => { announceLock = resolve })
+    window.__qaHeldDeleteLock = navigator.locks.request(`archon-save:${slot}`, async () => {
+      announceLock()
+      await new Promise((resolve) => { window.__qaReleaseDeleteLock = resolve })
+    })
+    await acquired
+  }, deleteRaceSlot)
+  const queuedDeleteRace = await peer.evaluate(async (slot) => {
+    const [{ rawPut }, { fnv }, { SAVE_VERSION }, { deleteSave }] = await Promise.all([
+      import('/src/engine/saves/storage.ts'),
+      import('/src/engine/saves/checksum.ts'),
+      import('/src/engine/saves/types.ts'),
+      import('/src/engine/saves.ts'),
+    ])
+    const json = JSON.stringify({ character: { level: 2 }, hp: 602, v: SAVE_VERSION })
+    window.__qaPutSettled = false
+    window.__qaRacingPut = rawPut({ slot, json, sum: fnv(json), ts: Date.now() + 2, label: 'write before delete', level: 2 }).then(
+      () => { window.__qaPutSettled = true },
+      (error) => { window.__qaPutSettled = true; window.__qaPutError = String(error) },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    window.__qaDeleteSettled = false
+    window.__qaRacingDelete = deleteSave(slot).then(
+      () => { window.__qaDeleteSettled = true },
+      (error) => { window.__qaDeleteSettled = true; window.__qaDeleteError = String(error) },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return {
+      putPending: !window.__qaPutSettled,
+      deletePending: !window.__qaDeleteSettled,
+      putError: window.__qaPutError ?? null,
+      deleteError: window.__qaDeleteError ?? null,
+      locks: await navigator.locks.query(),
+    }
+  }, deleteRaceSlot)
+  assert.equal(queuedDeleteRace.putPending, true, 'fallback write should wait behind the held lock')
+  assert.equal(queuedDeleteRace.deletePending, true, 'fallback delete should wait behind the queued write')
+  assert.equal(queuedDeleteRace.putError, null)
+  assert.equal(queuedDeleteRace.deleteError, null)
+  assert.ok(queuedDeleteRace.locks.pending.filter((lock) => lock.name === `archon-save:${deleteRaceSlot}`).length >= 2, 'both the write and delete should be queued on the same fallback lock')
+  await deleteLockOwner.close()
+  await peer.evaluate(async () => Promise.all([window.__qaRacingPut, window.__qaRacingDelete]))
+  assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), deleteRaceSlot), null, 'a delete queued behind a fallback write must leave no resurrected save')
   await peer.evaluate(async (slot) => {
     const { deleteSave } = await import('/src/engine/saves.ts')
     await deleteSave(slot)
     await deleteSave('qa:two-tab-local-fallback')
+    await deleteSave('qa:tab-close-lock-release')
     Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })
     ;(await import('/src/engine/saves/storage.ts')).resetDbConnection()
-  }, closeSlot)
+  }, deleteRaceSlot)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot), null)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), closeSlot), null)
+  assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), deleteRaceSlot), null)
   await peer.close()
   console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery, IDB/localStorage two-tab races, and title return')
 } finally {
