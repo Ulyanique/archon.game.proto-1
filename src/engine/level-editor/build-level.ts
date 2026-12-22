@@ -254,6 +254,14 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
           const sourceIndices = geometry.index?.array
           const indices = sourceIndices ? Uint32Array.from(sourceIndices) : Uint32Array.from({ length: position.count }, (_, index) => index)
           colliders.push(physics.staticTrimesh(vertices, indices, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+          const glazing = wallColliderSections(authored.scale, authored.wall.openings)
+            .filter((section) => section.halfZ < authored.scale[2] / 2 - 1e-6)
+          for (const section of glazing) {
+            const x = authored.position[0] + cosine * section.centerX
+            const y = authored.position[1] + section.centerY
+            const z = authored.position[2] - sine * section.centerX
+            colliders.push(physics.staticBox(x, y, z, section.halfX, section.halfY, section.halfZ, yaw, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+          }
           continue
         }
       }

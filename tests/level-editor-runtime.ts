@@ -147,7 +147,10 @@ const cornerScene = new THREE.Scene()
 const cornerDocument: LevelDocument = {
   version: 1, name: 'wall-corner-test', spawn: [0, 0, 0],
   objects: [
-    { id: 'corner-horizontal', name: 'Corner horizontal', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [] } },
+    { id: 'corner-horizontal', name: 'Corner horizontal', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [
+      { id: 'miter-door', kind: 'door', offset: 0.3875, width: 0.225, height: 0.7, sill: 0 },
+      { id: 'miter-window', kind: 'window', offset: 0.1, width: 0.2, height: 0.4, sill: 0.3, window: true },
+    ] } },
     { id: 'corner-perpendicular', name: 'Corner perpendicular', model: 'box', position: [2, 1.5, 1], rotation: [0, -Math.PI / 2, 0], scale: [2, 3, 0.2], wall: { version: 1, openings: [] } },
   ],
 }
@@ -159,6 +162,12 @@ const cornerPhysicsHit = cornerPhysics.raycast(new THREE.Vector3(2.02, 3.5, -0.0
 assert.ok(cornerPhysicsHit, 'runtime wall collider follows the mitered corner geometry')
 const cornerSideHit = cornerPhysics.raycast(new THREE.Vector3(1, 1.5, -0.5), new THREE.Vector3(0, 0, 1), 2)
 assert.ok(cornerSideHit && cornerSideHit.owner?.ref === 'corner-horizontal', 'mitered trimesh collider still blocks traversal through the wall body')
+const miterDoorRay = new THREE.Raycaster(new THREE.Vector3(0, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.equal(miterDoorRay.intersectObject(cornerBuilt.root, true).length, 0, 'mitered wall mesh preserves a distant door opening')
+assert.equal(cornerPhysics.raycast(new THREE.Vector3(0, 1.5, 1), new THREE.Vector3(0, 0, -1), 2), null, 'mitered trimesh collider preserves the door opening')
+const miterWindowRay = new THREE.Raycaster(new THREE.Vector3(-1.2, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.ok(miterWindowRay.intersectObject(cornerBuilt.root, true).length > 0, 'mitered wall mesh retains the installed window pane')
+assert.ok(cornerPhysics.raycast(new THREE.Vector3(-1.2, 1.5, 1), new THREE.Vector3(0, 0, -1), 2), 'mitered wall collider keeps thin window glazing collision')
 const outsideMiterRay = new THREE.Raycaster(new THREE.Vector3(2.11, 4, -0.05), new THREE.Vector3(0, -1, 0), 0, 4)
 assert.equal(outsideMiterRay.intersectObject(cornerBuilt.root, true).length, 0, 'mitered corner remains within the authored wall footprint')
 assert.equal(cornerPhysics.raycast(new THREE.Vector3(2.11, 3.5, -0.05), new THREE.Vector3(0, -1, 0), 4), null, 'miter collider does not block outside the authored wall footprint')

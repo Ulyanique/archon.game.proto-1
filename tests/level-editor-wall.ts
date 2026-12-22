@@ -30,7 +30,12 @@ const thirdLeg = { ...perpendicular, id: 'wall-third-leg', position: [2, 1.5, -1
 assert.deepEqual(wallEndpointMiterProfiles(network[0], [...network, perpendicular, thirdLeg]), {}, 'ambiguous multi-wall joints keep conservative overlap geometry')
 const teeSegment = { ...perpendicular, id: 'wall-tee', position: [0, 1.5, 1] as [number, number, number] }
 assert.deepEqual(wallEndpointMiterProfiles(teeSegment, [network[0], teeSegment]), {}, 'T-joints retain a butt overlap instead of receiving a corner miter')
-assert.deepEqual(wallEndpointMiterProfiles({ ...network[0], wall: { version: 1, openings: [door] } }, [...network, perpendicular]), {}, 'walls with openings keep square jambs instead of cutting into their opening margins')
+const wallWithCenterDoor = { ...network[0], wall: { version: 1 as const, openings: [door] } }
+assert.ok(wallEndpointMiterProfiles(wallWithCenterDoor, [wallWithCenterDoor, perpendicular]).end, 'a distant door opening can coexist with an endpoint miter')
+const nearEndDoor = { ...door, offset: 1 - door.width - 0.0125 }
+const wallWithNearEndDoor = { ...network[0], wall: { version: 1 as const, openings: [nearEndDoor] } }
+assert.equal(wallEndpointMiterProfiles(wallWithNearEndDoor, [wallWithNearEndDoor, perpendicular]).end, undefined, 'miter is disabled when an opening is too close to the angled cut')
+assert.equal(wallEndpointMiterProfiles(perpendicular, [wallWithNearEndDoor, perpendicular]).start, undefined, 'the opposing endpoint also falls back when its mate cannot safely miter')
 const upperFloorWall = { ...perpendicular, id: 'wall-upper-floor', position: [2, 5, 1] as [number, number, number] }
 assert.deepEqual(wallEndpointExtensions(network[0], [...network, upperFloorWall]), { start: 0, end: 0 }, 'walls on vertically separate floors do not extend into each other')
 assert.deepEqual(wallEndpointExtensions(network[0], [...network, perpendicular], 0), { start: 0, end: 0 }, 'invalid join tolerance disables endpoint extensions')
