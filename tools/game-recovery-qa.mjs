@@ -336,6 +336,48 @@ try {
   await page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), raceSlot)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), raceSlot), null, 'deleting the shared QA slot in one tab should be visible in the other')
 
+  // Abort a real browser IndexedDB write and verify that the newer localStorage fallback wins.
+  const abortSlot = 'qa:browser-idb-abort-fallback'
+  await peer.evaluate(async (slot) => {
+    const { deleteSave, writeSave } = await import('/src/engine/saves.ts')
+    await deleteSave(slot)
+    await writeSave(slot, { character: { level: 2 }, hp: 701 }, 'durable checkpoint before injected abort')
+  }, abortSlot)
+  const browserAbort = await peer.evaluate(async (slot) => {
+    const [{ rawPut, rawGet }, { fnv }, { SAVE_VERSION }] = await Promise.all([
+      import('/src/engine/saves/storage.ts'),
+      import('/src/engine/saves/checksum.ts'),
+      import('/src/engine/saves/types.ts'),
+    ])
+    const oldRecord = await rawGet(slot)
+    if (!oldRecord) throw new Error('browser abort QA requires a durable checkpoint to preserve')
+    const databasePrototype = IDBDatabase.prototype
+    const originalTransaction = databasePrototype.transaction
+    window.__qaAbortNextWrite = true
+    window.__qaObservedAbort = false
+    databasePrototype.transaction = function (...args) {
+      const transaction = originalTransaction.apply(this, args)
+      if (window.__qaAbortNextWrite && args[1] === 'readwrite') {
+        window.__qaAbortNextWrite = false
+        transaction.addEventListener('abort', () => { window.__qaObservedAbort = true }, { once: true })
+        queueMicrotask(() => {
+          try { transaction.abort() } catch { /* already completed or aborted */ }
+        })
+      }
+      return transaction
+    }
+    const json = JSON.stringify({ character: { level: 8 }, hp: 702, v: SAVE_VERSION })
+    try {
+      await rawPut({ slot, json, sum: fnv(json), ts: oldRecord.ts + 1, label: 'browser transaction abort', level: 8 })
+    } finally {
+      databasePrototype.transaction = originalTransaction
+    }
+    return { observedAbort: window.__qaObservedAbort, abortWasInjected: !window.__qaAbortNextWrite }
+  }, abortSlot)
+  assert.deepEqual(browserAbort, { observedAbort: true, abortWasInjected: true }, 'browser QA should inject and observe a real IndexedDB transaction abort')
+  assert.equal(await peer.evaluate(async (slot) => (await (await import('/src/engine/saves.ts')).readSave(slot))?.data.hp, abortSlot), 702, 'newer localStorage fallback should beat stale durable checkpoint after browser IDB abort')
+  await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), abortSlot)
+
   // Repeat the race with IDB disabled in both tabs to exercise shared localStorage fallback.
   const fallbackSlot = 'qa:two-tab-local-fallback'
   await page.evaluate(async (slot) => {
