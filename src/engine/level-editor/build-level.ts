@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
-import { wallColliderSections, wallOpeningDoorPlacement } from './wall'
+import { wallColliderSections, wallEndpointExtensions, wallOpeningDoorPlacement } from './wall'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
 import { migrateProceduralModelPatch } from './source-patch-migrations'
 import { inspectProceduralModelSourceComponents } from './model-source'
@@ -19,7 +19,7 @@ import { buggyModel } from '../vehicles/buggy/model'
 import { boatModel } from '../vehicles/boat/model'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
-export function createLevelObjectVisual(object: LevelObject, editorPreview = false) {
+export function createLevelObjectVisual(object: LevelObject, editorPreview = false, wallExtensions = { start: 0, end: 0 }) {
   let visual: THREE.Object3D
   if (object.assembly?.source) {
     const sourceId = object.assembly.source.id
@@ -70,9 +70,11 @@ export function createLevelObjectVisual(object: LevelObject, editorPreview = fal
       group.add(createLevelObjectVisual(resolvedPart))
     }
     visual = group
-  } else if (object.wall?.openings.length) {
+  } else if (object.wall) {
     const shape = new THREE.Shape()
-    shape.moveTo(-0.5, -0.5); shape.lineTo(0.5, -0.5); shape.lineTo(0.5, 0.5); shape.lineTo(-0.5, 0.5); shape.closePath()
+    const wallStart = -0.5 - wallExtensions.start / object.scale[0]
+    const wallEnd = 0.5 + wallExtensions.end / object.scale[0]
+    shape.moveTo(wallStart, -0.5); shape.lineTo(wallEnd, -0.5); shape.lineTo(wallEnd, 0.5); shape.lineTo(wallStart, 0.5); shape.closePath()
     for (const opening of object.wall.openings) {
       const left = -0.5 + opening.offset
       const right = left + opening.width
@@ -198,7 +200,7 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     if (object.behavior) continue // Native actors and interactives spawn through their gameplay systems.
     const sharedMaterial = object.materialId ? document.materials?.find((material) => material.id === object.materialId) : undefined
     const renderedObject = sharedMaterial ? { ...object, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness } : object
-    root.add(createLevelObjectVisual(renderedObject))
+    root.add(createLevelObjectVisual(renderedObject, false, object.wall ? wallEndpointExtensions(object, document.objects) : { start: 0, end: 0 }))
   }
   scene.add(root)
   root.updateMatrixWorld(true)
@@ -215,7 +217,8 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
       const yaw = authored.rotation[1]
       const cosine = Math.cos(yaw)
       const sine = Math.sin(yaw)
-      for (const section of wallColliderSections(authored.scale, authored.wall.openings)) {
+      const extensions = wallEndpointExtensions(authored, document.objects)
+      for (const section of wallColliderSections(authored.scale, authored.wall.openings, extensions.start, extensions.end)) {
         const x = authored.position[0] + cosine * section.centerX
         const y = authored.position[1] + section.centerY
         const z = authored.position[2] - sine * section.centerX

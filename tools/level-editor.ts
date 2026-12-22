@@ -19,7 +19,7 @@ import { boundsSupportSpawn, positionObjectOnSurface, snapPlacementPoint, wallSe
 import { createDefaultBlueprintNode, createLegacyTriggerGraph, hasReachableBlueprintAction } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 import { runtimeAssetPlacement } from './level-editor-runtime-placement'
-import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork } from '../src/engine/level-editor/wall'
+import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallEndpointExtensions } from '../src/engine/level-editor/wall'
 
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
 const assetBrowser = document.querySelector<HTMLDivElement>('#asset-browser')!
@@ -207,6 +207,7 @@ let pendingGraphSource: { id: string; output: 'exec' | 'true' | 'false' } | null
 let dirty = false
 let idCounter = 1
 const roots = new Map<string, THREE.Group>()
+const wallVisualExtensions = new Map<string, { start: number; end: number }>()
 const history = createEditorHistory<LevelDocument>(copyDocument)
 let modelPreviewActive = false
 let modelPreviewRoot: THREE.Object3D | null = null
@@ -1209,7 +1210,10 @@ function createVisual(object: LevelObject) {
   }
   const sharedMaterial = object.materialId ? documentState.materials?.find((material) => material.id === object.materialId) : undefined
   if (sharedMaterial) preview = { ...preview, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness }
-  const root = createLevelObjectVisual(preview, true)
+  const extensions = object.wall ? wallEndpointExtensions(object, documentState.objects) : { start: 0, end: 0 }
+  if (object.wall) wallVisualExtensions.set(object.id, extensions)
+  else wallVisualExtensions.delete(object.id)
+  const root = createLevelObjectVisual(preview, true, extensions)
   if (object.behavior) {
     const previewMesh = root.getObjectByName(`${object.id}:model`)
     if (previewMesh) previewMesh.position.y += 0.5
@@ -1495,6 +1499,7 @@ function rebuildSceneObjects() {
   transform.detach()
   for (const root of roots.values()) { scene.remove(root); disposeTree(root) }
   roots.clear()
+  wallVisualExtensions.clear()
   for (const object of documentState.objects) {
     const root = createVisual(object)
     roots.set(object.id, root)
@@ -2888,8 +2893,11 @@ function deleteSelected() {
   const root = roots.get(selectedId)
   if (root) { scene.remove(root); disposeTree(root); roots.delete(selectedId) }
   documentState.objects = documentState.objects.filter((object) => object.id !== selectedId)
+  wallVisualExtensions.delete(selectedId)
   if (isolatedObjectId === selectedId) isolatedObjectId = null
-  selectedId = null; changed(); selectObject(null)
+  selectedId = null
+  refreshChangedWallVisuals()
+  changed(); selectObject(null)
 }
 function undo() {
   const previous = history.undo(documentState); if (!previous) return
@@ -2932,6 +2940,29 @@ function setWallToolActive(active: boolean) {
   viewport.dataset.wallTool = String(active)
   if (active) setStatus(`Стена: щёлкните начало и точки сегментов · ${editorSceneView.wallHeight} × ${editorSceneView.wallThickness} м · Esc — завершить`)
 }
+function refreshWallVisual(object: LevelObject) {
+  const oldRoot = roots.get(object.id)
+  if (oldRoot) {
+    if (selectedId === object.id) transform.detach()
+    scene.remove(oldRoot); disposeTree(oldRoot)
+  }
+  const root = createVisual(object)
+  root.visible = isObjectVisibleInEditor(object)
+  roots.set(object.id, root); scene.add(root)
+}
+function refreshChangedWallVisuals() {
+  let reattachSelection = false
+  for (const object of documentState.objects) {
+    if (!object.wall) continue
+    const previous = wallVisualExtensions.get(object.id)
+    const next = wallEndpointExtensions(object, documentState.objects)
+    if (previous && (Math.abs(previous.start - next.start) > 1e-4 || Math.abs(previous.end - next.end) > 1e-4)) {
+      if (selectedId === object.id) reattachSelection = true
+      refreshWallVisual(object)
+    }
+  }
+  if (reattachSelection && selectedId) selectObject(selectedId)
+}
 function addWallSegment(start: Vec3Tuple, end: Vec3Tuple) {
   const transform = wallSegmentTransform(start, end, editorSceneView.wallHeight, editorSceneView.wallThickness)
   if (!transform) { setStatus('Сегмент стены слишком короткий (минимум 0,2 м)', true); return false }
@@ -2945,8 +2976,9 @@ function addWallSegment(start: Vec3Tuple, end: Vec3Tuple) {
   wall.color = '#858a84'
   wall.collider = true
   wall.wall = { version: 1, openings: [] }
-  const root = createVisual(wall)
   documentState.objects.push(wall)
+  refreshChangedWallVisuals()
+  const root = createVisual(wall)
   roots.set(wall.id, root); scene.add(root)
   changed(); selectObject(wall.id)
   setStatus(`Добавлена стена ${transform.scale[0].toFixed(2)} × ${transform.scale[1].toFixed(2)} × ${transform.scale[2].toFixed(2)} м`)
@@ -3153,7 +3185,7 @@ transform.addEventListener('objectChange', () => {
   boxHelper.setFromObject(root)
   changed()
 })
-transform.addEventListener('mouseUp', () => { renderInspector(); updateHistoryButtons() })
+transform.addEventListener('mouseUp', () => { refreshChangedWallVisuals(); renderInspector(); updateHistoryButtons() })
 
 const bundledLevelDocuments = import.meta.glob('../levels/editor/*.json', { eager: true, import: 'default' }) as Record<string, LevelDocument>
 const bundledModelDocuments = import.meta.glob('../assets/models/editor/*.json', { eager: true, import: 'default' }) as Record<string, ModelDocument>

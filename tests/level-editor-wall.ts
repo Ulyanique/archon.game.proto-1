@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { LevelObject } from '../src/engine/level-editor/document'
 import { isLevelDocument } from '../src/engine/level-editor/document'
-import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallColliderSections, wallOpeningDoorPlacement } from '../src/engine/level-editor/wall'
+import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallColliderSections, wallEndpointExtensions, wallOpeningDoorPlacement } from '../src/engine/level-editor/wall'
 
 const scale: [number, number, number] = [4, 3, 0.2]
 const door = createWallOpening(scale, [], 'door')!
@@ -15,6 +15,14 @@ assert.deepEqual(snapPointToWallNetwork([2.12, 0, 0.1], network, 0.2), [2, 0, 0]
 const teePoint = snapPointToWallNetwork([0.1, 0, 0.12], network, 0.2)
 assert.ok(Math.abs(teePoint[0] - 0.1) < 1e-12 && teePoint[2] === 0, 'new segments snap to an existing wall centerline for T joints')
 assert.deepEqual(snapPointToWallNetwork([3, 0, 1], network, 0.2), [3, 0, 1], 'points beyond the snap radius remain unchanged')
+const perpendicular = { ...network[0], id: 'wall-perpendicular', position: [2, 1.5, 1] as [number, number, number], rotation: [0, -Math.PI / 2, 0] as [number, number, number], scale: [2, 3, 0.2] as [number, number, number] }
+const cornerExtensions = wallEndpointExtensions(network[0], [...network, perpendicular])
+assert.ok(Math.abs(cornerExtensions.end - 0.1) < 1e-12, 'right-angle corner extends the wall into the joint by half its thickness')
+const perpendicularExtensions = wallEndpointExtensions(perpendicular, [...network, perpendicular])
+assert.ok(Math.abs(perpendicularExtensions.start - 0.1) < 1e-12, 'both walls receive a matching overlap at a corner')
+const extendedCollider = wallColliderSections(scale, [], 0.1, 0.2)[0]
+assert.ok(Math.abs(extendedCollider.centerX - 0.05) < 1e-12)
+assert.ok(Math.abs(extendedCollider.halfX - 2.15) < 1e-12)
 const window = createWallOpening(scale, [door], 'window')!
 assert.ok(window.offset + window.width <= door.offset + 1e-9 || window.offset >= door.offset + door.width - 1e-9, 'additional openings use a free horizontal interval')
 assert.ok(window.sill > 0, 'window openings default to an above-ground sill')

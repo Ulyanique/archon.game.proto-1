@@ -8,6 +8,53 @@ export interface WallColliderSection {
   halfZ: number
 }
 
+export interface WallEndpointExtensions { start: number; end: number }
+
+/** Add a small hidden overlap at connected wall ends to close corner and T-joint gaps. */
+export function wallEndpointExtensions(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallEndpointExtensions {
+  const result: WallEndpointExtensions = { start: 0, end: 0 }
+  if (!target.wall || target.model !== 'box' || target.behavior || target.assembly) return result
+  const targetYaw = target.rotation[1]
+  const targetHalfLength = target.scale[0] / 2
+  const targetAxis = [Math.cos(targetYaw), -Math.sin(targetYaw)] as const
+  const points = [
+    { point: [target.position[0] - targetAxis[0] * targetHalfLength, target.position[2] - targetAxis[1] * targetHalfLength] as const, body: [targetAxis[0], targetAxis[1]] as const, key: 'start' as const },
+    { point: [target.position[0] + targetAxis[0] * targetHalfLength, target.position[2] + targetAxis[1] * targetHalfLength] as const, body: [-targetAxis[0], -targetAxis[1]] as const, key: 'end' as const },
+  ]
+  for (const endpoint of points) {
+    for (const other of walls) {
+      if (other === target || !other.wall || other.model !== 'box' || other.behavior || other.assembly) continue
+      const yaw = other.rotation[1]
+      const halfLength = other.scale[0] / 2
+      const axisX = Math.cos(yaw)
+      const axisZ = -Math.sin(yaw)
+      const startX = other.position[0] - axisX * halfLength
+      const startZ = other.position[2] - axisZ * halfLength
+      const dx = axisX * other.scale[0]
+      const dz = axisZ * other.scale[0]
+      const lengthSquared = dx * dx + dz * dz
+      if (lengthSquared < 1e-9) continue
+      const projection = Math.max(0, Math.min(1, ((endpoint.point[0] - startX) * dx + (endpoint.point[1] - startZ) * dz) / lengthSquared))
+      const x = startX + dx * projection
+      const z = startZ + dz * projection
+      if ((endpoint.point[0] - x) ** 2 + (endpoint.point[1] - z) ** 2 > tolerance * tolerance) continue
+      const directions: Array<[number, number]> = []
+      if (projection < 1e-6) directions.push([axisX, axisZ])
+      else if (projection > 1 - 1e-6) directions.push([-axisX, -axisZ])
+      else directions.push([axisX, axisZ], [-axisX, -axisZ])
+      for (const direction of directions) {
+        const cosine = Math.max(-1, Math.min(1, endpoint.body[0] * direction[0] + endpoint.body[1] * direction[1]))
+        const angle = Math.acos(cosine)
+        if (angle < 0.05 || Math.PI - angle < 0.05) continue
+        const halfThickness = Math.max(target.scale[2], other.scale[2]) / 2
+        const overlap = Math.min(halfThickness / Math.tan(angle / 2), halfThickness * 4)
+        result[endpoint.key] = Math.max(result[endpoint.key], overlap)
+      }
+    }
+  }
+  return result
+}
+
 export interface WallOpeningDoorPlacement { position: Vec3Tuple; width: number; height: number; yaw: number }
 
 /** Snap a drawn wall point to the nearest existing wall centerline or endpoint within a world-space radius. */
@@ -124,11 +171,13 @@ function nextOpeningId(openings: LevelWallOpening[]) {
 }
 
 /** Decompose a wall into exact local-space box colliders around its non-overlapping openings. */
-export function wallColliderSections(scale: Vec3Tuple, openings: LevelWallOpening[]): WallColliderSection[] {
-  if (!openings.length) return [{ centerX: 0, centerY: 0, halfX: scale[0] / 2, halfY: scale[1] / 2, halfZ: scale[2] / 2 }]
+export function wallColliderSections(scale: Vec3Tuple, openings: LevelWallOpening[], startExtension = 0, endExtension = 0): WallColliderSection[] {
+  const start = -0.5 - Math.max(0, startExtension) / scale[0]
+  const end = 0.5 + Math.max(0, endExtension) / scale[0]
+  if (!openings.length) return [{ centerX: (start + end) * 0.5 * scale[0], centerY: 0, halfX: (end - start) * 0.5 * scale[0], halfY: scale[1] / 2, halfZ: scale[2] / 2 }]
   const sorted = [...openings].sort((a, b) => a.offset - b.offset)
   const intervals: Array<{ from: number; to: number; opening?: LevelWallOpening }> = []
-  let cursor = -0.5
+  let cursor = start
   for (const opening of sorted) {
     const left = -0.5 + opening.offset
     const right = left + opening.width
@@ -136,7 +185,7 @@ export function wallColliderSections(scale: Vec3Tuple, openings: LevelWallOpenin
     intervals.push({ from: left, to: right, opening })
     cursor = right
   }
-  if (cursor < 0.5) intervals.push({ from: cursor, to: 0.5 })
+  if (cursor < end) intervals.push({ from: cursor, to: end })
   const sections: WallColliderSection[] = []
   const appendSection = (fromX: number, toX: number, fromY: number, toY: number) => {
     if (toX - fromX <= 1e-9 || toY - fromY <= 1e-9) return
