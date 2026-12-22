@@ -20,6 +20,9 @@ const cornerExtensions = wallEndpointExtensions(network[0], [...network, perpend
 assert.ok(Math.abs(cornerExtensions.end - 0.1) < 1e-12, 'right-angle corner extends the wall into the joint by half its thickness')
 const perpendicularExtensions = wallEndpointExtensions(perpendicular, [...network, perpendicular])
 assert.ok(Math.abs(perpendicularExtensions.start - 0.1) < 1e-12, 'both walls receive a matching overlap at a corner')
+const upperFloorWall = { ...perpendicular, id: 'wall-upper-floor', position: [2, 5, 1] as [number, number, number] }
+assert.deepEqual(wallEndpointExtensions(network[0], [...network, upperFloorWall]), { start: 0, end: 0 }, 'walls on vertically separate floors do not extend into each other')
+assert.deepEqual(wallEndpointExtensions(network[0], [...network, perpendicular], 0), { start: 0, end: 0 }, 'invalid join tolerance disables endpoint extensions')
 const extendedCollider = wallColliderSections(scale, [], 0.1, 0.2)[0]
 assert.ok(Math.abs(extendedCollider.centerX - 0.05) < 1e-12)
 assert.ok(Math.abs(extendedCollider.halfX - 2.15) < 1e-12)

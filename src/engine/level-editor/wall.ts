@@ -13,9 +13,11 @@ export interface WallEndpointExtensions { start: number; end: number }
 /** Add a small hidden overlap at connected wall ends to close corner and T-joint gaps. */
 export function wallEndpointExtensions(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallEndpointExtensions {
   const result: WallEndpointExtensions = { start: 0, end: 0 }
-  if (!target.wall || target.model !== 'box' || target.behavior || target.assembly) return result
+  if (!target.wall || target.model !== 'box' || target.behavior || target.assembly || !Number.isFinite(tolerance) || tolerance <= 0) return result
   const targetYaw = target.rotation[1]
   const targetHalfLength = target.scale[0] / 2
+  const targetBottom = target.position[1] - target.scale[1] / 2
+  const targetTop = target.position[1] + target.scale[1] / 2
   const targetAxis = [Math.cos(targetYaw), -Math.sin(targetYaw)] as const
   const points = [
     { point: [target.position[0] - targetAxis[0] * targetHalfLength, target.position[2] - targetAxis[1] * targetHalfLength] as const, body: [targetAxis[0], targetAxis[1]] as const, key: 'start' as const },
@@ -24,6 +26,9 @@ export function wallEndpointExtensions(target: LevelObject, walls: LevelObject[]
   for (const endpoint of points) {
     for (const other of walls) {
       if (other === target || !other.wall || other.model !== 'box' || other.behavior || other.assembly) continue
+      const otherBottom = other.position[1] - other.scale[1] / 2
+      const otherTop = other.position[1] + other.scale[1] / 2
+      if (Math.min(targetTop, otherTop) - Math.max(targetBottom, otherBottom) <= 1e-6) continue
       const yaw = other.rotation[1]
       const halfLength = other.scale[0] / 2
       const axisX = Math.cos(yaw)
