@@ -61,7 +61,7 @@
 
 - `npm run typecheck`
 - `npm run test:level-editor`: проверяет схемы и runtime, включая versioned procedural-model patches; legacy source refs проходят явный identity-переход, будущая неизвестная revision блокируется, а удалённые/неоднозначные/повторные component anchors сохраняются и дают конфликт preview вместо потери данных или случайного применения; repository API атомарно ротирует прежние level/model JSON в `.bak` и валидирует обратимое восстановление
-- `npm run qa:source-patch` на работающем dev-сервере: Chromium проверяет source diff трансформов и конфликтного anchor, явный remap, сохранение новой revision и восстановление исходного legacy-документа из backup
+- `npm run qa:source-patch` на работающем dev-сервере: Chromium проверяет transform/appearance diff, конфликт после миграции `speed-needle` с уже существующим `speedometer-needle`, явный remap, сохранение новой revision и восстановление исходных anchors из backup
 - `npm run test:engine` (включая game-session recovery, checksum и backup fallback)
 - `npm run test:p2`: регрессия IndexedDB/localStorage, инъекция abort, выбор самой новой целой
   fallback-записи, защита от устаревших/equal-timestamp IDB writes, localStorage-only монотонные

@@ -1,4 +1,4 @@
-// Browser QA for source-linked model diff review, conflict remapping, and backup-backed migration save.
+// Browser QA for source-linked diffs, rename-migration collisions, explicit remapping, and backup restore.
 // Start the normal app server first, then run `npm run qa:source-patch`.
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
@@ -40,6 +40,7 @@ try {
       { id: 'legacy-wheel', name: 'Legacy wheel', model: 'box', runtimeComponent: 'removed-wheel-anchor', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
       { id: 'body-patch', name: 'Modified shell', model: 'box', runtimeComponent: 'body-shell', position: [0.25, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], color: '#abcdef' },
       { id: 'needle-patch', name: 'Needle edit', model: 'box', runtimeComponent: 'speed-needle', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { id: 'current-needle-patch', name: 'Current needle edit', model: 'box', runtimeComponent: 'speedometer-needle', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     ],
   }
   const seedResponse = await fetch(`${origin}/__level-editor/api/save-model`, {
@@ -63,14 +64,23 @@ try {
   const initialReview = await page.$eval('#source-patch-review-dialog', (dialog) => dialog.textContent ?? '')
   assert.match(initialReview, /revision 0 → 2/)
   assert.match(initialReview, /speed-needle → speedometer-needle/, 'review lists the exact versioned anchor rename')
+  assert.match(initialReview, /Несколько authored parts переопределяют один якорь\./, 'the renamed anchor colliding with a current override is reported explicitly')
   assert.match(initialReview, /removed-wheel-anchor/)
   assert.match(initialReview, /position: \[0\.00, 0\.00, 0\.00\] → \[0\.25, 0\.00, 0\.00\]/, 'review shows a transform diff next to the source conflict')
   assert.match(initialReview, /color: .* → #abcdef/, 'review shows authored appearance values against source materials')
 
   await page.select('select[aria-label="Новый component anchor для Legacy wheel"]', 'lighting')
-  await page.click('.source-patch-review-row.is-conflict button:not(.quiet-danger)')
+  await page.$eval('select[aria-label="Новый component anchor для Legacy wheel"]', (select) => select.closest('article')?.querySelector('button:not(.quiet-danger)')?.click())
+  await page.waitForFunction(() => document.querySelectorAll('.source-patch-review-row.is-conflict').length === 2)
+  const migrationCollision = await page.$eval('#source-patch-review-list', (node) => node.textContent ?? '')
+  assert.match(migrationCollision, /Несколько authored parts переопределяют один якорь\./, 'the migrated rename collision is surfaced instead of silently choosing an override')
+
+  await page.select('select[aria-label="Новый component anchor для Needle edit"]', 'cockpit')
+  await page.$eval('select[aria-label="Новый component anchor для Needle edit"]', (select) => select.closest('article')?.querySelector('button:not(.quiet-danger)')?.click())
   await page.waitForFunction(() => document.querySelectorAll('.source-patch-review-row.is-conflict').length === 0)
-  assert.match(await page.$eval('#source-patch-review-list', (node) => node.textContent ?? ''), /body-shell/)
+  const resolvedReview = await page.$eval('#source-patch-review-list', (node) => node.textContent ?? '')
+  assert.match(resolvedReview, /Current needle edit · speedometer-needle/, 'the unmodified current override remains bound after remapping its collision')
+  assert.match(resolvedReview, /body-shell/)
   await page.click('#source-patch-review-done')
 
   const saveResponse = page.waitForResponse((response) => response.url().endsWith('/__level-editor/api/save-model') && response.request().method() === 'POST', { timeout: 60_000 })
@@ -80,15 +90,17 @@ try {
   assert.equal(saved.document.source.revision, 2, 'saving the reviewed model persists the current source revision')
   assert.equal(saved.document.parts[0]?.runtimeComponent, 'lighting', 'the explicitly chosen component mapping is persisted')
   assert.equal(saved.document.parts[1]?.runtimeComponent, 'body-shell', 'existing source-bound edits are retained alongside the remap')
-  assert.equal(saved.document.parts[2]?.runtimeComponent, 'speedometer-needle', 'the explicit revision migration is persisted with the reviewed patch')
+  assert.equal(saved.document.parts[2]?.runtimeComponent, 'cockpit', 'the migrated legacy override is explicitly remapped away from the occupied anchor')
+  assert.equal(saved.document.parts[3]?.runtimeComponent, 'speedometer-needle', 'the original current override stays bound after the migrated legacy override is remapped')
   const backup = await fetch(`${origin}/__level-editor/api/restore-model-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
   assert.equal(backup.status, 200, 'the one-step backup can restore the pre-migration patch')
   const restored = await fetch(`${origin}/__level-editor/api/model?name=${encodeURIComponent(name)}`).then((response) => response.json())
   assert.equal(restored.document.source.revision, undefined)
   assert.equal(restored.document.parts[0]?.runtimeComponent, 'removed-wheel-anchor')
   assert.equal(restored.document.parts[2]?.runtimeComponent, 'speed-needle', 'restoring backup returns the original pre-migration anchor')
+  assert.equal(restored.document.parts[3]?.runtimeComponent, 'speedometer-needle', 'backup also restores the pre-existing override that caused the migration collision')
   assert.deepEqual(pageErrors, [], `browser page errors: ${pageErrors.join('; ')}`)
-  console.log('SOURCE PATCH BROWSER QA OK: transform diff, explicit anchor remap, revision save, reversible legacy backup')
+  console.log('SOURCE PATCH BROWSER QA OK: transform/appearance diff, rename collision resolution, explicit remap, revision save, reversible backup')
 } finally {
   await browser.close().catch(() => {})
   await rm(file, { force: true })
