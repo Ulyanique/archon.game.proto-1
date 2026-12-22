@@ -8,9 +8,16 @@ export const PUBLIC_SLOTS = ['auto', 'slot1', 'slot2', 'slot3'] as const
 
 export const isBackupSlot = (slot: string) => slot.endsWith('_bak')
 
+let lastSaveTimestamp = 0
+function nextSaveTimestamp(previous = 0): number {
+  lastSaveTimestamp = Math.max(Date.now(), previous + 1, lastSaveTimestamp + 1)
+  return lastSaveTimestamp
+}
+
 export async function writeSave(slot: string, data: any, label: string) {
+  const ts = nextSaveTimestamp()
   const json = JSON.stringify({ ...data, v: SAVE_VERSION })
-  const record = { slot, json, sum: fnv(json), ts: Date.now(), label, level: data.character?.level ?? 1 }
+  const record = { slot, json, sum: fnv(json), ts, label, level: data.character?.level ?? 1 }
   const old = await rawGet(slot)
   if (old) {
     try {

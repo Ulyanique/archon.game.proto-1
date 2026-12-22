@@ -307,10 +307,81 @@ try {
   ])
   assert.equal(readA?.data.hp, 202, 'tab A should observe the newest concurrent checkpoint')
   assert.equal(readB?.data.hp, 202, 'tab B should observe the newest concurrent checkpoint')
+
+  const equalTimestamp = raceTime + 3
+  await Promise.all([
+    page.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 4 }, hp: 303 }, 'Вкладка A · collision')
+      Date.now = realNow
+      await pending
+    }, { slot: raceSlot, ts: equalTimestamp }),
+    peer.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 5 }, hp: 404 }, 'Вкладка B · collision')
+      Date.now = realNow
+      await pending
+    }, { slot: raceSlot, ts: equalTimestamp }),
+  ])
+  const [equalReadA, equalReadB] = await Promise.all([
+    page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), raceSlot),
+    peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), raceSlot),
+  ])
+  assert.ok([303, 404].includes(equalReadA?.data.hp), 'one intact writer should win a same-timestamp collision')
+  assert.equal(equalReadA?.data.hp, equalReadB?.data.hp, 'both tabs must observe the same collision winner')
   await page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), raceSlot)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), raceSlot), null, 'deleting the shared QA slot in one tab should be visible in the other')
+
+  // Repeat the race with IDB disabled in both tabs to exercise shared localStorage fallback.
+  const fallbackSlot = 'qa:two-tab-local-fallback'
+  await page.evaluate(async (slot) => {
+    await (await import('/src/engine/saves.ts')).deleteSave(slot)
+    window.__qaOriginalIndexedDb = window.indexedDB
+    Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true })
+  }, fallbackSlot)
+  await peer.evaluate(() => {
+    window.__qaOriginalIndexedDb = window.indexedDB
+    Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true })
+  })
+  const [fallbackWriterA, fallbackWriterB] = await Promise.all([
+    page.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 6 }, hp: 501 }, 'local fallback A')
+      Date.now = realNow
+      await pending
+      return 'A'
+    }, { slot: fallbackSlot, ts: raceTime + 4 }),
+    peer.evaluate(async ({ slot, ts }) => {
+      const { writeSave } = await import('/src/engine/saves.ts')
+      const realNow = Date.now
+      Date.now = () => ts
+      const pending = writeSave(slot, { character: { level: 7 }, hp: 502 }, 'local fallback B')
+      Date.now = realNow
+      await pending
+      return 'B'
+    }, { slot: fallbackSlot, ts: raceTime + 5 }),
+  ])
+  assert.deepEqual([fallbackWriterA, fallbackWriterB], ['A', 'B'])
+  const [fallbackReadA, fallbackReadB] = await Promise.all([
+    page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot),
+    peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot),
+  ])
+  assert.equal(fallbackReadA?.data.hp, 502, 'localStorage fallback should retain the newer cross-tab checkpoint')
+  assert.equal(fallbackReadB?.data.hp, 502, 'both tabs should observe the latest localStorage fallback')
+  await page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), fallbackSlot)
+  await Promise.all([
+    page.evaluate(() => Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })),
+    peer.evaluate(() => Object.defineProperty(window, 'indexedDB', { value: window.__qaOriginalIndexedDb, configurable: true })),
+  ])
+  assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), fallbackSlot), null)
   await peer.close()
-  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery, two-tab save race, and title return')
+  console.log('GAME RECOVERY BROWSER QA OK: physical round trip, chunk prop + pickup restore, emergency recovery, IDB/localStorage two-tab races, and title return')
 } finally {
   await browser.close()
 }

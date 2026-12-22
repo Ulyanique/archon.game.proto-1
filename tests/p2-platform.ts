@@ -6,7 +6,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { deleteSave, listSaves, readSave, writeSave } from '../src/engine/saves'
-import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/storage'
+import { fnv } from '../src/engine/saves/checksum'
+import { rawGet, rawPut, resetDbConnection, SaveQuotaError } from '../src/engine/saves/storage'
 
 // ───────────────────────── 1. IndexedDB: одно соединение, _bak, deleteSave и QuotaExceededError ─────────────────────────
 {
@@ -151,17 +152,39 @@ import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/s
     lsMap.set('archon.save.recovery', JSON.stringify(corruptFallback))
     assert.equal((await readSave('recovery'))?.data.hp, 41, 'повреждённый localStorage fallback не должен затмить целую IDB запись')
 
-    // Имитация позднего checkpoint от вкладки с отставшим временем не должна откатывать более свежий IDB слот.
-    const realRaceNow = Date.now
-    let raceStamp = 20_000
-    Date.now = () => raceStamp
-    try {
-      await writeSave('race', { character: { level: 8 }, hp: 200 }, 'Свежая вкладка')
-      raceStamp = 10_000
-      await writeSave('race', { character: { level: 2 }, hp: 100 }, 'Запоздалый checkpoint другой вкладки')
-    } finally { Date.now = realRaceNow }
+    // Более старое и timestamp-colliding IDB writes cannot replace the intact current record.
+    const raceRecord = (ts: number, hp: number, label: string) => {
+      const json = JSON.stringify({ v: 2, character: { level: 1 }, hp })
+      return { slot: 'race', json, sum: fnv(json), ts, label, level: 1 }
+    }
+    await rawPut(raceRecord(20_000, 200, 'fresh writer'))
+    await rawPut(raceRecord(10_000, 100, 'delayed stale writer'))
+    await rawPut(raceRecord(20_000, 300, 'same timestamp writer'))
     const raceWinner = await rawGet('race')
-    assert.equal(JSON.parse(raceWinner.json).hp, 200, 'stale tab write must not replace a newer record in IndexedDB')
+    assert.equal(JSON.parse(raceWinner.json).hp, 200, 'older/equal timestamp writes must not replace the first intact IDB checkpoint')
+
+    // With IDB absent, simultaneous same-tab saves use monotonic timestamps and retain the newest localStorage record.
+    const idb = g.indexedDB
+    const previousNow = Date.now
+    const sameNow = Date.now()
+    g.indexedDB = undefined
+    resetDbConnection()
+    Date.now = () => sameNow
+    let fallbackOnlyHp: number | undefined
+    try {
+      await Promise.all([
+        writeSave('fallback-race', { character: { level: 2 }, hp: 301 }, 'local fallback writer A'),
+        writeSave('fallback-race', { character: { level: 3 }, hp: 302 }, 'local fallback writer B'),
+      ])
+      fallbackOnlyHp = (await readSave('fallback-race'))?.data.hp
+    } finally {
+      Date.now = previousNow
+      await deleteSave('fallback-race')
+      g.indexedDB = idb
+      resetDbConnection()
+    }
+    assert.equal(fallbackOnlyHp, 302, 'monotonic timestamps should retain the newest fallback-only write')
+    assert.equal(await readSave('fallback-race'), null, 'fallback-only QA slot should be cleaned up')
 
     // Полное исчерпание квоты выбрасывает SaveQuotaError, а не проглатывается молча
     failAllQuotas = true

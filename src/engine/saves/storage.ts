@@ -94,7 +94,7 @@ function intactRecord(record: any, slot: string): boolean {
 
 function writeLocal(rec: any): void {
   const old = localGet(rec.slot)
-  if (intactRecord(old, rec.slot) && intactRecord(rec, rec.slot) && old.ts > rec.ts) return
+  if (intactRecord(old, rec.slot) && intactRecord(rec, rec.slot) && old.ts >= rec.ts) return
   globalThis.localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
 }
 
@@ -136,7 +136,7 @@ function writeTx(db: IDBDatabase, rec: any): Promise<void> {
       const old = current.result
       // Readwrite transactions are serialized by IndexedDB across tabs. Keep a later
       // checkpoint if an older tab's delayed write reaches this transaction afterward.
-      if (!intactRecord(old, rec.slot) || old.ts <= rec.ts) store.put(rec)
+      if (!intactRecord(old, rec.slot) || old.ts < rec.ts) store.put(rec)
     }
     tx.oncomplete = () => res()
     tx.onerror = () => rej(tx.error ?? new Error('idb write error'))
