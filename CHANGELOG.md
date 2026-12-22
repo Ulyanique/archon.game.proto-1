@@ -47,8 +47,8 @@
   что для сохранения нужен сервер редактора.
 - После abort IndexedDB восстановление выбирает целостную копию с наиболее новым timestamp
   между IndexedDB и localStorage; запись в IDB атомарно отклоняет устаревший/equal-timestamp overwrite.
-  Timestamp нового checkpoint резервируется до первого async read, чтобы задержка вкладки не делала
-  её устаревший snapshot искусственно «новее» при сравнении.
+  При записи timestamp вычисляется под lock после чтения persisted checkpoint и строго превышает
+  его timestamp, сохраняя корректный порядок при перезапуске вкладки и откате системных часов.
 - Полные операции `writeSave` (чтение предыдущей версии, backup и primary) и `deleteSave`
   сериализуются Web Locks по слоту, общему для primary и `_bak`, на всём пути через IndexedDB
   и localStorage. Это задаёт порядок межвкладочных IDB/fallback операций, включая save-vs-delete;
@@ -61,8 +61,8 @@
 - `npm run test:level-editor`
 - `npm run test:engine` (включая game-session recovery, checksum и backup fallback)
 - `npm run test:p2`: регрессия IndexedDB/localStorage, инъекция abort, выбор самой новой целой
-  fallback-записи, защита от устаревших/equal-timestamp IDB writes и localStorage-only сохранения
-  с монотонными timestamp в одном контексте
+  fallback-записи, защита от устаревших/equal-timestamp IDB writes, localStorage-only монотонные
+  timestamp и новый checkpoint после отката часов относительно persisted timestamp
 - `npm run qa:game-recovery` на работающем dev-сервере: физическое пересечение границы `3,0 → 4,0`, выгрузка исходного чанка с реально перемещённым procedural crate `hub:s286`, emergency-fallback после удаления durable-записей, сохранность инвентаря и флага поднятой пайки, обратный путь багги и повторная активация чанка. Две same-origin вкладки проверяют конкурентные IDB-записи и localStorage-only fallback с разными и одинаковыми timestamp; настоящий abort IDB-транзакции в одном writer-е и конкурирующую запись другого writer-а, сериализованные lock-ом слота; целостность primary+backup при IDB write-vs-delete; fallback delete-vs-write; освобождение блокировки при закрытии lock-вкладки. Отдельный сценарий закрывает gameplay-вкладку с незавершённой записью и проверяет emergency recovery живого snapshot через `pagehide`. Проверяются общий результат чтения, движение crate, отсутствие повторного pickup, browser errors и возврат в заголовок
 - `npm run test:title-ui`: клавиатурная и кнопочная навигация, ready-gate и отложенные действия после loading transition
 - `npm run build` с проверкой страницы, запуска из меню и встроенных данных уровня

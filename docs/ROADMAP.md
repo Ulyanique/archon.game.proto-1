@@ -212,7 +212,7 @@ ARCHON должен стать цельной профессионально с�
 write-vs-delete и localStorage fallback delete-vs-write. Закрытие реальной gameplay-вкладки при
 заблокированном save подтверждает, что `pagehide` сохраняет живой snapshot в аварийную запись и
 cold recovery его читает. `npm run test:p2` проверяет abort через тестовый адаптер, монотонность
-timestamp и защиту от устаревшей записи.
+timestamp, сохранение после отката системных часов и защиту от устаревшей записи.
 Это **частичное выполнение**, не закрытие DoD: аварийное завершение renderer без `pagehide` и
 authored patches при изменении seed/generator всё ещё требуют отдельной проверки.
 

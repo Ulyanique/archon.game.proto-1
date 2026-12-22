@@ -163,6 +163,23 @@ import { rawGet, rawPut, resetDbConnection, SaveQuotaError } from '../src/engine
     const raceWinner = await rawGet('race')
     assert.equal(JSON.parse(raceWinner.json).hp, 200, 'older/equal timestamp writes must not replace the first intact IDB checkpoint')
 
+    // A fresh tab or a rolled-back system clock must still advance beyond the persisted slot timestamp.
+    const clockSlot = 'clock-rollback'
+    const clockFuture = Date.now() + 60 * 60 * 1000
+    const clockJson = JSON.stringify({ v: 2, character: { level: 1 }, hp: 400 })
+    await rawPut({ slot: clockSlot, json: clockJson, sum: fnv(clockJson), ts: clockFuture, label: 'future checkpoint', level: 1 })
+    const currentNow = Date.now
+    Date.now = () => 10
+    try {
+      await writeSave(clockSlot, { character: { level: 2 }, hp: 401 }, 'save after system clock rollback')
+    } finally {
+      Date.now = currentNow
+    }
+    const clockWinner = await rawGet(clockSlot)
+    assert.equal(JSON.parse(clockWinner.json).hp, 401, 'writeSave should not silently retain old data after a clock rollback')
+    assert.ok(clockWinner.ts > clockFuture, 'new save timestamp should advance beyond the persisted checkpoint')
+    await deleteSave(clockSlot)
+
     // With IDB absent, simultaneous same-tab saves use monotonic timestamps and retain the newest localStorage record.
     const idb = g.indexedDB
     const previousNow = Date.now

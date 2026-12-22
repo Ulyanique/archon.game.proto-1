@@ -16,10 +16,10 @@ function nextSaveTimestamp(previous = 0): number {
 
 export async function writeSave(slot: string, data: any, label: string) {
   return withSaveSlotLock(slot, async () => {
-    const ts = nextSaveTimestamp()
+    const old = await rawGet(slot)
+    const ts = nextSaveTimestamp(old?.ts ?? 0)
     const json = JSON.stringify({ ...data, v: SAVE_VERSION })
     const record = { slot, json, sum: fnv(json), ts, label, level: data.character?.level ?? 1 }
-    const old = await rawGet(slot)
     if (old) {
       try {
         await rawPutUnlocked({ ...old, slot: slot + '_bak' }) // автоматическая резервная копия
