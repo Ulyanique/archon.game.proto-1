@@ -378,6 +378,97 @@ try {
   assert.equal(await peer.evaluate(async (slot) => (await (await import('/src/engine/saves.ts')).readSave(slot))?.data.hp, abortSlot), 702, 'newer localStorage fallback should beat stale durable checkpoint after browser IDB abort')
   await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), abortSlot)
 
+  // Race an aborted writer's delayed localStorage fallback against a newer durable write in another tab.
+  const abortRaceSlot = 'qa:cross-tab-abort-race'
+  await peer.evaluate(async (slot) => {
+    const { deleteSave, writeSave } = await import('/src/engine/saves.ts')
+    await deleteSave(slot)
+    await writeSave(slot, { character: { level: 2 }, hp: 711 }, 'durable checkpoint before cross-tab abort race')
+  }, abortRaceSlot)
+  const abortRaceBase = await page.evaluate(async (slot) => (await (await import('/src/engine/saves/storage.ts')).rawGet(slot))?.ts, abortRaceSlot)
+  assert.equal(typeof abortRaceBase, 'number', 'cross-tab abort race requires an existing durable checkpoint')
+  await peer.evaluate(async (slot) => {
+    let announceLock
+    const acquired = new Promise((resolve) => { announceLock = resolve })
+    window.__qaAbortRaceLockTask = navigator.locks.request(`archon-save:${slot}`, async () => {
+      announceLock()
+      await new Promise((resolve) => { window.__qaReleaseAbortRaceLock = resolve })
+    })
+    await acquired
+  }, abortRaceSlot)
+  const abortedWriterQueued = await page.evaluate(async ({ slot, ts }) => {
+    const [{ rawPut }, { fnv }, { SAVE_VERSION }] = await Promise.all([
+      import('/src/engine/saves/storage.ts'),
+      import('/src/engine/saves/checksum.ts'),
+      import('/src/engine/saves/types.ts'),
+    ])
+    const databasePrototype = IDBDatabase.prototype
+    const originalTransaction = databasePrototype.transaction
+    window.__qaAbortNextRaceWrite = true
+    window.__qaRaceAbortObserved = false
+    const abortObserved = new Promise((resolve) => { window.__qaResolveRaceAbort = resolve })
+    databasePrototype.transaction = function (...args) {
+      const transaction = originalTransaction.apply(this, args)
+      if (window.__qaAbortNextRaceWrite && args[1] === 'readwrite') {
+        window.__qaAbortNextRaceWrite = false
+        transaction.addEventListener('abort', () => {
+          window.__qaRaceAbortObserved = true
+          window.__qaResolveRaceAbort()
+        }, { once: true })
+        queueMicrotask(() => {
+          try { transaction.abort() } catch { /* already completed or aborted */ }
+        })
+      }
+      return transaction
+    }
+    const json = JSON.stringify({ character: { level: 8 }, hp: 712, v: SAVE_VERSION })
+    window.__qaAbortedRaceWriteSettled = false
+    window.__qaAbortedRaceWrite = rawPut({ slot, json, sum: fnv(json), ts: ts + 1, label: 'aborted cross-tab writer', level: 8 }).then(
+      () => { window.__qaAbortedRaceWriteSettled = true },
+      (error) => { window.__qaAbortedRaceWriteSettled = true; window.__qaAbortedRaceWriteError = String(error) },
+    )
+    await abortObserved
+    databasePrototype.transaction = originalTransaction
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return {
+      abortObserved: window.__qaRaceAbortObserved,
+      writeWaitingForFallbackLock: !window.__qaAbortedRaceWriteSettled,
+      lockState: await navigator.locks.query(),
+      error: window.__qaAbortedRaceWriteError ?? null,
+    }
+  }, { slot: abortRaceSlot, ts: abortRaceBase })
+  assert.equal(abortedWriterQueued.abortObserved, true, 'the concurrent writer transaction should really abort')
+  assert.equal(abortedWriterQueued.writeWaitingForFallbackLock, true, 'aborted writer should be waiting to persist its fallback')
+  assert.equal(abortedWriterQueued.error, null)
+  assert.ok(abortedWriterQueued.lockState.pending.some((lock) => lock.name === `archon-save:${abortRaceSlot}`), 'aborted writer should queue on the held localStorage lock')
+  await peer.evaluate(async ({ slot, ts }) => {
+    const [{ rawPut }, { fnv }, { SAVE_VERSION }] = await Promise.all([
+      import('/src/engine/saves/storage.ts'),
+      import('/src/engine/saves/checksum.ts'),
+      import('/src/engine/saves/types.ts'),
+    ])
+    const json = JSON.stringify({ character: { level: 9 }, hp: 713, v: SAVE_VERSION })
+    await rawPut({ slot, json, sum: fnv(json), ts: ts + 2, label: 'newer durable cross-tab writer', level: 9 })
+    window.__qaReleaseAbortRaceLock()
+    await window.__qaAbortRaceLockTask
+  }, { slot: abortRaceSlot, ts: abortRaceBase })
+  await page.evaluate(() => window.__qaAbortedRaceWrite)
+  const abortRaceFinal = await page.evaluate(() => ({ settled: window.__qaAbortedRaceWriteSettled, error: window.__qaAbortedRaceWriteError ?? null }))
+  assert.deepEqual(abortRaceFinal, { settled: true, error: null }, 'aborted fallback writer should complete successfully')
+  const delayedFallback = await page.evaluate((slot) => {
+    const raw = localStorage.getItem('archon.save.' + slot)
+    return raw ? JSON.parse(raw) : null
+  }, abortRaceSlot)
+  assert.ok(delayedFallback, `the aborted writer should eventually persist its local fallback: ${JSON.stringify(delayedFallback)}`)
+  assert.equal(delayedFallback.ts, abortRaceBase + 1, 'the aborted writer should eventually persist its older fallback record')
+  assert.equal(JSON.parse(delayedFallback.json).hp, 712)
+  const abortRaceReads = await Promise.all([
+    page.evaluate(async (slot) => (await (await import('/src/engine/saves.ts')).readSave(slot))?.data.hp, abortRaceSlot),
+    peer.evaluate(async (slot) => (await (await import('/src/engine/saves.ts')).readSave(slot))?.data.hp, abortRaceSlot),
+  ])
+  assert.deepEqual(abortRaceReads, [713, 713], 'newer durable cross-tab checkpoint must beat the delayed stale localStorage fallback')
+  await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), abortRaceSlot)
+
   // Repeat the race with IDB disabled in both tabs to exercise shared localStorage fallback.
   const fallbackSlot = 'qa:two-tab-local-fallback'
   await page.evaluate(async (slot) => {
