@@ -356,13 +356,11 @@ try {
     window.__qaAbortNextWrite = true
     window.__qaObservedAbort = false
     window.__qaAbortCallError = null
-    window.__qaObservedComplete = false
     databasePrototype.transaction = function (...args) {
       const transaction = originalTransaction.apply(this, args)
       if (window.__qaAbortNextWrite && args[1] === 'readwrite') {
         window.__qaAbortNextWrite = false
         transaction.addEventListener('abort', () => { window.__qaObservedAbort = true }, { once: true })
-        transaction.addEventListener('complete', () => { window.__qaObservedComplete = true }, { once: true })
         queueMicrotask(() => {
           try { transaction.abort() } catch (error) { window.__qaAbortCallError = String(error) }
         })
@@ -376,7 +374,7 @@ try {
       databasePrototype.transaction = originalTransaction
     }
     await new Promise((resolve) => setTimeout(resolve, 30))
-    return { observedAbort: window.__qaObservedAbort, observedComplete: window.__qaObservedComplete, abortWasInjected: !window.__qaAbortNextWrite, abortCallError: window.__qaAbortCallError, fallback: localStorage.getItem('archon.save.' + slot) }
+    return { observedAbort: window.__qaObservedAbort, abortWasInjected: !window.__qaAbortNextWrite, abortCallError: window.__qaAbortCallError }
   }, abortSlot)
   assert.equal(browserAbort.abortWasInjected, true, `browser QA must target the next IDB write transaction: ${JSON.stringify(browserAbort)}`)
   assert.equal(browserAbort.observedAbort, true, `browser QA should observe the real IndexedDB transaction abort: ${JSON.stringify(browserAbort)}`)
@@ -384,7 +382,7 @@ try {
   assert.equal(await peer.evaluate(async (slot) => (await (await import('/src/engine/saves.ts')).readSave(slot))?.data.hp, abortSlot), 702, 'newer localStorage fallback should beat stale durable checkpoint after browser IDB abort')
   await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), abortSlot)
 
-  // Race an aborted writer's delayed localStorage fallback against a newer durable write in another tab.
+  // Serialize an aborted writer's localStorage fallback before a competing durable write in another tab.
   const abortRaceSlot = 'qa:cross-tab-abort-race'
   await peer.evaluate(async (slot) => {
     const { deleteSave, writeSave } = await import('/src/engine/saves.ts')
