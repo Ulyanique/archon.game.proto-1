@@ -43,10 +43,13 @@ const editorGridVisible = document.querySelector<HTMLInputElement>('#editor-grid
 const editorGridStep = document.querySelector<HTMLSelectElement>('#editor-grid-step')!
 const editorAxesVisible = document.querySelector<HTMLInputElement>('#editor-axes-visible')!
 const editorGroundVisible = document.querySelector<HTMLInputElement>('#editor-ground-visible')!
+const wallToolOptions = document.querySelector<HTMLDivElement>('#wall-tool-options')!
+const wallHeightInput = document.querySelector<HTMLInputElement>('#wall-height')!
+const wallThicknessInput = document.querySelector<HTMLInputElement>('#wall-thickness')!
 const openLevelEnvironment = document.querySelector<HTMLButtonElement>('#open-level-environment')!
 
 const EDITOR_SCENE_VIEW_KEY = 'archon.level-editor.scene-view.v1'
-type EditorSceneViewSettings = { grid: boolean; axes: boolean; ground: boolean; gridStep: number }
+type EditorSceneViewSettings = { grid: boolean; axes: boolean; ground: boolean; gridStep: number; wallHeight: number; wallThickness: number }
 type EditorSceneVisibilitySetting = 'grid' | 'axes' | 'ground'
 function loadEditorSceneViewSettings(): EditorSceneViewSettings {
   try {
@@ -57,8 +60,10 @@ function loadEditorSceneViewSettings(): EditorSceneViewSettings {
       axes: value?.axes !== false,
       ground: value?.ground !== false,
       gridStep: supportedSteps.includes(value?.gridStep ?? 1) ? value?.gridStep ?? 1 : 1,
+      wallHeight: typeof value?.wallHeight === 'number' && Number.isFinite(value.wallHeight) && value.wallHeight >= 0.2 && value.wallHeight <= 20 ? value.wallHeight : 3,
+      wallThickness: typeof value?.wallThickness === 'number' && Number.isFinite(value.wallThickness) && value.wallThickness >= 0.05 && value.wallThickness <= 2 ? value.wallThickness : 0.2,
     }
-  } catch { return { grid: true, axes: true, ground: true, gridStep: 1 } }
+  } catch { return { grid: true, axes: true, ground: true, gridStep: 1, wallHeight: 3, wallThickness: 0.2 } }
 }
 const editorSceneView = loadEditorSceneViewSettings()
 
@@ -165,6 +170,7 @@ viewport.dataset.groundVisible = String(editorSceneView.ground)
 scene.add(ground)
 let wallToolActive = false
 let wallAnchor: Vec3Tuple | null = null
+let wallHoverPoint: Vec3Tuple | null = null
 const wallPreview = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#d4d7d1', roughness: 0.75, transparent: true, opacity: 0.42, depthWrite: false }))
 wallPreview.name = 'editor-wall-preview'
 wallPreview.visible = false
@@ -253,6 +259,25 @@ editorGridVisible.checked = editorSceneView.grid
 editorGridStep.value = String(editorSceneView.gridStep)
 editorAxesVisible.checked = editorSceneView.axes
 editorGroundVisible.checked = editorSceneView.ground
+wallHeightInput.value = String(editorSceneView.wallHeight)
+wallThicknessInput.value = String(editorSceneView.wallThickness)
+function persistWallToolSettings() {
+  const height = Number(wallHeightInput.value)
+  const thickness = Number(wallThicknessInput.value)
+  if (!Number.isFinite(height) || height < 0.2 || height > 20 || !Number.isFinite(thickness) || thickness < 0.05 || thickness > 2) {
+    wallHeightInput.value = String(editorSceneView.wallHeight)
+    wallThicknessInput.value = String(editorSceneView.wallThickness)
+    setStatus('Размер стены: высота 0,2–20 м, толщина 0,05–2 м', true)
+    return
+  }
+  editorSceneView.wallHeight = height
+  editorSceneView.wallThickness = thickness
+  try { window.localStorage.setItem(EDITOR_SCENE_VIEW_KEY, JSON.stringify(editorSceneView)) }
+  catch { setStatus('Параметры стен не сохранены в этом браузере', true) }
+  updateWallPreview(wallHoverPoint)
+}
+wallHeightInput.addEventListener('change', persistWallToolSettings)
+wallThicknessInput.addEventListener('change', persistWallToolSettings)
 function setEditorSceneVisibility(key: EditorSceneVisibilitySetting, object: THREE.Object3D, visible: boolean) {
   editorSceneView[key] = visible
   viewport.dataset[`${key}Visible`] = String(visible)
@@ -1226,6 +1251,7 @@ function clearModelPreviewRoot() {
   modelPreviewRoot = null
 }
 async function openModelPreview(asset: AssetBrowserItem) {
+  if (wallToolActive) setWallToolActive(false)
   if (modelAuthoringActive) { setStatus('Сначала завершите редактирование составной модели', true); return }
   if (isAssemblyAsset(asset)) { const model = modelAssemblyCache.get(asset.slice('assembly:'.length))!; startModelAuthoring(model.name, model); return }
   selectedAsset = asset
@@ -1323,6 +1349,7 @@ window.addEventListener('pagehide', () => {
   modelPreviewCache.clear()
 })
 async function startModelAuthoring(name: string, model?: ModelDocument) {
+  if (wallToolActive) setWallToolActive(false)
   if (modelAuthoringActive && !closeModelAuthoring()) return
   let sourcePreview: Awaited<ReturnType<typeof loadRuntimeModelPreview>> | undefined
   let sourceParts = model?.parts
@@ -2815,7 +2842,7 @@ function wallPointFromPointer(event: PointerEvent): Vec3Tuple | null {
 }
 function updateWallPreview(end: Vec3Tuple | null) {
   if (!wallToolActive || !wallAnchor || !end) { wallPreview.visible = false; return }
-  const transform = wallSegmentTransform(wallAnchor, end)
+  const transform = wallSegmentTransform(wallAnchor, end, editorSceneView.wallHeight, editorSceneView.wallThickness)
   if (!transform) { wallPreview.visible = false; return }
   wallPreview.visible = true
   wallPreview.position.set(...transform.position)
@@ -2825,15 +2852,17 @@ function updateWallPreview(end: Vec3Tuple | null) {
 function setWallToolActive(active: boolean) {
   wallToolActive = active
   wallAnchor = null
+  wallHoverPoint = null
   wallPreview.visible = false
+  wallToolOptions.hidden = !active
   renderer.domElement.style.cursor = active ? 'crosshair' : ''
   const button = document.querySelector<HTMLButtonElement>('[data-command="draw-wall"]')
   button?.setAttribute('aria-pressed', String(active))
   viewport.dataset.wallTool = String(active)
-  if (active) setStatus('Стена: щёлкните начало, затем точки соединённых сегментов · Esc — завершить')
+  if (active) setStatus(`Стена: щёлкните начало и точки сегментов · ${editorSceneView.wallHeight} × ${editorSceneView.wallThickness} м · Esc — завершить`)
 }
 function addWallSegment(start: Vec3Tuple, end: Vec3Tuple) {
-  const transform = wallSegmentTransform(start, end)
+  const transform = wallSegmentTransform(start, end, editorSceneView.wallHeight, editorSceneView.wallThickness)
   if (!transform) { setStatus('Сегмент стены слишком короткий (минимум 0,2 м)', true); return false }
   pushUndo()
   const wall = makeObject('box')
@@ -2848,7 +2877,7 @@ function addWallSegment(start: Vec3Tuple, end: Vec3Tuple) {
   documentState.objects.push(wall)
   roots.set(wall.id, root); scene.add(root)
   changed(); selectObject(wall.id)
-  setStatus(`Добавлена стена ${transform.scale[0].toFixed(2)} × ${transform.scale[1].toFixed(2)} м · высота 3 м, толщина 0,2 м`)
+  setStatus(`Добавлена стена ${transform.scale[0].toFixed(2)} × ${transform.scale[1].toFixed(2)} × ${transform.scale[2].toFixed(2)} м`)
   return true
 }
 function handleWallToolPointerDown(event: PointerEvent) {
@@ -2856,6 +2885,7 @@ function handleWallToolPointerDown(event: PointerEvent) {
   event.preventDefault(); event.stopImmediatePropagation()
   const point = wallPointFromPointer(event)
   if (!point) return
+  wallHoverPoint = point
   if (!wallAnchor) {
     wallAnchor = point
     renderer.domElement.style.cursor = 'crosshair'
@@ -2867,7 +2897,8 @@ function handleWallToolPointerDown(event: PointerEvent) {
 }
 function handleWallToolPointerMove(event: PointerEvent) {
   if (!wallToolActive || modelPreviewActive || !wallAnchor) return
-  updateWallPreview(wallPointFromPointer(event))
+  wallHoverPoint = wallPointFromPointer(event)
+  updateWallPreview(wallHoverPoint)
   renderer.domElement.style.cursor = 'crosshair'
 }
 function pointerSelect(event: PointerEvent) {

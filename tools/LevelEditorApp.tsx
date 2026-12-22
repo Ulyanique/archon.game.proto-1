@@ -150,6 +150,12 @@ export function LevelEditorApp() {
       <main className="workspace">
         <section id="viewport" className="viewport" aria-label="3D-вид уровня">
           <div className="canvas-help">ЛКМ — выбрать · Gizmo — редактировать · перетащите кольцо маркера, чтобы переместить точку старта; стрелку или Shift+перетаскивание — повернуть · колёсико — зум · ПКМ — орбита</div>
+          <div id="wall-tool-options" className="wall-tool-options" hidden aria-label="Параметры инструмента стен">
+            <strong>Стена</strong>
+            <label>Высота <input id="wall-height" type="number" min="0.2" max="20" step="0.1" defaultValue="3" /> м</label>
+            <label>Толщина <input id="wall-thickness" type="number" min="0.05" max="2" step="0.05" defaultValue="0.2" /> м</label>
+            <span>Esc — завершить</span>
+          </div>
           <div id="model-preview-overlay" className="model-preview-overlay" hidden><span id="model-preview-name">Предпросмотр модели</span><small>ЛКМ — орбита · колесо — масштаб</small><button id="source-patch-review-button" type="button" hidden>Сверить исходник</button><button id="model-preview-return" type="button">Вернуться к сцене уровня</button></div>
         </section>
 
