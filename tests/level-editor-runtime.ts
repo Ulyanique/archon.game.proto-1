@@ -146,6 +146,20 @@ assert.throws(() => buildLevelScene(incompatibleSourcePatch, scene, physics), (e
 }, 'playtest fails with a structured migration conflict instead of applying an orphaned patch')
 assert.equal(scene.getObjectByName('editor-level:source-conflict-test'), undefined, 'a conflicted level preview never partially enters the scene')
 assert.equal(incompatibleSourcePatch.objects[0]!.assembly!.parts[0]!.runtimeComponent, 'removed-generator-component', 'failed preview preserves the original serialized patch anchor')
+const collidingMigration = structuredClone(sourceBuggy)
+collidingMigration.name = 'source-migration-collision-test'
+collidingMigration.objects[0]!.assembly!.source = { id: 'vehicle:buggy', revision: 1 }
+collidingMigration.objects[0]!.assembly!.parts.push(
+  { id: 'legacy-needle', name: 'Legacy needle override', model: 'box', runtimeComponent: 'speed-needle', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+  { id: 'current-needle', name: 'Current needle override', model: 'box', runtimeComponent: 'speedometer-needle', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+)
+assert.throws(() => buildLevelScene(collidingMigration, scene, physics), (error: unknown) => {
+  assert.ok(error instanceof ProceduralModelPatchConflictError)
+  assert.deepEqual(error.report.duplicateOverrides, ['speedometer-needle'], 'a migration collision remains a conflict, never last-writer-wins')
+  return true
+}, 'an explicit anchor rename cannot silently overwrite an existing authored target override')
+assert.equal(collidingMigration.objects[0]!.assembly!.parts[3]!.runtimeComponent, 'speed-needle', 'failed migration preview keeps the serialized legacy anchor unchanged')
+assert.equal(scene.getObjectByName('editor-level:source-migration-collision-test'), undefined)
 const sourceBoat: LevelDocument = {
   version: 1, name: 'source-boat-test', spawn: [0, 0, 0],
   objects: [{ id: 'boat', name: 'Editable boat', model: 'box', position: [0, 0, 0], rotation: [0, 0.2, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'boat-custom', source: { id: 'vehicle:boat' }, parts: [

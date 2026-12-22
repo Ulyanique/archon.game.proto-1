@@ -37,7 +37,7 @@
   реалистичные PBR-материалы и нодовые редакторы материалов/Blueprint; визуальный редактор
   меню и интерфейсов. Эти пункты зафиксированы как цели, не как реализованные функции.
 - Source-patch review показывает authored значения цвета, roughness, metalness и shared material рядом с исходными значениями procedural-модели; неизменившиеся значения не засоряют diff. Добавлена первая реальная миграция anchor багги `speed-needle` → `speedometer-needle` (revision `1 → 2`) с preview и сохранением исходного значения в backup.
-- Runtime проверяет сгенерированные root component anchors против revisioned source manifest и fail-closed блокирует рассинхронизацию, чтобы изменение генератора не прошло без обновления версии и явной migration.
+- Runtime проверяет сгенерированные root component anchors против revisioned source manifest и fail-closed блокирует рассинхронизацию, чтобы изменение генератора не прошло без обновления версии и явной migration; столкновение переименованного anchor с уже существующим authored override остаётся структурированным конфликтом, не last-writer-wins.
 
 ### Fixed
 
