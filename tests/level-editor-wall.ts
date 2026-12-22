@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { LevelObject } from '../src/engine/level-editor/document'
 import { isLevelDocument } from '../src/engine/level-editor/document'
-import { createWallOpening, isValidWallOpenings, wallColliderSections, wallOpeningDoorPlacement } from '../src/engine/level-editor/wall'
+import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallColliderSections, wallOpeningDoorPlacement } from '../src/engine/level-editor/wall'
 
 const scale: [number, number, number] = [4, 3, 0.2]
 const door = createWallOpening(scale, [], 'door')!
@@ -10,6 +10,11 @@ assert.ok(Math.abs(door.width * scale[0] - 0.9) < 1e-12)
 assert.ok(Math.abs(door.height * scale[1] - 2.1) < 1e-12)
 assert.ok(isValidWallOpenings(scale, [door]))
 assert.equal(createWallOpening([0.3, 3, 0.2], [], 'door'), null, 'wall too short to fit minimum opening width is rejected')
+const network = [{ id: 'wall-segment', name: 'Wall', model: 'box' as const, position: [0, 1.5, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [4, 3, 0.2] as [number, number, number], wall: { version: 1 as const, openings: [] } }]
+assert.deepEqual(snapPointToWallNetwork([2.12, 0, 0.1], network, 0.2), [2, 0, 0], 'nearby points snap to an existing wall endpoint')
+const teePoint = snapPointToWallNetwork([0.1, 0, 0.12], network, 0.2)
+assert.ok(Math.abs(teePoint[0] - 0.1) < 1e-12 && teePoint[2] === 0, 'new segments snap to an existing wall centerline for T joints')
+assert.deepEqual(snapPointToWallNetwork([3, 0, 1], network, 0.2), [3, 0, 1], 'points beyond the snap radius remain unchanged')
 const window = createWallOpening(scale, [door], 'window')!
 assert.ok(window.offset + window.width <= door.offset + 1e-9 || window.offset >= door.offset + door.width - 1e-9, 'additional openings use a free horizontal interval')
 assert.ok(window.sill > 0, 'window openings default to an above-ground sill')

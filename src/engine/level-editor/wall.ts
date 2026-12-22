@@ -1,4 +1,4 @@
-import type { LevelWallOpening, LevelWallOpeningKind, Vec3Tuple } from './document'
+import type { LevelObject, LevelWallOpening, LevelWallOpeningKind, Vec3Tuple } from './document'
 
 export interface WallColliderSection {
   centerX: number
@@ -9,6 +9,38 @@ export interface WallColliderSection {
 }
 
 export interface WallOpeningDoorPlacement { position: Vec3Tuple; width: number; height: number; yaw: number }
+
+/** Snap a drawn wall point to the nearest existing wall centerline or endpoint within a world-space radius. */
+export function snapPointToWallNetwork(point: Vec3Tuple, walls: LevelObject[], tolerance: number): Vec3Tuple {
+  if (!Number.isFinite(tolerance) || tolerance <= 0) return [...point]
+  const thresholdSquared = tolerance * tolerance
+  let bestDistanceSquared = thresholdSquared
+  let best: Vec3Tuple | null = null
+  for (const wall of walls) {
+    if (!wall.wall || wall.model !== 'box' || wall.behavior || wall.assembly) continue
+    const yaw = wall.rotation[1]
+    const halfLength = wall.scale[0] / 2
+    const axisX = Math.cos(yaw) * halfLength
+    const axisZ = -Math.sin(yaw) * halfLength
+    const startX = wall.position[0] - axisX
+    const startZ = wall.position[2] - axisZ
+    const endX = wall.position[0] + axisX
+    const endZ = wall.position[2] + axisZ
+    const dx = endX - startX
+    const dz = endZ - startZ
+    const lengthSquared = dx * dx + dz * dz
+    if (lengthSquared < 1e-9) continue
+    const projection = Math.max(0, Math.min(1, ((point[0] - startX) * dx + (point[2] - startZ) * dz) / lengthSquared))
+    const x = startX + dx * projection
+    const z = startZ + dz * projection
+    const distanceSquared = (point[0] - x) ** 2 + (point[2] - z) ** 2
+    if (distanceSquared <= bestDistanceSquared) {
+      bestDistanceSquared = distanceSquared
+      best = [x, point[1], z]
+    }
+  }
+  return best ?? [...point]
+}
 
 /** Place the native door leaf at the opening floor, following the wall's translation and yaw. */
 export function wallOpeningDoorPlacement(position: Vec3Tuple, rotation: Vec3Tuple, scale: Vec3Tuple, opening: LevelWallOpening): WallOpeningDoorPlacement {

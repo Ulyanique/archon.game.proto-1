@@ -19,7 +19,7 @@ import { boundsSupportSpawn, positionObjectOnSurface, snapPlacementPoint, wallSe
 import { createDefaultBlueprintNode, createLegacyTriggerGraph, hasReachableBlueprintAction } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 import { runtimeAssetPlacement } from './level-editor-runtime-placement'
-import { createWallOpening, isValidWallOpenings } from '../src/engine/level-editor/wall'
+import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork } from '../src/engine/level-editor/wall'
 
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
 const assetBrowser = document.querySelector<HTMLDivElement>('#asset-browser')!
@@ -2906,7 +2906,10 @@ function wallPointFromPointer(event: PointerEvent): Vec3Tuple | null {
   raycaster.setFromCamera(pointer, camera)
   const point = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
   if (!point) return null
-  return snapPlacementPoint([point.x, 0, point.z], Number(editorGridStep.value))
+  const gridPoint = snapPlacementPoint([point.x, 0, point.z], Number(editorGridStep.value))
+  const step = Number(editorGridStep.value)
+  const tolerance = Math.min(0.6, Math.max(0.15, step * 0.35))
+  return snapPointToWallNetwork(gridPoint, documentState.objects, tolerance)
 }
 function updateWallPreview(end: Vec3Tuple | null) {
   if (!wallToolActive || !wallAnchor || !end) { wallPreview.visible = false; return }
