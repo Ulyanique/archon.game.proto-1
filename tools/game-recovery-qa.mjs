@@ -355,13 +355,16 @@ try {
     const originalTransaction = databasePrototype.transaction
     window.__qaAbortNextWrite = true
     window.__qaObservedAbort = false
+    window.__qaAbortCallError = null
+    window.__qaObservedComplete = false
     databasePrototype.transaction = function (...args) {
       const transaction = originalTransaction.apply(this, args)
       if (window.__qaAbortNextWrite && args[1] === 'readwrite') {
         window.__qaAbortNextWrite = false
         transaction.addEventListener('abort', () => { window.__qaObservedAbort = true }, { once: true })
+        transaction.addEventListener('complete', () => { window.__qaObservedComplete = true }, { once: true })
         queueMicrotask(() => {
-          try { transaction.abort() } catch { /* already completed or aborted */ }
+          try { transaction.abort() } catch (error) { window.__qaAbortCallError = String(error) }
         })
       }
       return transaction
@@ -372,9 +375,12 @@ try {
     } finally {
       databasePrototype.transaction = originalTransaction
     }
-    return { observedAbort: window.__qaObservedAbort, abortWasInjected: !window.__qaAbortNextWrite }
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    return { observedAbort: window.__qaObservedAbort, observedComplete: window.__qaObservedComplete, abortWasInjected: !window.__qaAbortNextWrite, abortCallError: window.__qaAbortCallError, fallback: localStorage.getItem('archon.save.' + slot) }
   }, abortSlot)
-  assert.deepEqual(browserAbort, { observedAbort: true, abortWasInjected: true }, 'browser QA should inject and observe a real IndexedDB transaction abort')
+  assert.equal(browserAbort.abortWasInjected, true, `browser QA must target the next IDB write transaction: ${JSON.stringify(browserAbort)}`)
+  assert.equal(browserAbort.observedAbort, true, `browser QA should observe the real IndexedDB transaction abort: ${JSON.stringify(browserAbort)}`)
+  assert.equal(browserAbort.abortCallError, null)
   assert.equal(await peer.evaluate(async (slot) => (await (await import('/src/engine/saves.ts')).readSave(slot))?.data.hp, abortSlot), 702, 'newer localStorage fallback should beat stale durable checkpoint after browser IDB abort')
   await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).deleteSave(slot), abortSlot)
 
@@ -413,14 +419,13 @@ try {
     const originalTransaction = databasePrototype.transaction
     window.__qaAbortNextRaceWrite = true
     window.__qaRaceAbortObserved = false
-    const abortObserved = new Promise((resolve) => { window.__qaResolveRaceAbort = resolve })
     databasePrototype.transaction = function (...args) {
       const transaction = originalTransaction.apply(this, args)
       if (window.__qaAbortNextRaceWrite && args[1] === 'readwrite') {
         window.__qaAbortNextRaceWrite = false
         transaction.addEventListener('abort', () => {
           window.__qaRaceAbortObserved = true
-          window.__qaResolveRaceAbort()
+          databasePrototype.transaction = originalTransaction
         }, { once: true })
         queueMicrotask(() => {
           try { transaction.abort() } catch { /* already completed or aborted */ }
@@ -434,33 +439,37 @@ try {
       () => { window.__qaAbortedRaceWriteSettled = true },
       (error) => { window.__qaAbortedRaceWriteSettled = true; window.__qaAbortedRaceWriteError = String(error) },
     )
-    await abortObserved
-    databasePrototype.transaction = originalTransaction
     await new Promise((resolve) => setTimeout(resolve, 80))
-    return {
-      abortObserved: window.__qaRaceAbortObserved,
-      writeWaitingForFallbackLock: !window.__qaAbortedRaceWriteSettled,
-      lockState: await navigator.locks.query(),
-      error: window.__qaAbortedRaceWriteError ?? null,
-    }
+    return { writePending: !window.__qaAbortedRaceWriteSettled, lockState: await navigator.locks.query() }
   }, { slot: abortRaceSlot, ts: abortRaceBase })
-  assert.equal(abortedWriterQueued.abortObserved, true, 'the concurrent writer transaction should really abort')
-  assert.equal(abortedWriterQueued.writeWaitingForFallbackLock, true, 'aborted writer should be waiting to persist its fallback')
-  assert.equal(abortedWriterQueued.error, null)
-  assert.ok(abortedWriterQueued.lockState.pending.some((lock) => lock.name === `archon-save:${abortRaceSlot}`), 'aborted writer should queue on the held localStorage lock')
-  await peer.evaluate(async ({ slot, ts }) => {
+  assert.equal(abortedWriterQueued.writePending, true, 'aborted writer should queue on the held slot lock before touching IndexedDB')
+  assert.ok(abortedWriterQueued.lockState.pending.some((lock) => lock.name === `archon-save:${abortRaceSlot}`))
+  const durableWriterQueued = await peer.evaluate(async ({ slot, ts }) => {
     const [{ rawPut }, { fnv }, { SAVE_VERSION }] = await Promise.all([
       import('/src/engine/saves/storage.ts'),
       import('/src/engine/saves/checksum.ts'),
       import('/src/engine/saves/types.ts'),
     ])
     const json = JSON.stringify({ character: { level: 9 }, hp: 713, v: SAVE_VERSION })
-    await rawPut({ slot, json, sum: fnv(json), ts: ts + 2, label: 'newer durable cross-tab writer', level: 9 })
+    window.__qaDurableRaceWriteSettled = false
+    window.__qaDurableRaceWrite = rawPut({ slot, json, sum: fnv(json), ts: ts + 2, label: 'newer durable cross-tab writer', level: 9 }).then(
+      () => { window.__qaDurableRaceWriteSettled = true },
+      (error) => { window.__qaDurableRaceWriteSettled = true; window.__qaDurableRaceWriteError = String(error) },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return { writePending: !window.__qaDurableRaceWriteSettled, lockState: await navigator.locks.query() }
   }, { slot: abortRaceSlot, ts: abortRaceBase })
+  assert.equal(durableWriterQueued.writePending, true, 'a competing durable writer must queue behind the aborted writer')
+  assert.ok(durableWriterQueued.lockState.pending.filter((lock) => lock.name === `archon-save:${abortRaceSlot}`).length >= 2, 'both cross-tab writes must serialize on one slot lock')
   await abortLockOwner.close()
-  await page.evaluate(() => window.__qaAbortedRaceWrite)
-  const abortRaceFinal = await page.evaluate(() => ({ settled: window.__qaAbortedRaceWriteSettled, error: window.__qaAbortedRaceWriteError ?? null }))
-  assert.deepEqual(abortRaceFinal, { settled: true, error: null }, 'aborted fallback writer should complete successfully')
+  await Promise.all([
+    page.evaluate(() => window.__qaAbortedRaceWrite),
+    peer.evaluate(() => window.__qaDurableRaceWrite),
+  ])
+  const abortRaceFinal = await page.evaluate(() => ({ settled: window.__qaAbortedRaceWriteSettled, abortObserved: window.__qaRaceAbortObserved, error: window.__qaAbortedRaceWriteError ?? null }))
+  const durableRaceFinal = await peer.evaluate(() => ({ settled: window.__qaDurableRaceWriteSettled, error: window.__qaDurableRaceWriteError ?? null }))
+  assert.deepEqual(abortRaceFinal, { settled: true, abortObserved: true, error: null }, 'first writer should fall back successfully after its real IDB abort')
+  assert.deepEqual(durableRaceFinal, { settled: true, error: null }, 'queued durable writer should commit after the fallback writer releases the slot')
   const delayedFallback = await page.evaluate((slot) => {
     const raw = localStorage.getItem('archon.save.' + slot)
     return raw ? JSON.parse(raw) : null
@@ -657,6 +666,58 @@ try {
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), closeSlot), null)
   assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), deleteRaceSlot), null)
 
+  // The same per-slot lock covers IDB primary+backup writes and delete as one ordered operation.
+  const idbDeleteRaceSlot = 'qa:idb-save-delete-order'
+  await peer.evaluate(async (slot) => {
+    const { deleteSave, writeSave } = await import('/src/engine/saves.ts')
+    await deleteSave(slot)
+    await writeSave(slot, { character: { level: 2 }, hp: 801 }, 'durable before ordered delete')
+  }, idbDeleteRaceSlot)
+  const idbDeleteLockOwner = await browser.newPage()
+  await idbDeleteLockOwner.setRequestInterception(true)
+  idbDeleteLockOwner.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/src/main.tsx') request.abort().catch(() => {})
+    else request.continue().catch(() => {})
+  })
+  await idbDeleteLockOwner.goto(new URL('/', url).href, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await idbDeleteLockOwner.evaluate(async (slot) => {
+    let announceLock
+    const acquired = new Promise((resolve) => { announceLock = resolve })
+    window.__qaIdbDeleteLockTask = navigator.locks.request(`archon-save:${slot}`, async () => {
+      announceLock()
+      await new Promise((resolve) => { window.__qaReleaseIdbDeleteLock = resolve })
+    })
+    await acquired
+  }, idbDeleteRaceSlot)
+  const queuedIdbWrite = await peer.evaluate(async (slot) => {
+    window.__qaIdbWriteSettled = false
+    window.__qaIdbWritePromise = (await import('/src/engine/saves.ts')).writeSave(slot, { character: { level: 3 }, hp: 802 }, 'durable writer queued before delete').then(
+      () => { window.__qaIdbWriteSettled = true },
+      (error) => { window.__qaIdbWriteSettled = true; window.__qaIdbWriteError = String(error) },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return { pending: !window.__qaIdbWriteSettled, locks: await navigator.locks.query() }
+  }, idbDeleteRaceSlot)
+  const queuedIdbDelete = await page.evaluate(async (slot) => {
+    window.__qaIdbDeleteSettled = false
+    window.__qaIdbDeletePromise = (await import('/src/engine/saves.ts')).deleteSave(slot).then(
+      () => { window.__qaIdbDeleteSettled = true },
+      (error) => { window.__qaIdbDeleteSettled = true; window.__qaIdbDeleteError = String(error) },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return { pending: !window.__qaIdbDeleteSettled, locks: await navigator.locks.query() }
+  }, idbDeleteRaceSlot)
+  assert.equal(queuedIdbWrite.pending, true)
+  assert.equal(queuedIdbDelete.pending, true)
+  assert.ok(queuedIdbDelete.locks.pending.filter((lock) => lock.name === `archon-save:${idbDeleteRaceSlot}`).length >= 2, 'IDB save and delete should queue on the same slot lock')
+  await idbDeleteLockOwner.close()
+  await Promise.all([
+    peer.evaluate(() => window.__qaIdbWritePromise),
+    page.evaluate(() => window.__qaIdbDeletePromise),
+  ])
+  assert.equal(await peer.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), idbDeleteRaceSlot), null, 'delete queued after full IDB writeSave transaction must remove primary and backup')
+  assert.equal(await page.evaluate(async (slot) => (await import('/src/engine/saves.ts')).readSave(slot), idbDeleteRaceSlot), null)
+
   // Closing the gameplay writer during a lock-blocked save must preserve its live snapshot via pagehide emergency recovery.
   await page.evaluate(() => document.querySelector('.title-menu button').click())
   await page.waitForFunction(() => localStorage.getItem('archon.game.recovery.active.v1') === 'true' && window.__archon?.G().screen === 'game', { timeout: 60_000 })
@@ -676,41 +737,18 @@ try {
     await acquired
   })
   const closeWriterSave = await page.evaluate(async () => {
-    const databasePrototype = IDBDatabase.prototype
-    const originalTransaction = databasePrototype.transaction
-    window.__qaAbortClosingSave = true
-    window.__qaClosingSaveAbortObserved = false
-    const abortObserved = new Promise((resolve) => { window.__qaResolveClosingSaveAbort = resolve })
-    databasePrototype.transaction = function (...args) {
-      const transaction = originalTransaction.apply(this, args)
-      if (window.__qaAbortClosingSave && args[1] === 'readwrite') {
-        window.__qaAbortClosingSave = false
-        transaction.addEventListener('abort', () => {
-          window.__qaClosingSaveAbortObserved = true
-          window.__qaResolveClosingSaveAbort()
-        }, { once: true })
-        queueMicrotask(() => {
-          try { transaction.abort() } catch { /* already completed or aborted */ }
-        })
-      }
-      return transaction
-    }
     window.__qaClosingSaveSettled = false
     window.__qaClosingSave = window.__archon.engine.saveGame('recovery').then(
       (result) => { window.__qaClosingSaveSettled = true; window.__qaClosingSaveResult = result },
       (error) => { window.__qaClosingSaveSettled = true; window.__qaClosingSaveError = String(error) },
     )
-    await abortObserved
-    databasePrototype.transaction = originalTransaction
     await new Promise((resolve) => setTimeout(resolve, 80))
     return {
-      abortObserved: window.__qaClosingSaveAbortObserved,
       savePending: !window.__qaClosingSaveSettled,
       error: window.__qaClosingSaveError ?? null,
       lockState: await navigator.locks.query(),
     }
   })
-  assert.equal(closeWriterSave.abortObserved, true, 'writer-close scenario must abort its actual IndexedDB transaction')
   assert.equal(closeWriterSave.savePending, true, 'writer save must still be waiting on the other tab lock')
   assert.equal(closeWriterSave.error, null)
   assert.ok(closeWriterSave.lockState.pending.some((lock) => lock.name === 'archon-save:recovery'), 'writer save must be blocked before the writer tab closes')

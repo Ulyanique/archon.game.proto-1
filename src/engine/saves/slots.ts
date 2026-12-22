@@ -1,6 +1,6 @@
 import { fnv } from './checksum'
 import { migrate } from './migration'
-import { isQuotaError, rawDel, rawGet, rawPut, SaveQuotaError } from './storage'
+import { isQuotaError, rawDelUnlocked, rawGet, rawPutUnlocked, SaveQuotaError, withSaveSlotLock } from './storage'
 import { SAVE_VERSION, type SaveMeta } from './types'
 import { clearEmergencyGameSave, GAME_RECOVERY_SLOT, readEmergencyGameSave, type EmergencySaveRecord } from './session-recovery'
 
@@ -15,23 +15,25 @@ function nextSaveTimestamp(previous = 0): number {
 }
 
 export async function writeSave(slot: string, data: any, label: string) {
-  const ts = nextSaveTimestamp()
-  const json = JSON.stringify({ ...data, v: SAVE_VERSION })
-  const record = { slot, json, sum: fnv(json), ts, label, level: data.character?.level ?? 1 }
-  const old = await rawGet(slot)
-  if (old) {
-    try {
-      await rawPut({ ...old, slot: slot + '_bak' }) // автоматическая резервная копия
-    } catch (err) {
-      // При нехватке места под бэкап сохраняем актуальный слот, не теряя прогресс игрока
-      if (!(err instanceof SaveQuotaError) && !isQuotaError(err)) throw err
+  return withSaveSlotLock(slot, async () => {
+    const ts = nextSaveTimestamp()
+    const json = JSON.stringify({ ...data, v: SAVE_VERSION })
+    const record = { slot, json, sum: fnv(json), ts, label, level: data.character?.level ?? 1 }
+    const old = await rawGet(slot)
+    if (old) {
+      try {
+        await rawPutUnlocked({ ...old, slot: slot + '_bak' }) // автоматическая резервная копия
+      } catch (err) {
+        // При нехватке места под бэкап сохраняем актуальный слот, не теряя прогресс игрока
+        if (!(err instanceof SaveQuotaError) && !isQuotaError(err)) throw err
+      }
     }
-  }
-  await rawPut(record)
-  if (slot === GAME_RECOVERY_SLOT) {
-    const emergency = readEmergencyGameSave()
-    if (emergency && emergency.ts < record.ts) clearEmergencyGameSave()
-  }
+    await rawPutUnlocked(record)
+    if (slot === GAME_RECOVERY_SLOT) {
+      const emergency = readEmergencyGameSave()
+      if (emergency && emergency.ts < record.ts) clearEmergencyGameSave()
+    }
+  })
 }
 
 function validRecord(record: any, slot: string): record is { slot: string; json: string; sum: string; ts: number } {
@@ -76,7 +78,9 @@ export async function listSaves(): Promise<SaveMeta[]> {
 }
 
 export async function deleteSave(slot: string) {
-  await rawDel(slot)
-  if (!isBackupSlot(slot)) await rawDel(slot + '_bak')
-  if (slot === GAME_RECOVERY_SLOT) clearEmergencyGameSave()
+  await withSaveSlotLock(slot, async () => {
+    await rawDelUnlocked(slot)
+    if (!isBackupSlot(slot)) await rawDelUnlocked(slot + '_bak')
+    if (slot === GAME_RECOVERY_SLOT) clearEmergencyGameSave()
+  })
 }

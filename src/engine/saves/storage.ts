@@ -98,7 +98,7 @@ function writeLocal(rec: any): void {
   globalThis.localStorage.setItem('archon.save.' + rec.slot, JSON.stringify(rec))
 }
 
-async function withLocalSaveLock<T>(slot: string, action: () => T): Promise<T> {
+export async function withSaveSlotLock<T>(slot: string, action: () => T): Promise<T> {
   const owner = slot.endsWith('_bak') ? slot.slice(0, -4) : slot
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
   if (locks) return locks.request(`archon-save:${owner}`, action)
@@ -162,6 +162,11 @@ function delTx(db: IDBDatabase, slot: string): Promise<void> {
 }
 
 export async function rawPut(rec: any): Promise<void> {
+  await withSaveSlotLock(rec.slot, () => rawPutUnlocked(rec))
+}
+
+/** Caller must hold withSaveSlotLock for the record's primary slot. */
+export async function rawPutUnlocked(rec: any): Promise<void> {
   try {
     await withDb(async (db) => {
       try {
@@ -180,19 +185,17 @@ export async function rawPut(rec: any): Promise<void> {
     if (isQuotaError(idbErr)) {
       // Пробуем резервный localStorage, но при переполнении явно сигнализируем SaveQuotaError
       try {
-        await withLocalSaveLock(rec.slot, () => {
-          if (typeof rec?.slot === 'string' && !rec.slot.endsWith('_bak')) {
-            localStorage.removeItem('archon.save.' + rec.slot + '_bak')
-          }
-          writeLocal(rec)
-        })
+        if (typeof rec?.slot === 'string' && !rec.slot.endsWith('_bak')) {
+          localStorage.removeItem('archon.save.' + rec.slot + '_bak')
+        }
+        writeLocal(rec)
         return
       } catch {
         throw new SaveQuotaError()
       }
     }
     try {
-      await withLocalSaveLock(rec.slot, () => writeLocal(rec))
+      writeLocal(rec)
     } catch (lsErr) {
       if (isQuotaError(lsErr)) throw new SaveQuotaError()
       throw lsErr
@@ -201,13 +204,18 @@ export async function rawPut(rec: any): Promise<void> {
 }
 
 export async function rawDel(slot: string): Promise<void> {
+  await withSaveSlotLock(slot, () => rawDelUnlocked(slot))
+}
+
+/** Caller must hold withSaveSlotLock for the primary slot. */
+export async function rawDelUnlocked(slot: string): Promise<void> {
   try {
     await withDb((db) => delTx(db, slot))
   } catch {
     /* fallback below */
   }
   try {
-    await withLocalSaveLock(slot, () => localStorage.removeItem('archon.save.' + slot))
+    localStorage.removeItem('archon.save.' + slot)
   } catch {
     /* ignore */
   }
