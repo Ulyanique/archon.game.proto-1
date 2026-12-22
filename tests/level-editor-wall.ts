@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import type { LevelObject } from '../src/engine/level-editor/document'
+import { isLevelDocument } from '../src/engine/level-editor/document'
+import { createWallOpening, isValidWallOpenings, wallColliderSections } from '../src/engine/level-editor/wall'
+
+const scale: [number, number, number] = [4, 3, 0.2]
+const door = createWallOpening(scale, [], 'door')!
+assert.equal(door.kind, 'door')
+assert.ok(Math.abs(door.width * scale[0] - 0.9) < 1e-12)
+assert.ok(Math.abs(door.height * scale[1] - 2.1) < 1e-12)
+assert.ok(isValidWallOpenings(scale, [door]))
+assert.equal(createWallOpening([0.3, 3, 0.2], [], 'door'), null, 'wall too short to fit minimum opening width is rejected')
+const window = createWallOpening(scale, [door], 'window')!
+assert.ok(window.offset + window.width <= door.offset + 1e-9 || window.offset >= door.offset + door.width - 1e-9, 'additional openings use a free horizontal interval')
+assert.ok(window.sill > 0, 'window openings default to an above-ground sill')
+assert.equal(isValidWallOpenings(scale, [door, { ...window, offset: door.offset + door.width / 2 }]), false, 'horizontally overlapping openings are rejected')
+assert.equal(isValidWallOpenings(scale, [{ ...door, width: 0.01 }]), false, 'openings below practical minimum width are rejected')
+assert.equal(isValidWallOpenings(scale, [{ ...door, sill: 0.1 }]), false, 'door openings start at the floor')
+const sections = wallColliderSections(scale, [door])
+assert.equal(sections.length, 3, 'a floor-level doorway leaves two side panels and a lintel')
+assert.ok(sections.every((section) => section.halfX > 0 && section.halfY > 0 && section.halfZ === scale[2] / 2))
+const windowSections = wallColliderSections(scale, [window])
+assert.ok(windowSections.some((section) => section.centerY < 0), 'window keeps a solid wall below its sill')
+assert.ok(windowSections.some((section) => section.centerY > 0.5), 'window keeps a solid lintel above the opening')
+
+const wallObject: LevelObject = {
+  id: 'wall-a', name: 'Wall', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale,
+  wall: { version: 1, openings: [door] },
+}
+const validDoc = { version: 1, name: 'wall-test', spawn: [0, 0, 0], objects: [wallObject] }
+assert.equal(isLevelDocument(validDoc), true, 'parametric wall openings serialize in the regular level document')
+assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, wall: { version: 2, openings: [] } }] }), false, 'unknown wall format is rejected')
+assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, wall: { version: 1, openings: [{ ...door, width: 2 }] } }] }), false, 'opening extending outside wall bounds is rejected')
+assert.equal(isLevelDocument({ ...validDoc, objects: [{ ...wallObject, behavior: { kind: 'prop', id: 'barrel' } }] }), false, 'wall cutouts cannot be combined with gameplay behavior objects')
+console.log('level editor parametric wall openings, validation and collider decomposition passed')

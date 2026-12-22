@@ -19,6 +19,7 @@ import { boundsSupportSpawn, positionObjectOnSurface, snapPlacementPoint, wallSe
 import { createDefaultBlueprintNode, createLegacyTriggerGraph, hasReachableBlueprintAction } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 import { runtimeAssetPlacement } from './level-editor-runtime-placement'
+import { createWallOpening, isValidWallOpenings } from '../src/engine/level-editor/wall'
 
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
 const assetBrowser = document.querySelector<HTMLDivElement>('#asset-browser')!
@@ -1796,6 +1797,49 @@ function renderQuestEditor() {
   addOutcome.addEventListener('click', () => { pushUndo(); let index = Object.keys(outcomes).length + 1; while (outcomes[`outcome_${index}`]) index++; (quest.outcomes ??= {})[`outcome_${index}`] = 'Описание исхода.'; questChanged() })
   questEditorElement.append(addOutcome)
 }
+function renderWallInspectorControls(object: LevelObject) {
+  if (!object.wall) return
+  const section = document.createElement('div'); section.className = 'group wall-inspector'
+  const heading = document.createElement('div'); heading.className = 'panel-title'; heading.textContent = `Стена · проёмы ${object.wall.openings.length}/32`; section.append(heading)
+  for (const kind of ['door', 'window'] as const) {
+    const add = document.createElement('button'); add.type = 'button'; add.textContent = kind === 'door' ? '+ Дверной проём' : '+ Оконный проём'
+    add.disabled = object.wall.openings.length >= 32
+    add.addEventListener('click', () => {
+      const opening = createWallOpening(object.scale, object.wall!.openings, kind)
+      if (!opening) { setStatus('Не удалось добавить проём: проверьте длину сегмента и свободное место', true); return }
+      pushUndo(); object.wall!.openings.push(opening); changed(); replaceVisual(object)
+    })
+    section.append(add)
+  }
+  for (const opening of object.wall.openings) {
+    const panel = document.createElement('div'); panel.className = 'wall-opening-editor'
+    const title = document.createElement('strong'); title.textContent = opening.kind === 'door' ? 'Дверь' : 'Окно'; panel.append(title)
+    const inputFor = (label: string, value: number, max: number, step: number) => {
+      const input = document.createElement('input'); input.type = 'number'; input.min = '0'; input.max = String(max); input.step = String(step); input.value = value.toFixed(2)
+      panel.append(field(label, input))
+      return input
+    }
+    const offset = inputFor('От начала стены, м', opening.offset * object.scale[0], object.scale[0], 0.05)
+    const width = inputFor('Ширина, м', opening.width * object.scale[0], object.scale[0], 0.05)
+    const height = inputFor('Высота, м', opening.height * object.scale[1], object.scale[1], 0.05)
+    const sill = inputFor('Подоконник, м', opening.sill * object.scale[1], object.scale[1], 0.05)
+    sill.disabled = opening.kind === 'door'
+    const apply = () => {
+      const values = [Number(offset.value), Number(width.value), Number(height.value), Number(sill.value)]
+      if (values.some((value) => !Number.isFinite(value))) { renderInspector(); return }
+      const next = { ...opening, offset: values[0] / object.scale[0], width: values[1] / object.scale[0], height: values[2] / object.scale[1], sill: values[3] / object.scale[1] }
+      const updated = object.wall!.openings.map((candidate) => candidate.id === opening.id ? next : candidate)
+      if (!isValidWallOpenings(object.scale, updated)) { setStatus('Проёмы не должны выходить за стену или пересекаться; минимальный размер — 0,4 м', true); renderInspector(); return }
+      if (next.offset === opening.offset && next.width === opening.width && next.height === opening.height && next.sill === opening.sill) return
+      pushUndo(); object.wall!.openings = updated; changed(); replaceVisual(object)
+    }
+    for (const input of [offset, width, height, sill]) input.addEventListener('change', apply)
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger'; remove.textContent = 'Удалить проём'
+    remove.addEventListener('click', () => { pushUndo(); object.wall!.openings = object.wall!.openings.filter((candidate) => candidate.id !== opening.id); changed(); replaceVisual(object) })
+    panel.append(remove); section.append(panel)
+  }
+  inspectorElement.append(section)
+}
 function renderInspector() {
   const object = documentState.objects.find((item) => item.id === selectedId)
   inspectorElement.replaceChildren()
@@ -1862,6 +1906,7 @@ function renderInspector() {
         model.value = object.model; setStatus(`Лимит источников света: ${MAX_LEVEL_LIGHTS}`, true); return
       }
       pushUndo(); object.model = model.value as EditorModel
+      if (object.model !== 'box') delete object.wall
       if (nextIsLight) {
         delete object.materialId
         object.scale = [1, 1, 1]
@@ -1972,6 +2017,7 @@ function renderInspector() {
       inspectorElement.append(field('Вариант', variant))
     }
   }
+  renderWallInspectorControls(object)
   if (!object.runtimeComponent && !object.assembly) {
   const role = document.createElement('select')
   for (const [value, label] of [['static', 'Статичная модель'], ['enemy', 'Враг из каталога'], ['npc', 'NPC из каталога'], ['pickup', 'Подбираемый предмет'], ['prop', 'Физический объект'], ['door', 'Дверь'],  ['container', 'Ящик припасов'], ['terminal', 'Терминал'], ['device', 'Устройство'], ['lift', 'Грузовой подъёмник'], ['trigger', 'Триггер события']]) {
@@ -1982,6 +2028,7 @@ function renderInspector() {
     pushUndo()
     if (role.value === 'static') delete object.behavior
     else {
+      delete object.wall
       const kind = role.value as LevelBehavior['kind']
       const choices = kind === 'enemy' ? ENEMY_OPTIONS : kind === 'npc' ? NPC_OPTIONS : kind === 'pickup' ? ITEM_OPTIONS : INTERACTIVE_OPTIONS[kind]
       object.behavior = { kind, id: choices[0][0] }
@@ -2873,6 +2920,7 @@ function addWallSegment(start: Vec3Tuple, end: Vec3Tuple) {
   wall.rotation = transform.rotation
   wall.color = '#858a84'
   wall.collider = true
+  wall.wall = { version: 1, openings: [] }
   const root = createVisual(wall)
   documentState.objects.push(wall)
   roots.set(wall.id, root); scene.add(root)

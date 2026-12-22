@@ -1,0 +1,103 @@
+import type { LevelWallOpening, LevelWallOpeningKind, Vec3Tuple } from './document'
+
+export interface WallColliderSection {
+  centerX: number
+  centerY: number
+  halfX: number
+  halfY: number
+  halfZ: number
+}
+
+/** Opening dimensions are fractions of wall width/height, preserving their shape when the wall is scaled. */
+export function isValidWallOpenings(scale: Vec3Tuple, openings: LevelWallOpening[]): boolean {
+  if (!Array.isArray(openings) || openings.length > 32) return false
+  const ids = new Set<string>()
+  for (const opening of openings) {
+    if (!opening || !/^[a-zA-Z0-9_-]{1,64}$/.test(opening.id) || ids.has(opening.id)) return false
+    ids.add(opening.id)
+    if (opening.kind !== 'door' && opening.kind !== 'window') return false
+    if (![opening.offset, opening.width, opening.height, opening.sill].every(Number.isFinite)) return false
+    if (opening.offset < 0 || opening.width <= 0 || opening.offset + opening.width > 1 + 1e-9) return false
+    if (opening.height <= 0 || opening.sill < 0 || opening.sill + opening.height > 1 + 1e-9) return false
+    if (opening.kind === 'door' && opening.sill > 1e-9) return false
+    if (opening.width * scale[0] < 0.4 || opening.height * scale[1] < 0.4) return false
+  }
+  const horizontal = [...openings].sort((a, b) => a.offset - b.offset)
+  for (let index = 1; index < horizontal.length; index++) {
+    if (horizontal[index - 1].offset + horizontal[index - 1].width > horizontal[index].offset + 1e-9) return false
+  }
+  return true
+}
+
+/** Find the first free horizontal interval and add a practical default door/window opening. */
+export function createWallOpening(scale: Vec3Tuple, openings: LevelWallOpening[], kind: LevelWallOpeningKind): LevelWallOpening | null {
+  if (openings.length >= 32 || (kind !== 'door' && kind !== 'window')) return null
+  const widthMeters = Math.min(kind === 'door' ? 0.9 : 1.2, scale[0] * 0.8)
+  const heightMeters = Math.min(kind === 'door' ? 2.1 : 1, scale[1] * (kind === 'door' ? 0.9 : 0.45))
+  if (widthMeters < 0.4 || heightMeters < 0.4 || scale[0] <= 0 || scale[1] <= 0) return null
+  const width = widthMeters / scale[0]
+  const height = heightMeters / scale[1]
+  const sorted = [...openings].sort((a, b) => a.offset - b.offset)
+  let offset = (1 - width) / 2
+  const centerIsFree = sorted.every((existing) => offset + width <= existing.offset + 1e-9 || existing.offset + existing.width <= offset + 1e-9)
+  if (!centerIsFree) {
+    let cursor = 0
+    let found = false
+    for (const existing of sorted) {
+      if (existing.offset - cursor >= width - 1e-9) { offset = cursor; found = true; break }
+      cursor = Math.max(cursor, existing.offset + existing.width)
+    }
+    if (!found && cursor + width <= 1 + 1e-9) { offset = cursor; found = true }
+    if (!found) return null
+  }
+  if (offset + width > 1 + 1e-9) return null
+  const sillMeters = kind === 'window' ? Math.min(0.9, scale[1] - heightMeters) : 0
+  const opening: LevelWallOpening = {
+    id: nextOpeningId(openings), kind, offset, width, height,
+    sill: sillMeters / scale[1],
+  }
+  return isValidWallOpenings(scale, [...openings, opening]) ? opening : null
+}
+
+function nextOpeningId(openings: LevelWallOpening[]) {
+  let index = 1
+  const ids = new Set(openings.map((opening) => opening.id))
+  while (ids.has(`opening_${index}`)) index++
+  return `opening_${index}`
+}
+
+/** Decompose a wall into exact local-space box colliders around its non-overlapping openings. */
+export function wallColliderSections(scale: Vec3Tuple, openings: LevelWallOpening[]): WallColliderSection[] {
+  if (!openings.length) return [{ centerX: 0, centerY: 0, halfX: scale[0] / 2, halfY: scale[1] / 2, halfZ: scale[2] / 2 }]
+  const sorted = [...openings].sort((a, b) => a.offset - b.offset)
+  const intervals: Array<{ from: number; to: number; opening?: LevelWallOpening }> = []
+  let cursor = -0.5
+  for (const opening of sorted) {
+    const left = -0.5 + opening.offset
+    const right = left + opening.width
+    if (left > cursor) intervals.push({ from: cursor, to: left })
+    intervals.push({ from: left, to: right, opening })
+    cursor = right
+  }
+  if (cursor < 0.5) intervals.push({ from: cursor, to: 0.5 })
+  const sections: WallColliderSection[] = []
+  const appendSection = (fromX: number, toX: number, fromY: number, toY: number) => {
+    if (toX - fromX <= 1e-9 || toY - fromY <= 1e-9) return
+    sections.push({
+      centerX: (fromX + toX) * 0.5 * scale[0],
+      centerY: (fromY + toY) * 0.5 * scale[1],
+      halfX: (toX - fromX) * 0.5 * scale[0],
+      halfY: (toY - fromY) * 0.5 * scale[1],
+      halfZ: scale[2] * 0.5,
+    })
+  }
+  for (const interval of intervals) {
+    const opening = interval.opening
+    if (!opening) { appendSection(interval.from, interval.to, -0.5, 0.5); continue }
+    const holeBottom = -0.5 + opening.sill
+    const holeTop = holeBottom + opening.height
+    appendSection(interval.from, interval.to, -0.5, holeBottom)
+    appendSection(interval.from, interval.to, holeTop, 0.5)
+  }
+  return sections
+}

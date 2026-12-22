@@ -3,6 +3,7 @@ import { DIALOGUES, LORE, NPCS, QUESTS, SHOPS, TERMINALS, type AuthoredDialogue,
 import { BACKGROUNDS, FACTIONS, PERKS, SKILLS, SPECIAL_INFO } from '../../game/rules'
 import { ITEMS } from '../../game/data'
 import { isProceduralModelSourceId } from './model-source'
+import { isValidWallOpenings } from './wall'
 export { RUNTIME_MODEL_COMPONENTS, isRuntimeModelComponent } from './model-source'
 
 export const PRIMITIVE_MODELS = ['box', 'cylinder', 'sphere'] as const
@@ -74,6 +75,10 @@ export interface LevelBehavior {
   patrol?: [number, number][]
 }
 
+export type LevelWallOpeningKind = 'door' | 'window'
+export interface LevelWallOpening { id: string; kind: LevelWallOpeningKind; offset: number; width: number; height: number; sill: number }
+export interface LevelWall { version: 1; openings: LevelWallOpening[] }
+
 export interface LevelObject {
   id: string
   name: string
@@ -95,6 +100,8 @@ export interface LevelObject {
   lightAngle?: number
   lightPenumbra?: number
   collider?: boolean
+  /** Parametric wall cutouts; opening measurements are normalized against the object's width/height. */
+  wall?: LevelWall
   editorHidden?: boolean
   editorLocked?: boolean
   variant?: 'rust' | 'mil' | 'fuel' | 'rad'
@@ -437,6 +444,7 @@ export function isLevelDocument(value: unknown, runtimeSourceId?: string): value
     if (item.color !== undefined && (typeof item.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(item.color))) return false
     if (item.materialId !== undefined && (typeof item.materialId !== 'string' || !materialIds.has(item.materialId) || item.model === 'pointLight' || item.model === 'spotLight' || item.behavior !== undefined)) return false
     if (item.collider !== undefined && typeof item.collider !== 'boolean') return false
+    if (item.wall !== undefined && (!item.wall || typeof item.wall !== 'object' || item.wall.version !== 1 || item.model !== 'box' || item.assembly !== undefined || item.behavior !== undefined || !isValidWallOpenings(item.scale as Vec3Tuple, item.wall.openings))) return false
     if (item.editorHidden !== undefined && typeof item.editorHidden !== 'boolean') return false
     if (item.editorLocked !== undefined && typeof item.editorLocked !== 'boolean') return false
     if (item.roughness !== undefined && !inRange(item.roughness, 0, 1)) return false
@@ -447,12 +455,12 @@ export function isLevelDocument(value: unknown, runtimeSourceId?: string): value
       const assembly = item.assembly
       if (!assembly || typeof assembly !== 'object' || assembly.version !== 1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(assembly.name) || !Array.isArray(assembly.parts) || assembly.parts.length < 1 || assembly.parts.length > 512) return false
       if (assembly.source !== undefined && (!assembly.source || assembly.source.id !== 'vehicle:buggy' && assembly.source.id !== 'vehicle:boat' || !validSourceRevision(assembly.source.revision))) return false
-      if (!assembly.parts.every((part) => part && typeof part === 'object' && part.assembly === undefined)) return false
+      if (!assembly.parts.every((part) => part && typeof part === 'object' && part.assembly === undefined && part.wall === undefined)) return false
       const sourceComponents = assembly.parts.filter((part) => part.runtimeComponent !== undefined)
       if (assembly.source ? !sourceComponents.length || !sourceComponents.every((part) => typeof part.runtimeComponent === 'string' && /^[a-zA-Z0-9:_-]{1,80}$/.test(part.runtimeComponent)) : sourceComponents.length > 0) return false
       if (assembly.source && new Set(sourceComponents.map((part) => part.runtimeComponent)).size !== sourceComponents.length) return false
       if (!isLevelDocument({ version: 1, name: assembly.name, spawn: [0, 0, 0], objects: assembly.parts, ...(assembly.materials !== undefined ? { materials: assembly.materials } : {}) }, assembly.source?.id)) return false
-      if (item.behavior !== undefined || item.materialId !== undefined || item.color !== undefined || item.roughness !== undefined || item.metalness !== undefined) return false
+      if (item.behavior !== undefined || item.materialId !== undefined || item.color !== undefined || item.roughness !== undefined || item.metalness !== undefined || item.wall !== undefined) return false
     }
     const isLight = item.model === 'pointLight' || item.model === 'spotLight'
     if (item.lightIntensity !== undefined && (!isLight || !inRange(item.lightIntensity, 0, 20))) return false

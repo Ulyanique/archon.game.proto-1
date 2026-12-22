@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
+import { wallColliderSections } from './wall'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
 import { migrateProceduralModelPatch } from './source-patch-migrations'
 import { inspectProceduralModelSourceComponents } from './model-source'
@@ -69,6 +70,22 @@ export function createLevelObjectVisual(object: LevelObject) {
       group.add(createLevelObjectVisual(resolvedPart))
     }
     visual = group
+  } else if (object.wall?.openings.length) {
+    const shape = new THREE.Shape()
+    shape.moveTo(-0.5, -0.5); shape.lineTo(0.5, -0.5); shape.lineTo(0.5, 0.5); shape.lineTo(-0.5, 0.5); shape.closePath()
+    for (const opening of object.wall.openings) {
+      const left = -0.5 + opening.offset
+      const right = left + opening.width
+      const bottom = -0.5 + opening.sill
+      const top = bottom + opening.height
+      const hole = new THREE.Path()
+      hole.moveTo(left, bottom); hole.lineTo(left, top); hole.lineTo(right, top); hole.lineTo(right, bottom); hole.closePath()
+      shape.holes.push(hole)
+    }
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 1, steps: 1, bevelEnabled: false, curveSegments: 1 })
+    geometry.translate(0, 0, -0.5)
+    geometry.userData.ownedAssemblyGeometry = true
+    visual = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:wall-with-openings', color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide }))
   } else if (object.model === 'box') {
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     geometry.userData.ownedAssemblyGeometry = true
@@ -143,7 +160,17 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     const center = bounds.getCenter(new THREE.Vector3())
     const size = bounds.getSize(new THREE.Vector3())
     if (size.x < 0.02 || size.y < 0.02 || size.z < 0.02) continue
-    if (authored?.model === 'box' && !authored.assembly) {
+    if (authored?.wall) {
+      const yaw = authored.rotation[1]
+      const cosine = Math.cos(yaw)
+      const sine = Math.sin(yaw)
+      for (const section of wallColliderSections(authored.scale, authored.wall.openings)) {
+        const x = authored.position[0] + cosine * section.centerX
+        const y = authored.position[1] + section.centerY
+        const z = authored.position[2] - sine * section.centerX
+        colliders.push(physics.staticBox(x, y, z, section.halfX, section.halfY, section.halfZ, yaw, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+      }
+    } else if (authored?.model === 'box' && !authored.assembly) {
       // Authoring boxes have a known local cuboid; keep collider rotation aligned with the mesh instead of using its looser world AABB.
       colliders.push(physics.staticBox(authored.position[0], authored.position[1], authored.position[2], Math.abs(authored.scale[0]) / 2, Math.abs(authored.scale[1]) / 2, Math.abs(authored.scale[2]) / 2, authored.rotation[1], { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
     } else {
