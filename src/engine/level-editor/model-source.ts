@@ -3,10 +3,10 @@
  */
 export const PROCEDURAL_MODEL_SOURCES = {
   'vehicle:buggy': {
-    revision: 1,
+    revision: 2,
     label: 'Багги',
     components: [
-      'body-shell', 'lighting', 'cockpit', 'steering-wheel', 'speed-needle',
+      'body-shell', 'lighting', 'cockpit', 'steering-wheel', 'speedometer-needle',
       'wheel:0', 'wheel:1', 'wheel:2', 'wheel:3',
       'suspension:0', 'suspension:1', 'suspension:2', 'suspension:3',
     ],

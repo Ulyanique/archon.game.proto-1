@@ -39,6 +39,7 @@ try {
     parts: [
       { id: 'legacy-wheel', name: 'Legacy wheel', model: 'box', runtimeComponent: 'removed-wheel-anchor', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
       { id: 'body-patch', name: 'Modified shell', model: 'box', runtimeComponent: 'body-shell', position: [0.25, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], color: '#abcdef' },
+      { id: 'needle-patch', name: 'Needle edit', model: 'box', runtimeComponent: 'speed-needle', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
     ],
   }
   const seedResponse = await fetch(`${origin}/__level-editor/api/save-model`, {
@@ -60,7 +61,8 @@ try {
   await page.waitForFunction(() => document.querySelector('#source-patch-review-dialog')?.open === true)
 
   const initialReview = await page.$eval('#source-patch-review-dialog', (dialog) => dialog.textContent ?? '')
-  assert.match(initialReview, /revision 0 → 1/)
+  assert.match(initialReview, /revision 0 → 2/)
+  assert.match(initialReview, /speed-needle → speedometer-needle/, 'review lists the exact versioned anchor rename')
   assert.match(initialReview, /removed-wheel-anchor/)
   assert.match(initialReview, /position: \[0\.00, 0\.00, 0\.00\] → \[0\.25, 0\.00, 0\.00\]/, 'review shows a transform diff next to the source conflict')
   assert.match(initialReview, /color: .* → #abcdef/, 'review shows authored appearance values against source materials')
@@ -75,14 +77,16 @@ try {
   await page.click('#save-model-assembly')
   assert.equal((await saveResponse).status(), 200, 'the reviewed model save request succeeds')
   const saved = await fetch(`${origin}/__level-editor/api/model?name=${encodeURIComponent(name)}`).then((response) => response.json())
-  assert.equal(saved.document.source.revision, 1, 'saving the reviewed model persists the current source revision')
+  assert.equal(saved.document.source.revision, 2, 'saving the reviewed model persists the current source revision')
   assert.equal(saved.document.parts[0]?.runtimeComponent, 'lighting', 'the explicitly chosen component mapping is persisted')
   assert.equal(saved.document.parts[1]?.runtimeComponent, 'body-shell', 'existing source-bound edits are retained alongside the remap')
+  assert.equal(saved.document.parts[2]?.runtimeComponent, 'speedometer-needle', 'the explicit revision migration is persisted with the reviewed patch')
   const backup = await fetch(`${origin}/__level-editor/api/restore-model-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
   assert.equal(backup.status, 200, 'the one-step backup can restore the pre-migration patch')
   const restored = await fetch(`${origin}/__level-editor/api/model?name=${encodeURIComponent(name)}`).then((response) => response.json())
   assert.equal(restored.document.source.revision, undefined)
   assert.equal(restored.document.parts[0]?.runtimeComponent, 'removed-wheel-anchor')
+  assert.equal(restored.document.parts[2]?.runtimeComponent, 'speed-needle', 'restoring backup returns the original pre-migration anchor')
   assert.deepEqual(pageErrors, [], `browser page errors: ${pageErrors.join('; ')}`)
   console.log('SOURCE PATCH BROWSER QA OK: transform diff, explicit anchor remap, revision save, reversible legacy backup')
 } finally {

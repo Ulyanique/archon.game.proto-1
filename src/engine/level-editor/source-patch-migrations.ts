@@ -3,7 +3,7 @@ import { PROCEDURAL_MODEL_SOURCES, type ProceduralModelSourceId } from './model-
 
 /** Each key is a stored source revision; its map migrates component anchors to the next revision. */
 const SOURCE_PATCH_MIGRATIONS: Record<ProceduralModelSourceId, Record<number, Readonly<Record<string, string>>>> = {
-  'vehicle:buggy': { 0: {} },
+  'vehicle:buggy': { 0: {}, 1: { 'speed-needle': 'speedometer-needle' } },
   'vehicle:boat': { 0: {} },
 }
 

@@ -42,10 +42,15 @@ assert.deepEqual(linkedReport.differences[0]?.appearance, [
 
 const legacyAnchor = part('legacy-wheel', 'wheel:0')
 const migrated = migrateProceduralModelPatch('vehicle:buggy', undefined, [legacyAnchor])
-assert.equal(currentProceduralModelRevision('vehicle:buggy'), 1)
-assert.deepEqual(migrated, { sourceId: 'vehicle:buggy', fromRevision: 0, revision: 1, parts: [legacyAnchor], renamedAnchors: [] }, 'legacy source refs use an explicit identity migration and preserve component IDs')
+assert.equal(currentProceduralModelRevision('vehicle:buggy'), 2)
+assert.deepEqual(migrated, { sourceId: 'vehicle:buggy', fromRevision: 0, revision: 2, parts: [legacyAnchor], renamedAnchors: [] }, 'legacy source refs pass through the explicit identity migration and preserve unaffected component IDs')
 assert.notEqual(migrated.parts[0], legacyAnchor, 'migration returns an independent patch document')
-assert.throws(() => migrateProceduralModelPatch('vehicle:buggy', 2, [legacyAnchor]), UnsupportedProceduralModelRevisionError, 'future source revisions fail closed instead of silently applying old anchors')
+const oldNeedle = part('needle', 'speed-needle')
+const renamedNeedle = migrateProceduralModelPatch('vehicle:buggy', 1, [oldNeedle])
+assert.deepEqual(renamedNeedle.parts.map(({ runtimeComponent }) => runtimeComponent), ['speedometer-needle'])
+assert.deepEqual(renamedNeedle.renamedAnchors, [{ from: 'speed-needle', to: 'speedometer-needle' }], 'revisioned topology migrations explicitly rename stable component anchors')
+assert.equal(oldNeedle.runtimeComponent, 'speed-needle', 'migration never mutates the saved patch')
+assert.throws(() => migrateProceduralModelPatch('vehicle:buggy', 3, [legacyAnchor]), UnsupportedProceduralModelRevisionError, 'future source revisions fail closed instead of silently applying old anchors')
 assert.equal(legacyAnchor.runtimeComponent, 'wheel:0', 'revision checks never mutate the stored source patch')
 
 const ambiguousSource = new THREE.Group()

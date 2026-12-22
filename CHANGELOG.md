@@ -36,7 +36,7 @@
   процедурной географии; сферические планеты, спутники и космос; сложные procedural meshes,
   реалистичные PBR-материалы и нодовые редакторы материалов/Blueprint; визуальный редактор
   меню и интерфейсов. Эти пункты зафиксированы как цели, не как реализованные функции.
-- Source-patch review теперь показывает authored значения цвета, roughness, metalness и shared material рядом с исходными значениями материалов текущей procedural-модели; неизменившиеся значения не засоряют diff.
+- Source-patch review показывает authored значения цвета, roughness, metalness и shared material рядом с исходными значениями procedural-модели; неизменившиеся значения не засоряют diff. Добавлена первая реальная миграция anchor багги `speed-needle` → `speedometer-needle` (revision `1 → 2`) с preview и сохранением исходного значения в backup.
 
 ### Fixed
 
