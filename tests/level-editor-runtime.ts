@@ -172,6 +172,22 @@ const outsideMiterRay = new THREE.Raycaster(new THREE.Vector3(2.11, 4, -0.05), n
 assert.equal(outsideMiterRay.intersectObject(cornerBuilt.root, true).length, 0, 'mitered corner remains within the authored wall footprint')
 assert.equal(cornerPhysics.raycast(new THREE.Vector3(2.11, 3.5, -0.05), new THREE.Vector3(0, -1, 0), 4), null, 'miter collider does not block outside the authored wall footprint')
 disposeLevelScene(cornerScene, cornerPhysics, cornerBuilt)
+const teePhysics = await Physics.create()
+const teeScene = new THREE.Scene()
+const teeDocument: LevelDocument = {
+  version: 1, name: 'wall-tee-test', spawn: [0, 0, 0],
+  objects: [
+    { id: 'tee-main', name: 'Continuous wall', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [] } },
+    { id: 'tee-branch', name: 'Branch wall', model: 'box', position: [0, 1.5, -1], rotation: [0, -Math.PI / 2, 0], scale: [2, 3, 0.2], wall: { version: 1, openings: [] } },
+  ],
+}
+const teeBuilt = buildLevelScene(teeDocument, teeScene, teePhysics)
+teePhysics.step()
+const teeBranchBounds = new THREE.Box3().setFromObject(teeBuilt.root.getObjectByName('tee-branch:model')!)
+assert.ok(Math.abs(teeBranchBounds.max.z + 0.1) < 1e-6, 'T-branch mesh stops flush at the near face of its continuous wall')
+const teeBranchHit = teePhysics.raycast(new THREE.Vector3(0, 1.5, -0.5), new THREE.Vector3(0, 0, 1), 2)
+assert.ok(teeBranchHit && teeBranchHit.owner?.ref === 'tee-branch', 'T-branch trimesh collider matches the flush branch geometry')
+disposeLevelScene(teeScene, teePhysics, teeBuilt)
 const sourceBuggy: LevelDocument = {
   version: 1, name: 'source-buggy-test', spawn: [0, 0, 0],
   objects: [{ id: 'buggy', name: 'Editable buggy', model: 'box', position: [2, 0, 3], rotation: [0, 0, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'buggy-custom', source: { id: 'vehicle:buggy' }, parts: [

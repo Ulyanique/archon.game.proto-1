@@ -9,11 +9,11 @@ export interface WallColliderSection {
 }
 
 export interface WallEndpointExtensions { start: number; end: number }
-export interface WallMiterProfiles { start?: [number, number]; end?: [number, number] }
+export interface WallEndpointProfiles { start?: [number, number]; end?: [number, number] }
 
 /** Calculate complementary per-face offsets for endpoint-to-endpoint miter cuts. T-joints stay butt/overlap joints. */
-export function wallEndpointMiterProfiles(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallMiterProfiles {
-  const result: WallMiterProfiles = {}
+export function wallEndpointMiterProfiles(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallEndpointProfiles {
+  const result: WallEndpointProfiles = {}
   if (!target.wall || target.model !== 'box' || target.behavior || target.assembly || !Number.isFinite(tolerance) || tolerance <= 0) return result
   const yaw = target.rotation[1]
   const axis = [Math.cos(yaw), -Math.sin(yaw)] as const
@@ -77,6 +77,76 @@ export function wallEndpointMiterProfiles(target: LevelObject, walls: LevelObjec
     result[endpoint.key] = [offsets[0], offsets[1]]
   }
   return result
+}
+
+/** End a branch wall flush at the near face of a continuous wall for a precise T-joint. */
+export function wallEndpointTeeProfiles(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallEndpointProfiles {
+  const result: WallEndpointProfiles = {}
+  if (!target.wall || target.model !== 'box' || target.behavior || target.assembly || !Number.isFinite(tolerance) || tolerance <= 0) return result
+  const yaw = target.rotation[1]
+  const axis = [Math.cos(yaw), -Math.sin(yaw)] as const
+  const normal = [Math.sin(yaw), Math.cos(yaw)] as const
+  const halfLength = target.scale[0] / 2
+  const endpoints = [
+    { key: 'start' as const, point: [target.position[0] - axis[0] * halfLength, target.position[2] - axis[1] * halfLength] as const, body: axis, localSign: -1 },
+    { key: 'end' as const, point: [target.position[0] + axis[0] * halfLength, target.position[2] + axis[1] * halfLength] as const, body: [-axis[0], -axis[1]] as const, localSign: 1 },
+  ]
+  const toleranceSquared = tolerance * tolerance
+  const openingClearance = (wall: LevelObject, end: 'start' | 'end') => {
+    if (!wall.wall?.openings.length) return Number.POSITIVE_INFINITY
+    return Math.min(...wall.wall.openings.map((opening) => (end === 'start' ? opening.offset : 1 - opening.offset - opening.width) * wall.scale[0]))
+  }
+  for (const endpoint of endpoints) {
+    let base: { object: LevelObject; normal: [number, number] } | null = null
+    let ambiguous = false
+    for (const other of walls) {
+      if (other === target || !other.wall || other.model !== 'box' || other.behavior || other.assembly || other.wall.openings.length) continue
+      const verticalOverlap = Math.min(target.position[1] + target.scale[1] / 2, other.position[1] + other.scale[1] / 2)
+        - Math.max(target.position[1] - target.scale[1] / 2, other.position[1] - other.scale[1] / 2)
+      if (verticalOverlap <= 1e-6) continue
+      const otherYaw = other.rotation[1]
+      const otherAxis = [Math.cos(otherYaw), -Math.sin(otherYaw)] as const
+      const otherHalfLength = other.scale[0] / 2
+      const startX = other.position[0] - otherAxis[0] * otherHalfLength
+      const startZ = other.position[2] - otherAxis[1] * otherHalfLength
+      const dx = otherAxis[0] * other.scale[0]
+      const dz = otherAxis[1] * other.scale[0]
+      const lengthSquared = dx * dx + dz * dz
+      if (lengthSquared < 1e-9) continue
+      const projection = ((endpoint.point[0] - startX) * dx + (endpoint.point[1] - startZ) * dz) / lengthSquared
+      if (projection <= 1e-6 || projection >= 1 - 1e-6) continue
+      const x = startX + dx * projection
+      const z = startZ + dz * projection
+      const distanceSquared = (endpoint.point[0] - x) ** 2 + (endpoint.point[1] - z) ** 2
+      if (distanceSquared > toleranceSquared || distanceSquared > 1e-8) continue
+      const baseNormal: [number, number] = [Math.sin(otherYaw), Math.cos(otherYaw)]
+      const outward: [number, number] = [-endpoint.body[0], -endpoint.body[1]]
+      const denominator = outward[0] * baseNormal[0] + outward[1] * baseNormal[1]
+      if (Math.abs(denominator) < 0.05) continue
+      if (base) { ambiguous = true; break }
+      base = { object: other, normal: baseNormal }
+    }
+    if (!base || ambiguous) continue
+    const outward: [number, number] = [-endpoint.body[0], -endpoint.body[1]]
+    const denominator = outward[0] * base.normal[0] + outward[1] * base.normal[1]
+    const side = endpoint.body[0] * base.normal[0] + endpoint.body[1] * base.normal[1] >= 0 ? 1 : -1
+    const normalDot = base.normal[0] * normal[0] + base.normal[1] * normal[1]
+    const offsets = [-target.scale[2] / 2, target.scale[2] / 2].map((localSide) => {
+      const distance = (side * base.object.scale[2] / 2 - localSide * normalDot) / denominator
+      return endpoint.localSign * distance
+    })
+    const reach = Math.max(Math.abs(offsets[0]), Math.abs(offsets[1]))
+    if (!Number.isFinite(reach) || reach > Math.max(target.scale[2], base.object.scale[2]) * 4 || openingClearance(target, endpoint.key) < reach + 0.05) continue
+    result[endpoint.key] = [offsets[0], offsets[1]]
+  }
+  return result
+}
+
+/** Prefer exact corner miters or T-butt cuts, falling back per endpoint when a join is unsafe. */
+export function wallEndpointProfiles(target: LevelObject, walls: LevelObject[], tolerance = 0.15): WallEndpointProfiles {
+  const miter = wallEndpointMiterProfiles(target, walls, tolerance)
+  const tee = wallEndpointTeeProfiles(target, walls, tolerance)
+  return { start: miter.start ?? tee.start, end: miter.end ?? tee.end }
 }
 
 /** Add a small hidden overlap at connected wall ends to close corner and T-joint gaps. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { LevelObject } from '../src/engine/level-editor/document'
 import { isLevelDocument } from '../src/engine/level-editor/document'
-import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallColliderSections, wallEndpointExtensions, wallEndpointMiterProfiles, wallOpeningDoorPlacement } from '../src/engine/level-editor/wall'
+import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallColliderSections, wallEndpointExtensions, wallEndpointMiterProfiles, wallEndpointTeeProfiles, wallEndpointProfiles, wallOpeningDoorPlacement } from '../src/engine/level-editor/wall'
 
 const scale: [number, number, number] = [4, 3, 0.2]
 const door = createWallOpening(scale, [], 'door')!
@@ -29,9 +29,15 @@ assert.deepEqual(wallEndpointMiterProfiles(network[0], [network[0], nearCorner])
 const thirdLeg = { ...perpendicular, id: 'wall-third-leg', position: [2, 1.5, -1] as [number, number, number] }
 assert.deepEqual(wallEndpointMiterProfiles(network[0], [...network, perpendicular, thirdLeg]), {}, 'ambiguous multi-wall joints keep conservative overlap geometry')
 const teeSegment = { ...perpendicular, id: 'wall-tee', position: [0, 1.5, 1] as [number, number, number] }
-assert.deepEqual(wallEndpointMiterProfiles(teeSegment, [network[0], teeSegment]), {}, 'T-joints retain a butt overlap instead of receiving a corner miter')
+assert.deepEqual(wallEndpointMiterProfiles(teeSegment, [network[0], teeSegment]), {}, 'T-joints do not use corner miters')
+const teeProfile = wallEndpointTeeProfiles(teeSegment, [network[0], teeSegment]).start
+assert.ok(teeProfile && Math.abs(teeProfile[0] - 0.1) < 1e-12 && Math.abs(teeProfile[1] - 0.1) < 1e-12, 'T-branch end is cut flush at the near face of the continuous wall')
+assert.deepEqual(wallEndpointProfiles(teeSegment, [network[0], teeSegment]).start, teeProfile, 'the shared join-profile resolver selects the T-butt profile')
+const nearTee = { ...teeSegment, position: [0, 1.5, 1.001] as [number, number, number] }
+assert.deepEqual(wallEndpointTeeProfiles(nearTee, [network[0], nearTee]), {}, 'T-butt cuts require a coincident centerline endpoint')
 const wallWithCenterDoor = { ...network[0], wall: { version: 1 as const, openings: [door] } }
 assert.ok(wallEndpointMiterProfiles(wallWithCenterDoor, [wallWithCenterDoor, perpendicular]).end, 'a distant door opening can coexist with an endpoint miter')
+assert.deepEqual(wallEndpointTeeProfiles(teeSegment, [wallWithCenterDoor, teeSegment]), {}, 'T-butt fallback avoids cutting into an opening in its continuous base wall')
 const nearEndDoor = { ...door, offset: 1 - door.width - 0.0125 }
 const wallWithNearEndDoor = { ...network[0], wall: { version: 1 as const, openings: [nearEndDoor] } }
 assert.equal(wallEndpointMiterProfiles(wallWithNearEndDoor, [wallWithNearEndDoor, perpendicular]).end, undefined, 'miter is disabled when an opening is too close to the angled cut')

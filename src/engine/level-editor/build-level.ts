@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
-import { wallColliderSections, wallEndpointExtensions, wallEndpointMiterProfiles, wallOpeningDoorPlacement } from './wall'
+import { wallColliderSections, wallEndpointExtensions, wallEndpointProfiles, wallOpeningDoorPlacement } from './wall'
 import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
 import { migrateProceduralModelPatch } from './source-patch-migrations'
 import { inspectProceduralModelSourceComponents } from './model-source'
@@ -19,7 +19,7 @@ import { buggyModel } from '../vehicles/buggy/model'
 import { boatModel } from '../vehicles/boat/model'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
-export function createLevelObjectVisual(object: LevelObject, editorPreview = false, wallExtensions = { start: 0, end: 0 }, wallMiterProfiles: { start?: [number, number]; end?: [number, number] } = {}) {
+export function createLevelObjectVisual(object: LevelObject, editorPreview = false, wallExtensions = { start: 0, end: 0 }, wallJoinProfiles: { start?: [number, number]; end?: [number, number] } = {}) {
   let visual: THREE.Object3D
   if (object.assembly?.source) {
     const sourceId = object.assembly.source.id
@@ -72,8 +72,8 @@ export function createLevelObjectVisual(object: LevelObject, editorPreview = fal
     visual = group
   } else if (object.wall) {
     const shape = new THREE.Shape()
-    const wallStart = -0.5 - (wallMiterProfiles.start ? 0 : wallExtensions.start) / object.scale[0]
-    const wallEnd = 0.5 + (wallMiterProfiles.end ? 0 : wallExtensions.end) / object.scale[0]
+    const wallStart = -0.5 - (wallJoinProfiles.start ? 0 : wallExtensions.start) / object.scale[0]
+    const wallEnd = 0.5 + (wallJoinProfiles.end ? 0 : wallExtensions.end) / object.scale[0]
     shape.moveTo(wallStart, -0.5); shape.lineTo(wallEnd, -0.5); shape.lineTo(wallEnd, 0.5); shape.lineTo(wallStart, 0.5); shape.closePath()
     for (const opening of object.wall.openings) {
       const left = -0.5 + opening.offset
@@ -91,12 +91,12 @@ export function createLevelObjectVisual(object: LevelObject, editorPreview = fal
       const x = position.getX(index)
       const z = position.getZ(index)
       const depthWeight = z + 0.5
-      const startProfile = wallMiterProfiles.start
-      const endProfile = wallMiterProfiles.end
+      const startProfile = wallJoinProfiles.start
+      const endProfile = wallJoinProfiles.end
       if (startProfile && Math.abs(x + 0.5) < 1e-6) position.setX(index, x + (startProfile[0] * (1 - depthWeight) + startProfile[1] * depthWeight) / object.scale[0])
       else if (endProfile && Math.abs(x - 0.5) < 1e-6) position.setX(index, x + (endProfile[0] * (1 - depthWeight) + endProfile[1] * depthWeight) / object.scale[0])
     }
-    if (wallMiterProfiles.start || wallMiterProfiles.end) {
+    if (wallJoinProfiles.start || wallJoinProfiles.end) {
       position.needsUpdate = true
       geometry.computeVertexNormals()
       geometry.computeBoundingBox()
@@ -217,8 +217,8 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     const sharedMaterial = object.materialId ? document.materials?.find((material) => material.id === object.materialId) : undefined
     const renderedObject = sharedMaterial ? { ...object, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness } : object
     const extensions = object.wall ? wallEndpointExtensions(object, document.objects) : { start: 0, end: 0 }
-    const miterProfiles = object.wall ? wallEndpointMiterProfiles(object, document.objects) : {}
-    root.add(createLevelObjectVisual(renderedObject, false, extensions, miterProfiles))
+    const joinProfiles = object.wall ? wallEndpointProfiles(object, document.objects) : {}
+    root.add(createLevelObjectVisual(renderedObject, false, extensions, joinProfiles))
   }
   scene.add(root)
   root.updateMatrixWorld(true)
@@ -236,8 +236,8 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
       const cosine = Math.cos(yaw)
       const sine = Math.sin(yaw)
       const extensions = wallEndpointExtensions(authored, document.objects)
-      const miterProfiles = wallEndpointMiterProfiles(authored, document.objects)
-      if (miterProfiles.start || miterProfiles.end) {
+      const joinProfiles = wallEndpointProfiles(authored, document.objects)
+      if (joinProfiles.start || joinProfiles.end) {
         const wallVisual = object.getObjectByName(`${authored.id}:model`)
         const wallMeshes: THREE.Mesh[] = []
         wallVisual?.traverse((node) => { if (node instanceof THREE.Mesh) wallMeshes.push(node) })
