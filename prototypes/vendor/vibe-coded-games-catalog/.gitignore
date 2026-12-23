@@ -1,0 +1,17 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Context references
+/.context/
+
+# Memory system & agent orchestration
+/.memory/
+/memory.md
+/AGENTS.md
+/.rules/

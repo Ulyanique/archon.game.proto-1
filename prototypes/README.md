@@ -16,6 +16,7 @@ root project.
 | Codevember 2026 | <https://github.com/mrdoob/codevember-2026> | `6c8166d0ecca815413b4aeb857cd03fd7ec90fe0` | Compact set of interactive graphics experiments and scene implementations. |
 | WebGPU Compute Exploration | <https://github.com/scttfrdmn/webgpu-compute-exploration> | `87bce492a438ba0d9af1011b0d29c2d54a5a12fa` | Standalone WGSL/WebGPU compute demos and browser capability handling. |
 | threejs-tactics-game | <https://github.com/chongdashu/threejs-tactics-game> | `f2cdcfba7554cdd4ec3e9fa251fca7376e496a66` | A playable Three.js tactics implementation and its browser-testing materials. |
+| Vibe-Coded-Games catalog | <https://github.com/delightc123/Vibe-Coded-Games> | `31a02f5b41fde83a4ac97ce32839b4c78e9fcd76` | Curated discovery index and preview images; it does not contain source for the games it links to. ARCHON-specific takeaways are in [`ARCHON-TAKEAWAYS.md`](ARCHON-TAKEAWAYS.md). |
 
 To run a project, first read its local README and inspect its package scripts and asset
 requirements. These projects have separate dependencies and may require different browser
