@@ -31,6 +31,24 @@ const starNight = (atmo.stars.material as THREE.PointsMaterial).opacity
 ok(starDay < 0.02, 'звёзды не видны в полдень', starDay.toFixed(3))
 ok(starNight > 0.3, 'звёзды видны ночью', starNight.toFixed(3))
 
+// Процедурный шторм согласованно меняет небо, облака и прямой солнечный свет.
+atmo.storm = 0
+atmo.update(new THREE.Vector3(), 12, 0, 1)
+const clearSun = atmo.sun.intensity
+const clearTop = atmo.uniforms.top.value.clone()
+const clearCloud = (atmo.clouds.material as THREE.MeshBasicMaterial).color.clone()
+const clearCloudOpacity = (atmo.clouds.material as THREE.MeshBasicMaterial).opacity
+atmo.storm = 0.8
+atmo.update(new THREE.Vector3(), 12, 0, 1)
+const stormCloud = (atmo.clouds.material as THREE.MeshBasicMaterial).color
+ok(atmo.sun.intensity < clearSun, 'шторм смягчает прямой солнечный свет')
+const colorDistance = (a: THREE.Color, b: THREE.Color) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b)
+ok(colorDistance(atmo.uniforms.top.value, clearTop) > 0.05, 'шторм меняет цвет неба')
+ok(colorDistance(stormCloud, clearCloud) > 0.05, 'штормовые облака приобретают стальной оттенок')
+ok((atmo.clouds.material as THREE.MeshBasicMaterial).opacity > clearCloudOpacity, 'шторм уплотняет слой облаков')
+atmo.storm = 0
+atmo.update(new THREE.Vector3(), 12, 0, 1)
+
 // отражённый свет: стены не должны оставаться без заполнения
 const dayAmb = (() => { atmo.update(new THREE.Vector3(), 12, 0, 1); return atmo.amb.intensity })()
 const nightAmb = (() => { atmo.update(new THREE.Vector3(), 1, 0, 1); return atmo.amb.intensity })()
