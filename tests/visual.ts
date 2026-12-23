@@ -79,6 +79,14 @@ const rockA = buildVisualRock(0.37), rockB = buildVisualRock(0.37), rockOtherSee
 ok(rockA.attributes.position.array.every(Number.isFinite), 'геометрия полосатой скалы остаётся конечной')
 ok(rockA.attributes.position.array.every((value, i) => value === rockB.attributes.position.array[i]), 'одинаковый seed строит одинаковую скалу')
 ok(rockA.attributes.position.array.some((value, i) => value !== rockOtherSeed.attributes.position.array[i]), 'разные seed дают разные очертания скал')
+const rockUv = rockA.attributes.uv, rockV = Array.from({ length: rockUv.count }, (_, i) => rockUv.getY(i))
+let worstUvSpan = 0
+for (let i = 0; i < rockUv.count; i += 3) {
+  const us = [rockUv.getX(i), rockUv.getX(i + 1), rockUv.getX(i + 2)]
+  worstUvSpan = Math.max(worstUvSpan, Math.max(...us) - Math.min(...us))
+}
+ok(worstUvSpan < 0.6, 'цилиндрическая развертка не растягивается на шве')
+ok(Math.min(...rockV) >= 0 && Math.max(...rockV) <= 0.21, 'UV скалы сохраняют укладку слоёв от основания к вершине')
 rockA.dispose(); rockB.dispose(); rockOtherSeed.dispose()
 
 // ── 2. Оружие: отдельный слой, руки на месте ──────────────────────────────

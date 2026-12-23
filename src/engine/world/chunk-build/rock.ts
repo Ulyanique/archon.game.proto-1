@@ -14,6 +14,7 @@ export function buildRock(ctx: StaticBuildContext) {
   const gg = new THREE.IcosahedronGeometry(1, 2)
 
   const p = gg.attributes.position as THREE.BufferAttribute
+  const uvs = new Float32Array(p.count * 2)
 
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
@@ -26,20 +27,34 @@ export function buildRock(ctx: StaticBuildContext) {
     p.setXYZ(i, x * f, y * f * (y < 0 ? 0.85 : 1), z * f)
   }
 
+  // Cylindrical UVs keep bedding horizontal. Split each triangle's seam locally
+  // so interpolation never smears an entire texture across the longitude wrap.
+  const tau = Math.PI * 2
+  for (let i = 0; i < p.count; i += 3) {
+    const u = [0, 1, 2].map((j) => {
+      const x = p.getX(i + j), z = p.getZ(i + j)
+      return Math.atan2(z, x) / tau + 0.5
+    })
+    if (Math.max(...u) - Math.min(...u) > 0.5)
+      for (let j = 0; j < u.length; j++) if (u[j] < 0.5) u[j] += 1
+    // Longitude collapses at the poles; borrow the neighboring arc midpoint
+    // instead of letting a single vertex stretch that whole triangle.
+    for (let j = 0; j < 3; j++) {
+      const x = p.getX(i + j), z = p.getZ(i + j)
+      if (Math.hypot(x, z) < 0.32) u[j] = (u[(j + 1) % 3] + u[(j + 2) % 3]) * 0.5
+    }
+    for (let j = 0; j < 3; j++) {
+      uvs[(i + j) * 2] = u[j]
+      uvs[(i + j) * 2 + 1] = (p.getY(i + j) + 1) * 0.1
+    }
+  }
+
   _e.set(0, s.seed * 6.28, 0)
   _q.setFromEuler(_e)
   _m.compose(_p.set(lx, s.y, lz), _q, _s2.set(s.r, s.r * s.sq, s.r))
   gg.applyMatrix4(_m)
   gg.deleteAttribute('uv')
   gg.computeVertexNormals()
-
-  const uvs = new Float32Array(gg.attributes.position.count * 2)
-
-  for (let i = 0; i < gg.attributes.position.count; i++) {
-    uvs[i * 2] = gg.attributes.position.getX(i) / 3
-    uvs[i * 2 + 1] = gg.attributes.position.getZ(i) / 3
-  }
-
   gg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
   push('rock', gg)
 }
