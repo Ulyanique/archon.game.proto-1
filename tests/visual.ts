@@ -9,6 +9,7 @@ import { X } from '../src/engine/ctx'
 import { G } from '../src/game/store'
 import { weaponModel, furnitureMesh, disposeWeaponModel } from '../src/engine/models'
 import { addWeaponWear } from '../src/engine/models/weapons/wear'
+import { buildRock, rockBedOffset } from '../src/engine/world/chunk-build/rock'
 import { WEAPONS } from '../src/game/data'
 
 let fails = 0
@@ -64,6 +65,21 @@ atmo.update(cam, 10, 0, 1)
 ok(atmo.dome.position.distanceTo(cam) < 0.001, 'купол неба следует за камерой')
 ok(Math.abs(atmo.clouds.position.x - cam.x) < 0.001 && atmo.clouds.position.y > cam.y, 'облачный слой над камерой')
 ok(Number.isFinite(atmo.clouds.rotation.z), 'облака вращаются без NaN')
+
+// Малые скалы получают мягкие волнистые осадочные уступы без изменения коллизии.
+const bedProfile = Array.from({ length: 17 }, (_, i) => rockBedOffset(0.2, -0.9 + i * 0.1125, -0.4, 0.37))
+ok(Math.max(...bedProfile) - Math.min(...bedProfile) > 0.06, 'скальные слои дают несколько мягких уступов по высоте')
+ok(rockBedOffset(0.2, 0.3, -0.4, 0.37) === rockBedOffset(0.2, 0.3, -0.4, 0.37), 'профиль слоёв детерминирован')
+const buildVisualRock = (seed: number) => {
+  let geometry!: THREE.BufferGeometry
+  buildRock({ s: { seed, r: 2, sq: 0.9, y: 3 }, lx: 0, lz: 0, push: (_material: string, geo: THREE.BufferGeometry) => (geometry = geo) } as any)
+  return geometry
+}
+const rockA = buildVisualRock(0.37), rockB = buildVisualRock(0.37), rockOtherSeed = buildVisualRock(0.61)
+ok(rockA.attributes.position.array.every(Number.isFinite), 'геометрия полосатой скалы остаётся конечной')
+ok(rockA.attributes.position.array.every((value, i) => value === rockB.attributes.position.array[i]), 'одинаковый seed строит одинаковую скалу')
+ok(rockA.attributes.position.array.some((value, i) => value !== rockOtherSeed.attributes.position.array[i]), 'разные seed дают разные очертания скал')
+rockA.dispose(); rockB.dispose(); rockOtherSeed.dispose()
 
 // ── 2. Оружие: отдельный слой, руки на месте ──────────────────────────────
 const wearSteel = new THREE.MeshStandardMaterial({ color: '#4a5054' })

@@ -1,6 +1,13 @@
 import * as THREE from 'three'
 import { _e, _m, _p, _q, _s2 } from '../streaming-resources'
 import type { StaticBuildContext } from './context'
+
+/** Broad, slightly warped sediment beds give scattered stones a layered silhouette. */
+export function rockBedOffset(x: number, y: number, z: number, seed: number): number {
+  const warp = 0.2 * Math.sin(x * 1.4 + seed * 5) + 0.18 * Math.cos(z * 1.7 - seed * 3)
+  return Math.sin((y + warp) * 7.2 + seed * 1.7) * 0.04
+}
+
 export function buildRock(ctx: StaticBuildContext) {
   const { s, lx, lz, push } = ctx
 
@@ -14,7 +21,8 @@ export function buildRock(ctx: StaticBuildContext) {
       z = p.getZ(i)
     const macro = 0.28 * Math.sin(x * 3.1 + s.seed * 9) * Math.cos(z * 2.6 + s.seed * 5)
     const micro = 0.09 * Math.sin(y * 7.3 + x * 5.2 + s.seed * 13) * Math.cos(z * 6.4 - s.seed * 7)
-    const f = 0.8 + macro + micro
+    const beds = rockBedOffset(x, y, z, s.seed)
+    const f = 0.8 + macro + micro + beds
     p.setXYZ(i, x * f, y * f * (y < 0 ? 0.85 : 1), z * f)
   }
 
