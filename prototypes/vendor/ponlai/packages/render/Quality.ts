@@ -1,0 +1,376 @@
+// The quality tiers: every setting the frame's cost depends on, per tier, in one table.
+//
+// The tiers are the settings menu's presets (低, 中, 高; GraphicsOptions.ts maps the menu's single
+// options onto these fields). `?quality` picks the tier at load; without it the app loads the
+// player's stored choice, else a first visit's GPU timing's (app/QualityDetect.ts), else high.
+// Changing the tier reloads the page.
+//
+// High is the reference image and the top preset: every trade-off of image quality against
+// time is judged on it, at its performance target: 4K output (1920x1080 at a device pixel ratio of 2) at 60 fps with
+// temporal anti-aliasing (`aa`), with a GPU budget of about 14 ms a frame in the normal scenes (island views, the
+// meadow close up), leaving about 15 % of the 16.7 ms frame for pacing and the OS. 1440p's pixel
+// count, upscaled by the temporal resolve (scale 4/3), is the guaranteed level: a load starts there and a paused
+// page renders there; the dynamic render scale (`render`, post/DynamicResolution.ts) climbs toward
+// native 4K with headroom and drops to about 1080p's pixel count when busy. Native 4K takes about
+// half as much GPU time again as the baseline, about 45 fps in the normal scenes, so 60 fps there
+// is the scale's reach and not the performance target. A 2K display (2560x1440 at 1x) renders the same pixels
+// natively and drops to about 1080p's. The anti-aliasing is
+// temporal (`aa=taa`: FSR 3.1 specialised to this renderer, post/fsr3/), as most large games' is: it
+// holds still what moves by less than a pixel and upscales as it resolves; it costs some sharpness in
+// motion, and where surfaces without motion vectors glint (the sea) some ghosting. MSAA stays an option
+// for who wants the sharpest image: with no history it never ghosts or softens, and the test mode
+// is measured under it. The options draw the same content (post/Antialiasing.ts).
+//
+// Medium and low (their rows say how they were chosen) hold the same paused-page rules as high: the
+// test mode's frames are bit-identical between runs and equal a fresh load's; the default checks
+// name high alone, and a preset's own checks name it (`--quality`, `--tiers`). Every tier runs the
+// dynamic render scale, so the menu's resolution and dynamic resolution apply on any of them.
+//
+// Each tier picks its anti-aliasing (the `aa` setting, post/Antialiasing.ts; `?aa` or the GUI choose
+// any mode over it). Without multisampling or a temporal resolve geometric edges alias by a pixel's
+// step and the meadow's widened blades are kept whole or dropped by their hash (Grass.ts), so no
+// tier runs `off`. No setting alters the weather,
+// clock or lighting state: a tier changes the cost, never the mood.
+//
+// Two kinds of setting:
+// - load-time: compiled into materials or the frame graph (shader loops, pass structure, map
+//   sizes), read once while they are built, so they change only with a reload;
+// - runtime: setters the app applies through `applySkyQuality` (RenderStages.ts) at load; debug
+//   code can override them there (`s.applyQuality( { ... } )`) to time one at a time.
+// Load-time settings reach their modules as `water` (Water.ts; its `fftAnisotropy` goes to OceanFFT's
+// output targets), `rainShading` (`setRainShading`), `post` (`PostOptions` for
+// `new Pipeline`), `environmentSource` (`Sky.setEnvironmentSource`, before the first bake),
+// `frameRate` (FramePacer), `ao` (post/GTAO.ts, read there as it loads), `meadowShadows`
+// (post/MeadowShadows.ts, as it loads), `sunShadowMap` (RenderStages.ts `createLight`),
+// `textureFiltering` (materials/TextureFiltering.ts, as it loads), `grassDensity` (the island's
+// grass, as it loads), `aa` (the anti-aliasing
+// mode, post/Antialiasing.ts, which also chooses the tier, since the vegetation's modules read the
+// mode as they load), `taa` (the temporal modes' settings, fsr3/Fsr3Upscaler.ts) and `render`
+// (RenderScale.ts). Runtime ones: the cloud view
+// (`Sky.setCloudView`), the clouds' `setDome`, `setMarch` and `setShadowRefresh`,
+// `Sky.setEnvironmentCadence`, the sky bake interval, the refracted sun's interval and
+// `angleGate`, the rain's drop count, the lens effects (`Pipeline.setEffects`) and whether leaves
+// fall (the island's). Every default in the modules themselves is high's.
+// `?tier.<setting>=<value>` overrides one setting for an A/B.
+//
+// This module imports types only, so the CPU-only tools can read the table under plain node.
+import type { WaterQuality } from './ocean/Water.ts';
+import type { CloudMarch, CloudViewScale } from './sky/CloudModel.ts';
+import type { PostOptions } from './post/PostOptions.ts';
+import type { AAMode } from './post/Antialiasing.ts';
+import { settings } from './Settings.ts';
+
+export const QUALITY_TIERS = [ 'low', 'medium', 'high' ] as const;
+export type QualityTier = typeof QUALITY_TIERS[ number ];
+export const DEFAULT_QUALITY: QualityTier = 'high';
+/** Tiers out of the default choice, the GUI and the menu; still loaded by name (none today). */
+export const PARKED_QUALITY: ReadonlyArray<QualityTier> = [];
+export const isParkedQuality = ( tier: string ): boolean => ( PARKED_QUALITY as readonly string[] ).includes( tier );
+/** The active tiers: all three, the settings menu's presets. */
+export const ACTIVE_QUALITY: ReadonlyArray<QualityTier> = QUALITY_TIERS.filter( ( tier ) => ! isParkedQuality( tier ) );
+
+/** How the scene's render scale (its pixel ratio relative to CSS pixels) is chosen. */
+export type RenderScaleRule =
+	// a fixed budget of rendered pixels (the scale follows the window's size)
+	| { budget: number }
+	// dynamic resolution: from `max` (capped by the display's own ratio) down to the ratio that renders
+	// `floor` pixels in `step`s, steered by the GPU's frame time (post/DynamicResolution.ts). A load,
+	// a paused page and a pinned one render at the ratio that renders `baseline` pixels, capped by
+	// the maximum. Pixel counts rather than shares of the display's ratio, so a frame costs about
+	// the same on any display; the floor is at most `floorShare` of the maximum per axis, which keeps
+	// a small display's floor below its maximum (post/RenderScale.ts `dynamicRange`).
+	// `rows`, when not 0, caps the render at that height in device pixels (the width follows the
+	// view's aspect; the settings menu's resolution); `upscale`, when not 0, renders that resolution
+	// divided by it per axis and makes it the baseline instead of `baseline`'s pixels (the menu's
+	// upscaling); `pinned` holds the render
+	// at the baseline, the dynamic scale off (the menu's dynamic resolution). Both may change on a
+	// running page (assemble/SceneFrame.ts `setResolution`).
+	| { dynamic: { max: number; baseline: number; floor: number; floorShare: number; step: number; rows: number; upscale: number; pinned: boolean } };
+
+/** The temporal modes' settings (`aa=taa`, `fsr3` and `gt`; post/fsr3/Fsr3Upscaler.ts,
+ * post/GroundTruth.ts). */
+export interface TemporalSettings {
+	// the sea's glints' reactive weight (Water.ts): from 0 at `from` to `max` at `to` times the
+	// luminance of a white diffuse surface under the same light
+	glintReactive: { from: number; to: number; max: number };
+	// a resting scene (paused clock, still camera): frames rendered before the rest's jitter sequence
+	// starts (TemporalRest.ts)
+	restSettle: number;
+	// the rest's jitter sequence: frames from FSR's reset at the rest's start, repeating FSR's phase
+	// sequence. The shortest multiple of the paused page's phase count (18: 4K output rendered at
+	// 1440p) after which a rest of twice its length differs from it by more than one level in under
+	// 0.1 % of the pixels on three close views: 126 (7 phases; 108 left 0.16 % on the meadow, 126
+	// 0.075 %). FSR blends each frame into a running history rather than averaging the sequence, so
+	// its rest needs far more frames than a box filter's (measured at 4K output; a 1600x900 page has
+	// phase 18 too).
+	restSequence: number;
+	// FSR's RCAS sharpness (0 the least, RCAS at two stops of attenuation, 1 the most). 0, not AMD's
+	// sample's 0.8: against the ground truth's rest on twelve crops of three views (4K output), 0.8
+	// sharpened past it (its mean gradient 1.11-1.29 times the ground truth's on the meadow) and
+	// raised the error by 15 % (1 by 35 %); 0 lands within 5 % of the ground truth's gradient and is
+	// as close as RCAS turned off, and it lowered the cliff edge's flicker against the sky by about a
+	// fifth.
+	sharpness: number;
+	// whether FSR's reactive-mask generator runs (read at load)
+	autoReactive: boolean;
+	// the ground truth's jitter count (`aa=gt`, debug builds: the rest's sequence at the canvas's
+	// resolution, box-filtered): 64 for a still image, 32 (`tier.taa.gtJitters=32`) per frame of a clip
+	gtJitters: number;
+}
+
+// Each setting names who reads it. The table is closed: it is the render pipeline's, a new setting
+// is a new field here, and a registered definition (a plant kind, a light source, a pass of the frame)
+// names the field that governs its cost, or that it has none (Extensions.ts `cost`).
+export interface QualityProfile {
+
+	// ---- load
+	// the scene's anti-aliasing (post/Antialiasing.ts; `?aa` overrides it) and the temporal modes'
+	// resolve
+	// read by: post/Antialiasing.ts as it loads (`AA_MODE`, and from it `TEMPORAL`, `SCENE_SAMPLES`)
+	aa: AAMode;
+	// read by: RenderStages.ts createSeaAndPipeline, which hands it to the Pipeline
+	// (fsr3/Fsr3Upscaler.ts, GroundTruth.ts, TemporalRest.ts)
+	taa: TemporalSettings;
+	// read by: RenderStages.ts setUpRenderer (whether the GPU is timed), the app's frame sizing
+	// (post/RenderScale.ts `renderPixelRatio`, post/DynamicResolution.ts) and the tier's detection
+	render: RenderScaleRule;
+	// read by: RenderStages.ts createSeaAndPipeline (`fftAnisotropy`, the ocean FFT's targets;
+	// `mirrorScale`, the sea's mirror's images) and createWater (ocean/Water.ts: the storm foam)
+	water: WaterQuality;
+	// the frame graph's structural options (the haze's froxel grid); the rest keep their defaults
+	// read by: RenderStages.ts createSeaAndPipeline (`postOptionsFromURL`, post/Pipeline.ts)
+	post: Pick<PostOptions, 'hazeGrid'>;
+	// the screen-space ambient occlusion and the opaque depth prepass it reads (post/GTAO.ts; built
+	// only where the meadow's screen-space shadows run; `flags=gtao`
+	// overrides it; the screen-space shadows over the whole scene build that prepass too, post/MeadowShadows.ts)
+	// read by: post/GTAO.ts as it loads (`GTAO`)
+	ao: boolean;
+	// the meadow's screen-space shadows and the vegetation's depth prepass they march (in every mode but `off`;
+	// post/MeadowShadows.ts): without them the blades take the coarse shadow of their heights alone,
+	// and the ambient occlusion, which reads the same prepass, is off too; `flags=meadowShadows` overrides it
+	// read by: post/MeadowShadows.ts as it loads (`MEADOW_SHADOWS`)
+	meadowShadows: boolean;
+	// whether those shadows reach the whole scene (the ground, the stones and the bamboo, from the
+	// opaque depth prepass); built only with them; `flags=ssShadow` overrides it
+	// read by: post/MeadowShadows.ts as it loads (`SS_SHADOW`)
+	contactShadows: boolean;
+	// the side of the sun's shadow map in texels: the shadows' penumbra is measured in texels, so a
+	// larger map draws sharper ones
+	// read by: RenderStages.ts createLight (the sun's `shadow.mapSize`)
+	sunShadowMap: number;
+	// the anisotropic filtering of the surfaces' textures (ground, stone, bark, leaves), as the
+	// highest ratio a surface takes; each texture's own ratio is scaled to it (high's is 8)
+	// read by: materials/TextureFiltering.ts as it loads (`surfaceAnisotropy`)
+	textureFiltering: number;
+	// the meadow's blades per square metre over its own density (1 the look's; `flags=grassDensity`
+	// overrides it)
+	// read by: the island's world/Grass.ts as it loads
+	grassDensity: number;
+	// the share of the sea floor's living colonies laid out (the reef's corals and seaweed; the
+	// seagrass stays whole), each kept or left by a hash of its place, so a lower share thins the reef
+	// evenly and keeps the same colonies on every load
+	// read by: the content as it lays the sea floor's life out (the island's life/FloorLife.ts, from
+	// the render context's `quality`)
+	seaFloor: number;
+	// the rain veil's shells and the sea's ripple layers
+	// read by: RenderStages.ts createSeaAndPipeline (`setRainShading`: weather/Rain.ts, ocean/Water.ts)
+	rainShading: { veilShells: number; rippleLayers: number };
+	// the environment's PMREM source width (fixes the atlases' size before the first bake)
+	// read by: RenderStages.ts createEnvironment (`Sky.setEnvironmentSource`)
+	environmentSource: number;
+	// the frame rate the loop holds on a display faster than that (post/FramePacer.ts: 60 renders on
+	// every second refresh at 120 Hz), or 0 to render on every refresh
+	// read by: the app's frame loop (post/FramePacer.ts)
+	frameRate: number;
+	// the output's sharpening over each mode's own (RCAS's weight times this; 0 none, 1 the look's):
+	// the temporal modes' and the upscale's (native MSAA has none to scale)
+	// applied to: post/FSR.ts `setSharpening`
+	sharpening: number;
+
+	// ---- runtime: all read by RenderStages.ts `applySkyQuality`, which applies them to the parts
+	// named below, and kept as the app's runtime quality (`runtimeQuality`), which the frame reads
+	// applied to: `Sky.setCloudView`
+	cloudView: CloudViewScale;
+	// the cloud panorama's size and its refresh pattern (one texel of every strideX x strideY per frame)
+	// applied to: sky/Clouds.ts `setDome`
+	cloudDome: { width: number; height: number; strideX: number; strideY: number };
+	// applied to: sky/Clouds.ts `setMarch`
+	cloudMarch: CloudMarch;
+	// the share of the cloud shadow map's rows refreshed per frame
+	// applied to: sky/Clouds.ts `setShadowRefresh`
+	cloudShadowRows: number;
+	// seconds of wall time between periodic sky bakes, and the environment's PMREM on every nth one
+	// read by: the app's frame (the bakes' cadence); applied to: `Sky.setEnvironmentCadence`
+	skyUpdateInterval: number;
+	environmentEvery: number;
+	// the refracted sun's map: the least interval between redraws (s) and the key light's turn (deg)
+	// that redraws it
+	// read by: the app's frame (the interval); applied to: lighting/RefractedSun.ts `angleGate`
+	refractedSun: { interval: number; angleGate: number };
+	// applied to: weather/Rain.ts `setQuality` (the drops drawn)
+	rainDrops: number;
+	// the lens's effects: the bloom, the sun's and the moon's flare (which shows only through the
+	// bloom) and the vignette
+	// applied to: post/Pipeline.ts `setEffects`
+	effects: { bloom: boolean; flare: boolean; vignette: boolean };
+	// whether leaves fall from the bamboo
+	// read by: the app's frame, each frame (the island's FallingLeaves.ts `enabled`)
+	fallingLeaves: boolean;
+
+}
+
+/** The settings that change on a running page, and where: `applySkyQuality` (RenderStages.ts) applies
+ * the sky's, the frame reads the intervals each frame, the sizing takes the render's share and pin
+ * (assemble/SceneFrame.ts `setResolution`) and the pacer its rate (`setRate`). A live graphics option
+ * sets these only (tools/render/verify-graphics-options.mjs). */
+export const RUNTIME_SETTINGS = [ 'cloudView', 'cloudDome', 'cloudMarch', 'cloudShadowRows', 'skyUpdateInterval', 'environmentEvery', 'refractedSun', 'rainDrops', 'effects', 'fallingLeaves', 'render.dynamic.rows', 'render.dynamic.upscale', 'render.dynamic.pinned', 'frameRate', 'sharpening' ] as const;
+
+const TAA: TemporalSettings = {
+	glintReactive: { from: 2, to: 8, max: 1 }, restSettle: 8, restSequence: 126, sharpness: 0, autoReactive: false, gtJitters: 64,
+};
+
+export const QUALITY: Readonly<Record<QualityTier, Readonly<QualityProfile>>> = {
+	high: {
+		aa: 'taa',
+		taa: { ...TAA },
+		// 1440p's pixels at the baseline (the standard upscales them, a 2K display is native) and 1080p's
+		// at the floor; a display of 1080p or fewer pixels drops at most a quarter per axis
+		render: { dynamic: { max: 2, baseline: 2560 * 1440, floor: 1920 * 1080, floorShare: 0.75, step: 0.05, rows: 0, upscale: 0, pinned: false } },
+		water: { mirrorScale: 0.5, stormFoam: 'full', fftAnisotropy: 4 },
+		post: { hazeGrid: { width: 160, height: 90, depth: 64 } },
+		ao: true,
+		meadowShadows: true,
+		contactShadows: true,
+		sunShadowMap: 2048,
+		textureFiltering: 8,
+		grassDensity: 1,
+		seaFloor: 1,
+		rainShading: { veilShells: 3, rippleLayers: 2 },
+		environmentSource: 512,
+		frameRate: 60,
+		sharpening: 1,
+		cloudView: { display: 0.45 },
+		cloudDome: { width: 1024, height: 256, strideX: 4, strideY: 8 },
+		cloudMarch: { viewSteps: 256, panoramaSteps: 128, lightTaps: 6, rainSteps: 16 },
+		cloudShadowRows: 1 / 8,
+		skyUpdateInterval: 0.5,
+		environmentEvery: 1,
+		refractedSun: { interval: 0.08, angleGate: 0.03 },
+		rainDrops: 49152,
+		effects: { bloom: true, flare: true, vignette: true },
+		fallingLeaves: true,
+	},
+	// Medium and low: each a coherent set chosen from a sweep of every setting against high at 4K
+	// output (profile-frame compares; docs/reference/profile-frame.md, Presets): about half of high's
+	// 1440p frame does not follow the pixel count, so their savings come from the fixed passes first
+	// (the meadow's screen-space shadows with their prepass, the ambient occlusion, the clouds' view and
+	// march) and then from a lower baseline of the dynamic render scale. Both keep MSAA (the temporal
+	// modes softened the meadow) and high's look settings; a setting that saved under 0.3 ms takes a
+	// cheaper value only where it costs nothing to see (the haze's grid, the sky's cadence).
+	medium: {
+		aa: 'taa',
+		taa: { ...TAA },
+		// 1080p's pixels at the baseline, 900p's at the floor
+		render: { dynamic: { max: 2, baseline: 1920 * 1080, floor: 1600 * 900, floorShare: 0.75, step: 0.05, rows: 0, upscale: 0, pinned: false } },
+		water: { mirrorScale: 0.5, stormFoam: 'full', fftAnisotropy: 4 },
+		post: { hazeGrid: { width: 128, height: 72, depth: 64 } },
+		ao: false,
+		meadowShadows: true,
+		contactShadows: true,
+		sunShadowMap: 2048,
+		textureFiltering: 8,
+		grassDensity: 1,
+		seaFloor: 0.6,
+		rainShading: { veilShells: 3, rippleLayers: 2 },
+		environmentSource: 256,
+		frameRate: 60,
+		sharpening: 1,
+		cloudView: { display: 0.36 },
+		cloudDome: { width: 1024, height: 256, strideX: 8, strideY: 8 },
+		cloudMarch: { viewSteps: 192, panoramaSteps: 128, lightTaps: 5, rainSteps: 16 },
+		cloudShadowRows: 1 / 8,
+		skyUpdateInterval: 1.2,
+		environmentEvery: 2,
+		refractedSun: { interval: 0.12, angleGate: 0.05 },
+		rainDrops: 32768,
+		effects: { bloom: true, flare: true, vignette: true },
+		fallingLeaves: true,
+	},
+	low: {
+		aa: 'taa',
+		taa: { ...TAA },
+		// 900p's pixels at the baseline, 720p's at the floor
+		render: { dynamic: { max: 2, baseline: 1600 * 900, floor: 1280 * 720, floorShare: 0.75, step: 0.05, rows: 0, upscale: 0, pinned: false } },
+		// (the merged storm foam turned the crests' streaks into scattered lace: kept as on high)
+		water: { mirrorScale: 0.5, stormFoam: 'full', fftAnisotropy: 4 },
+		post: { hazeGrid: { width: 96, height: 54, depth: 64 } },
+		ao: false,
+		// the blades take the coarse shadow of their heights alone (its prepass and march cost 0.6 to
+		// 1.2 ms over the ambient occlusion's)
+		meadowShadows: false,
+		contactShadows: true,
+		sunShadowMap: 2048,
+		textureFiltering: 8,
+		grassDensity: 1,
+		seaFloor: 0.35,
+		rainShading: { veilShells: 2, rippleLayers: 1 },
+		environmentSource: 256,
+		// light enough to render on most refreshes of a fast display: held to 60 Hz there, its
+		// frames finished right at the compositor's deadline and were shown one or three refreshes
+		// apart in turn (a quarter of them), where unpaced they keep the refresh's own steps
+		frameRate: 0,
+		sharpening: 1,
+		cloudView: { display: 0.3 },
+		cloudDome: { width: 768, height: 192, strideX: 8, strideY: 8 },
+		cloudMarch: { viewSteps: 128, panoramaSteps: 96, lightTaps: 3, rainSteps: 10 },
+		cloudShadowRows: 1 / 8,
+		skyUpdateInterval: 2,
+		environmentEvery: 2,
+		refractedSun: { interval: 0.2, angleGate: 0.1 },
+		rainDrops: 16384,
+		effects: { bloom: true, flare: true, vignette: true },
+		fallingLeaves: true,
+	},
+};
+
+export function isQualityTier( value: unknown ): value is QualityTier {
+
+	return typeof value === 'string' && ( QUALITY_TIERS as readonly string[] ).includes( value );
+
+}
+
+/** The tier this page builds: the one its entry chose (PageSettings.ts), else the `quality` option's
+ * (a tool's installed settings), else high. */
+export function loadTier(): QualityTier {
+
+	const tier = settings.tier ?? settings.get( 'quality' );
+	return isQualityTier( tier ) ? tier : DEFAULT_QUALITY;
+
+}
+
+/** The tier's profile with `?tier.<setting path>=<value>` options over it, for A/B captures of one
+ * setting (`tier.post.hazeGrid.width=128`, `tier.water.mirrorScale=0.75`) and for the player's
+ * graphics options (GraphicsOptions.ts, which the app installs as these options; `overrides` the
+ * app's, applied in order, so a later one wins). A path must name an existing setting; numbers,
+ * booleans and comma lists are parsed, and a value that opens with `{` or `[` is JSON that replaces
+ * the whole setting (`tier.cloudView={"render":0.5}`). */
+export function qualityProfile( tier: QualityTier, overrides: ReadonlyArray<readonly [ string, string ]> = settings.prefixed( 'tier.' ) ): QualityProfile {
+
+	// a JSON copy, not structuredClone: that keeps the table's shared objects shared (the tiers'
+	// `taa` copies share TAA's nested arrays), so an override of one setting would change its siblings too
+	const profile = JSON.parse( JSON.stringify( QUALITY[ tier ] ) ) as QualityProfile;
+	for ( const [ key, raw ] of overrides ) {
+
+		const path = key.slice( 5 ).split( '.' );
+		let node = profile as unknown as Record<string, unknown>;
+		for ( const name of path.slice( 0, - 1 ) ) node = node?.[ name ] as Record<string, unknown>;
+		const last = path[ path.length - 1 ];
+		if ( ! node || typeof node !== 'object' || ! ( last in node ) ) throw new RangeError( `Unknown quality setting: ${ key }` );
+		const parse = ( v: string ): unknown => v === 'true' ? true : v === 'false' ? false : v !== '' && Number.isFinite( Number( v ) ) ? Number( v ) : v;
+		if ( raw.startsWith( '{' ) || raw.startsWith( '[' ) ) node[ last ] = JSON.parse( raw ) as unknown;
+		else node[ last ] = Array.isArray( node[ last ] ) ? raw.split( ',' ).map( parse ) : parse( raw );
+
+	}
+	return profile;
+
+}

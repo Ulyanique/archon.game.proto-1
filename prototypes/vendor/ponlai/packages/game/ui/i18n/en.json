@@ -1,0 +1,472 @@
+{
+	"time": {
+		"day": "Day {{day}}"
+	},
+	"list": {
+		"and": ", ",
+		"then": ", "
+	},
+	"top": {
+		"am": "AM",
+		"pm": "PM",
+		"run": "Time",
+		"pause": "Pause",
+		"play": "Play"
+	},
+	"weather": {
+		"kind": {
+			"clear": "Clear",
+			"cloudy": "Cloudy",
+			"overcast": "Overcast"
+		},
+		"label": "Weather: {{now}} now, {{turns}}",
+		"turn": "{{kind}} at {{hour}}:00",
+		"steady": "no change all day"
+	},
+	"stock": {
+		"label": "In store: {{list}}",
+		"count": "{{name}} {{count}}",
+		"more": "Also {{list}}"
+	},
+	"resource": {
+		"wood": "Wood",
+		"bamboo": "Bamboo",
+		"stone": "Stone",
+		"leaf": "Leaves",
+		"fish": "Fish",
+		"water": "Water",
+		"rope": "Rope",
+		"clay": "Clay",
+		"shell": "Shells",
+		"fruit": "Fruit",
+		"salt": "Salt"
+	},
+	"item": {
+		"fish": "Fish"
+	},
+	"unit": {
+		"fish": ""
+	},
+	"need": {
+		"satiety": "Satiety",
+		"hydration": "Hydration"
+	},
+	"place": {
+		"shore": "the shore"
+	},
+	"doing": {
+		"go": "Going to {{place}}",
+		"goTo": "Going over to {{place}}",
+		"wait": "Resting",
+		"walk": "Walking",
+		"think": "Thinking",
+		"idle": "Resting",
+		"do": {
+			"fish": "Fishing",
+			"build": "Building the {{place}}",
+			"put": "Putting things in the {{place}}",
+			"take": "Taking things from the {{place}}",
+			"follow": "Following {{place}}"
+		}
+	},
+	"tag": {
+		"bag": "Bag",
+		"slot": "{{name}} {{count}}",
+		"empty": "Empty"
+	},
+	"speak": {
+		"title": "Speak"
+	},
+	"build": {
+		"title": "Build",
+		"search": "Search buildings",
+		"notFound": "Nothing found",
+		"noneRecent": "Nothing placed yet",
+		"back": "Back",
+		"on": "On",
+		"cost": "{{name}} {{count}}",
+		"hours": "h",
+		"locked": "Not buildable yet",
+		"place": "Click the island to place it",
+		"copy": "{{name}} {{n}}",
+		"group": {
+			"live": "Homes",
+			"food": "Food",
+			"water": "Water",
+			"store": "Storage",
+			"work": "Workshops",
+			"guard": "Shelter",
+			"recent": "Recent"
+		},
+		"sub": {
+			"home": "Living",
+			"fire": "Fire",
+			"sea": "Sea",
+			"land": "Land",
+			"stove": "Kitchen",
+			"wind": "Wind",
+			"watch": "Watch"
+		},
+		"refusal": {
+			"noGround": "Not enough open ground here",
+			"occupied": "Someone is standing here"
+		}
+	},
+	"building": {
+		"hut": { "name": "Hut", "use": "Keeps off wind and rain; sleeps 2", "words": "house sleep" },
+		"cabin": { "name": "Cabin", "use": "Sturdier; sleeps 4", "words": "house sleep" },
+		"stonehouse": { "name": "Stone house", "use": "Stands through a storm; sleeps 4", "words": "house sleep storm" },
+		"hearth": { "name": "Hearth", "use": "Warmth at night, dries clothes", "words": "fire warm" },
+		"rack": { "name": "Fish rack", "use": "Dried fish keeps longer", "words": "fish dry" },
+		"net": { "name": "Net rack", "use": "Mend and dry nets; more fish", "words": "fish net" },
+		"jetty": { "name": "Jetty", "use": "Fish in deep water", "words": "fish sea" },
+		"perch": { "name": "Fishing rock", "use": "A place to fish from the rocks", "words": "fish" },
+		"pond": { "name": "Fish pond", "use": "Keeps fish alive until eaten", "words": "fish keep" },
+		"garden": { "name": "Vegetable plot", "use": "Grows vegetables; needs watering", "words": "grow vegetables" },
+		"orchard": { "name": "Orchard", "use": "Fruit trees; fruit in a few days", "words": "fruit grow" },
+		"stove": { "name": "Stove", "use": "Cooks fish; cooked food lasts longer", "words": "cook fire" },
+		"smoke": { "name": "Smokehouse", "use": "Smoked fish keeps longer", "words": "fish smoke" },
+		"jar": { "name": "Rain jar", "use": "Catches rain; holds 10", "words": "water rain" },
+		"shed": { "name": "Rain shed", "use": "Catches a wide sweep of rain into the jars", "words": "water rain" },
+		"well": { "name": "Well", "use": "Fresh water without rain", "words": "water dig" },
+		"chest": { "name": "Chest", "use": "Holds things; up to 20", "words": "store keep" },
+		"granary": { "name": "Granary", "use": "Keeps food off the damp ground", "words": "food store" },
+		"woodpile": { "name": "Woodpile", "use": "Keeps wood dry in the rain", "words": "wood store" },
+		"carpentry": { "name": "Carpenter's shop", "use": "Turns wood into boards and beams", "words": "wood make" },
+		"mason": { "name": "Mason's shop", "use": "Cuts stone", "words": "stone make" },
+		"windbreak": { "name": "Windbreak", "use": "Holds back a storm's wind", "words": "wind storm" },
+		"stonewall": { "name": "Stone wall", "use": "A sturdier windbreak", "words": "wind storm stone" },
+		"fence": { "name": "Bamboo fence", "use": "A low woven wall against the wind", "words": "bamboo wind vegetables" },
+		"tower": { "name": "Watchtower", "use": "Sees storms coming sooner", "words": "storm watch" },
+		"lighthouse": { "name": "Lighthouse", "use": "Guides boats at night", "words": "boat night" }
+	},
+	"record": {
+		"title": "Chronicle",
+		"close": "Close",
+		"contents": "Chronicle contents",
+		"island": "Ponlai",
+		"earlier": "Earlier",
+		"later": "Later",
+		"today": "Today",
+		"empty": "Nothing recorded on this day yet.",
+		"more": "{{mark}} +{{count}}",
+		"you": "You, {{to}}",
+		"toAll": "to everyone",
+		"toSome": "to {{names}}",
+		"landings_one": "{{count}} came ashore",
+		"landings_other": "{{count}} came ashore",
+		"deed": {
+			"landed": "{{who}} came ashore",
+			"landed_own": "Came ashore",
+			"died": "{{who}} died of old age at {{age}}",
+			"died_own": "Died of old age at {{age}}",
+			"built": "{{building}} built",
+			"need": "{{who}}: {{need}}",
+			"need_own": "{{need}}",
+			"placed": "{{building}} sited",
+			"gave": "{{who}} gave {{to}} {{count}} {{unit}}{{item}}",
+			"gave_own": "Gave {{to}} {{count}} {{unit}}{{item}}",
+			"other": "{{who}}: {{what}}",
+			"other_own": "{{what}}"
+		},
+		"need": {
+			"satiety": "hungry",
+			"hydration": "thirsty",
+			"other": "in need"
+		}
+	},
+	"front": {
+		"name": "Ponlai",
+		"load": {
+			"label": "Loading, {{percent}}%",
+			"prepare": "Preparing",
+			"terrain": "Generating terrain",
+			"terrainCount": "Generating terrain  {{done}} / {{total}}",
+			"renderer": "Starting the renderer",
+			"island": "Building the island",
+			"shaders": "Compiling shaders",
+			"shadersCount": "Compiling shaders  {{done}} / {{total}}",
+			"enter": "Entering the world",
+			"failed": "The load failed"
+		},
+		"title": {
+			"continue": "Continue",
+			"new": "New game",
+			"settings": "Settings",
+			"unreadVersion": "The saved game is from another version and cannot be read",
+			"unreadBroken": "The saved game is damaged and cannot be read",
+			"menu": "Main menu"
+		},
+		"pause": {
+			"title": "Paused",
+			"continue": "Continue",
+			"settings": "Settings",
+			"toTitle": "Back to title",
+			"seed": "Seed",
+			"copy": "Copy",
+			"copySeed": "Copy the seed",
+			"copied": "Copied",
+			"selected": "Selected"
+		},
+		"create": {
+			"title": "New world",
+			"size": "Size",
+			"sizeArea": "{{size}}  {{area}} m²",
+			"seed": "Seed",
+			"seedEmpty": "Empty for a random seed",
+			"create": "Create",
+			"back": "Back",
+			"ask": {
+				"replace": "The new world replaces your saved game\nIts island and progress will be gone",
+				"replaceUnread": "The new world replaces the saved game this version cannot read",
+				"confirm": "Replace",
+				"cancel": "Cancel"
+			}
+		},
+		"world": {
+			"small": "Small",
+			"medium": "Medium",
+			"large": "Large"
+		},
+		"settings": {
+			"title": "Settings",
+			"back": "Back",
+			"reset": "Reset",
+			"apply": "Apply",
+			"page": {
+				"display": "Display",
+				"graphics": "Graphics",
+				"controls": "Controls",
+				"keys": "Keys",
+				"game": "Game"
+			},
+			"section": {
+				"screen": "Screen",
+				"picture": "Picture",
+				"overall": "Overall",
+				"image": "Image",
+				"shadows": "Shadows",
+				"world": "World",
+				"effects": "Effects",
+				"camera": "Camera",
+				"game": "Game",
+				"play": "Gameplay",
+				"interface": "Interface"
+			},
+			"hint": {
+				"move": "Select",
+				"adjust": "Adjust",
+				"confirm": "Confirm",
+				"bind": "Rebind",
+				"clear": "Clear",
+				"back": "Back"
+			},
+			"ask": {
+				"apply": "Applying the changes reloads the game.\nYour progress is saved.",
+				"leave": "Some changes have not been applied.",
+				"reset": "Reset the {{page}} settings to default?",
+				"detect": "Detect the best settings for this computer?\nDisplay and graphics settings are reset and the game reloads.",
+				"reload": "Reload",
+				"discard": "Discard",
+				"cancel": "Cancel",
+				"restore": "Reset",
+				"run": "Detect"
+			}
+		},
+		"choice": {
+			"off": "Off",
+			"on": "On",
+			"low": "Low",
+			"medium": "Medium",
+			"high": "High",
+			"ultra": "Ultra"
+		},
+		"option": {
+			"display": {
+				"name": "Display Mode",
+				"full": "Fullscreen",
+				"window": "Windowed"
+			},
+			"resolution": {
+				"name": "Resolution",
+				"size": "{{width}} × {{height}}"
+			},
+			"dynamic": {
+				"name": "Dynamic Resolution"
+			},
+			"frameRate": {
+				"name": "Frame Rate Limit",
+				"30": "30",
+				"60": "60",
+				"90": "90",
+				"120": "120",
+				"max": "Unlimited"
+			},
+			"brightness": {
+				"name": "Brightness"
+			},
+			"stats": {
+				"name": "Performance Stats",
+				"fps": "FPS",
+				"full": "Detailed"
+			},
+			"preset": {
+				"name": "Quality Preset",
+				"custom": "Custom"
+			},
+			"detect": {
+				"name": "Auto Detect",
+				"run": "Run"
+			},
+			"aa": {
+				"name": "Anti-Aliasing",
+				"taa": "TAA",
+				"msaa": "MSAA",
+				"fsr3": "FSR"
+			},
+			"upscale": {
+				"name": "Upscaling",
+				"auto": "Auto",
+				"quality": "Quality",
+				"balanced": "Balanced",
+				"performance": "Performance",
+				"ultra": "Ultra Performance"
+			},
+			"sharpening": {
+				"name": "Sharpening"
+			},
+			"filtering": {
+				"name": "Anisotropic Filtering",
+				"2x": "2×",
+				"4x": "4×",
+				"8x": "8×",
+				"16x": "16×"
+			},
+			"shadowMap": {
+				"name": "Shadow Quality"
+			},
+			"meadowShadows": {
+				"name": "Grass Shadows"
+			},
+			"contactShadows": {
+				"name": "Contact Shadows"
+			},
+			"ao": {
+				"name": "Ambient Occlusion"
+			},
+			"seaFloor": {
+				"name": "Sea floor",
+				"cost": "The corals and seaweed on the reefs under the water; fewer cost less",
+				"high": "High",
+				"medium": "Medium",
+				"low": "Low"
+			},
+			"clouds": {
+				"name": "Cloud Quality"
+			},
+			"haze": {
+				"name": "Volumetric Fog"
+			},
+			"reflections": {
+				"name": "Water Reflections"
+			},
+			"vegetation": {
+				"name": "Vegetation Density"
+			},
+			"fallingLeaves": {
+				"name": "Falling Leaves"
+			},
+			"bloom": {
+				"name": "Bloom"
+			},
+			"flare": {
+				"name": "Lens Flare"
+			},
+			"vignette": {
+				"name": "Vignette"
+			},
+			"moveSpeed": {
+				"name": "Pan Speed"
+			},
+			"turnSpeed": {
+				"name": "Rotation Speed"
+			},
+			"zoomSpeed": {
+				"name": "Zoom Speed"
+			},
+			"invertTurn": {
+				"name": "Invert Horizontal Rotation"
+			},
+			"edgePan": {
+				"name": "Edge Scrolling"
+			},
+			"autosave": {
+				"name": "Autosave Interval",
+				"1": "1 minute",
+				"2": "2 minutes",
+				"5": "5 minutes",
+				"10": "10 minutes"
+			},
+			"pauseOnBlur": {
+				"name": "Pause on Focus Loss"
+			},
+			"lang": {
+				"name": "Language",
+				"auto": "Auto",
+				"zh-CN": "中文",
+				"en": "English"
+			},
+			"uiScale": {
+				"name": "UI Scale",
+				"value": "{{value}}%"
+			},
+			"clock": {
+				"name": "Time Format",
+				"24": "24-Hour",
+				"12": "12-Hour"
+			}
+		},
+		"key": {
+			"press": "Press a key",
+			"none": "—",
+			"numpad": "Num {{key}}",
+			"name": {
+				"Space": "Space",
+				"Enter": "Enter",
+				"NumpadEnter": "Num Enter",
+				"ShiftLeft": "Left Shift",
+				"ShiftRight": "Right Shift",
+				"Backspace": "Backspace",
+				"Delete": "Delete",
+				"Insert": "Insert",
+				"Home": "Home",
+				"End": "End",
+				"PageUp": "PageUp",
+				"PageDown": "PageDown"
+			},
+			"action": {
+				"forward": "Move Forward",
+				"back": "Move Back",
+				"left": "Move Left",
+				"right": "Move Right",
+				"turnLeft": "Rotate Left",
+				"turnRight": "Rotate Right",
+				"zoomIn": "Zoom In",
+				"zoomOut": "Zoom Out",
+				"resetView": "Reset View",
+				"pause": "Pause / Resume",
+				"build": "Build",
+				"search": "Search Buildings",
+				"talk": "Speak",
+				"record": "Chronicle"
+			}
+		},
+		"stats": {
+			"fps": "{{fps}} FPS",
+			"frame": "{{fps}} FPS  {{ms}} ms",
+			"low": "1% Low  {{fps}}",
+			"gpu": "GPU  {{ms}} ms",
+			"size": "{{width}} × {{height}}"
+		}
+	}
+}
