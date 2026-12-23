@@ -7,7 +7,7 @@ import { chunkSpecs } from '../src/engine/sites'
 import { Engine } from '../src/engine/engine'
 import { X } from '../src/engine/ctx'
 import { G } from '../src/game/store'
-import { weaponModel, furnitureMesh, disposeWeaponModel } from '../src/engine/models'
+import { weaponModel, furnitureMesh, disposeWeaponModel, barrelMesh } from '../src/engine/models'
 import { addWeaponWear } from '../src/engine/models/weapons/wear'
 import { buildRock, rockBedOffset } from '../src/engine/world/chunk-build/rock'
 import { WEAPONS } from '../src/game/data'
@@ -89,6 +89,8 @@ ok(wearParts.length === 4 && wearParts.every((part) => part.material === wearSte
 const energyWear: THREE.Mesh[] = []
 addWeaponWear(WEAPONS.w_plasma, wearSteel, (mesh) => (energyWear.push(mesh), mesh))
 ok(energyWear.length === 0, 'чистая плазменная модель не получает потёртости')
+const rustyBarrel = barrelMesh('rust'), rustyBarrelMaterial = rustyBarrel.material as THREE.MeshStandardMaterial
+ok(!!rustyBarrelMaterial.map && rustyBarrelMaterial.roughness >= 0.8, 'ржавая бочка использует зернистую коррозионную фактуру')
 for (const w of [WEAPONS.w_pistol, WEAPONS.w_shotgun, WEAPONS.w_smg, WEAPONS.w_rifle]) {
   if (!w) continue
   const { group, muzzle, hands } = weaponModel(w)
