@@ -91,6 +91,8 @@ export interface PlayerState {
   air: number
   drownT: number
   fallV: number
+  jumpCoyoteTime: number
+  jumpBufferTime: number
   lift: any
   flash: boolean
   blind: number

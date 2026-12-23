@@ -68,7 +68,7 @@
     "test:inventory-ui": "tsx --tsconfig tsconfig.test.json tests/inventory-ui.tsx",
     "shot:inventory": "node tools/inventory-qa.mjs",
     "test:adaptive-quality": "tsx --tsconfig tsconfig.test.json tests/adaptive-quality.ts",
-    "test:engine": "tsx --tsconfig tsconfig.test.json tests/game-session-recovery.ts && tsx --tsconfig tsconfig.test.json tests/engine-behavior.ts",
+    "test:engine": "tsx --tsconfig tsconfig.test.json tests/player-jump-assist.ts && tsx --tsconfig tsconfig.test.json tests/game-session-recovery.ts && tsx --tsconfig tsconfig.test.json tests/engine-behavior.ts",
     "test:actor-spatial": "tsx --tsconfig tsconfig.test.json tests/actor-spatial-index.ts",
     "test:actor-hit-response": "tsx --tsconfig tsconfig.test.json tests/actor-hit-response.ts",
     "test:actor-fire-gate": "tsx --tsconfig tsconfig.test.json tests/actor-fire-gate.ts",
