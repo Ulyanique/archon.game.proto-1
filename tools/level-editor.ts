@@ -19,6 +19,7 @@ import { boundsSupportSpawn, positionObjectOnSurface, snapPlacementPoint, wallSe
 import { createDefaultBlueprintNode, createLegacyTriggerGraph, hasReachableBlueprintAction } from '../src/engine/level-editor/blueprint-graph'
 import { EFFECT_FIELD_LABELS, EFFECT_TYPES, ENEMY_OPTIONS, INTERACTIVE_OPTIONS, ITEM_OPTIONS, KIT_MODELS, MODEL_LABELS, NPC_OPTIONS, defaultEffect, effectFieldOptions } from './level-editor-catalogs'
 import { runtimeAssetPlacement } from './level-editor-runtime-placement'
+import { suggestLevelCopyName, suggestNewLevelName } from './level-editor-file-names'
 import { createWallOpening, isValidWallOpenings, snapPointToWallNetwork, wallEndpointExtensions, wallEndpointProfiles } from '../src/engine/level-editor/wall'
 
 const modelPicker = document.querySelector<HTMLSelectElement>('#model-picker')!
@@ -3477,14 +3478,7 @@ async function duplicateLevel(): Promise<boolean> {
   const baseName = /^[a-zA-Z0-9_-]{1,64}$/.test(requestedBase) ? requestedBase : /^[a-zA-Z0-9_-]{1,64}$/.test(documentState.name) ? documentState.name : 'level'
   try {
     const { levels } = await api<{ levels: string[] }>('/__level-editor/api/levels')
-    const existing = new Set(levels)
-    let name = ''
-    for (let index = 1; index < 1000; index++) {
-      const suffix = index === 1 ? '-copy' : `-copy-${index}`
-      const candidate = `${baseName.slice(0, 64 - suffix.length)}${suffix}`
-      if (!existing.has(candidate)) { name = candidate; break }
-    }
-    if (!name) throw new Error('Не удалось подобрать свободное имя копии')
+    const name = suggestLevelCopyName(baseName, levels)
     const duplicate = copyDocument(documentState)
     duplicate.name = name
     let result: { created: string; path: string }
@@ -3562,7 +3556,8 @@ document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click
   if (modelAuthoringActive) { window.dispatchEvent(new CustomEvent('archon-close-model-authoring')); if (modelAuthoringActive) return }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   if (dirty && !window.confirm('Есть несохранённые изменения. Создать новый пустой уровень?')) return
-  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; activeLevelName = ''; levelSelect.value = ''; levelName.value = 'new-level'; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
+  const newName = suggestNewLevelName(availableLevelNames)
+  pushUndo(); documentState = { version: 1, name: newName, spawn: [0, 0, 0], objects: [] }; activeLevelName = ''; levelSelect.value = ''; levelName.value = newName; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
   rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); setStatus('Новый уровень — сохраните его в репозиторий'); scheduleEditorRecoverySave()
 })
 document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addAsset(selectedAsset))
