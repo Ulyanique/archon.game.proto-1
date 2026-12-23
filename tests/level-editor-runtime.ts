@@ -177,7 +177,7 @@ const teeScene = new THREE.Scene()
 const teeDocument: LevelDocument = {
   version: 1, name: 'wall-tee-test', spawn: [0, 0, 0],
   objects: [
-    { id: 'tee-main', name: 'Continuous wall', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [] } },
+    { id: 'tee-main', name: 'Continuous wall', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [{ id: 'side-door', kind: 'door', offset: 0.1, width: 0.225, height: 0.7, sill: 0 }] } },
     { id: 'tee-branch', name: 'Branch wall', model: 'box', position: [0, 1.5, -1], rotation: [0, -Math.PI / 2, 0], scale: [2, 3, 0.2], wall: { version: 1, openings: [] } },
   ],
 }
@@ -187,6 +187,9 @@ const teeBranchBounds = new THREE.Box3().setFromObject(teeBuilt.root.getObjectBy
 assert.ok(Math.abs(teeBranchBounds.max.z + 0.1) < 1e-6, 'T-branch mesh stops flush at the near face of its continuous wall')
 const teeBranchHit = teePhysics.raycast(new THREE.Vector3(0, 1.5, -0.5), new THREE.Vector3(0, 0, 1), 2)
 assert.ok(teeBranchHit && teeBranchHit.owner?.ref === 'tee-branch', 'T-branch trimesh collider matches the flush branch geometry')
+const teeBaseDoorRay = new THREE.Raycaster(new THREE.Vector3(-1.15, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.equal(teeBaseDoorRay.intersectObject(teeBuilt.root, true).length, 0, 'T-joint geometry leaves a distant door opening in the base wall clear')
+assert.equal(teePhysics.raycast(new THREE.Vector3(-1.15, 1.5, 1), new THREE.Vector3(0, 0, -1), 2), null, 'T-joint and base-wall colliders preserve that door opening')
 disposeLevelScene(teeScene, teePhysics, teeBuilt)
 const sourceBuggy: LevelDocument = {
   version: 1, name: 'source-buggy-test', spawn: [0, 0, 0],

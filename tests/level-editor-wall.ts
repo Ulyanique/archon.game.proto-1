@@ -38,6 +38,8 @@ assert.deepEqual(wallEndpointTeeProfiles(nearTee, [network[0], nearTee]), {}, 'T
 const wallWithCenterDoor = { ...network[0], wall: { version: 1 as const, openings: [door] } }
 assert.ok(wallEndpointMiterProfiles(wallWithCenterDoor, [wallWithCenterDoor, perpendicular]).end, 'a distant door opening can coexist with an endpoint miter')
 assert.deepEqual(wallEndpointTeeProfiles(teeSegment, [wallWithCenterDoor, teeSegment]), {}, 'T-butt fallback avoids cutting into an opening in its continuous base wall')
+const wallWithSideDoor = { ...network[0], wall: { version: 1 as const, openings: [{ ...door, offset: 0.1 }] } }
+assert.ok(wallEndpointTeeProfiles(teeSegment, [wallWithSideDoor, teeSegment]).start, 'a T-branch can join a solid pier away from the base wall opening')
 const nearEndDoor = { ...door, offset: 1 - door.width - 0.0125 }
 const wallWithNearEndDoor = { ...network[0], wall: { version: 1 as const, openings: [nearEndDoor] } }
 assert.equal(wallEndpointMiterProfiles(wallWithNearEndDoor, [wallWithNearEndDoor, perpendicular]).end, undefined, 'miter is disabled when an opening is too close to the angled cut')

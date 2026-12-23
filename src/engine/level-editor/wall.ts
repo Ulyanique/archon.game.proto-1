@@ -100,7 +100,7 @@ export function wallEndpointTeeProfiles(target: LevelObject, walls: LevelObject[
     let base: { object: LevelObject; normal: [number, number] } | null = null
     let ambiguous = false
     for (const other of walls) {
-      if (other === target || !other.wall || other.model !== 'box' || other.behavior || other.assembly || other.wall.openings.length) continue
+      if (other === target || !other.wall || other.model !== 'box' || other.behavior || other.assembly) continue
       const verticalOverlap = Math.min(target.position[1] + target.scale[1] / 2, other.position[1] + other.scale[1] / 2)
         - Math.max(target.position[1] - target.scale[1] / 2, other.position[1] - other.scale[1] / 2)
       if (verticalOverlap <= 1e-6) continue
@@ -123,6 +123,19 @@ export function wallEndpointTeeProfiles(target: LevelObject, walls: LevelObject[
       const outward: [number, number] = [-endpoint.body[0], -endpoint.body[1]]
       const denominator = outward[0] * baseNormal[0] + outward[1] * baseNormal[1]
       if (Math.abs(denominator) < 0.05) continue
+      const halfSpanAlongBase = target.scale[2] / (2 * Math.abs(denominator))
+      const joinCenterAlongBase = projection * other.scale[0]
+      const targetBottom = target.position[1] - target.scale[1] / 2
+      const targetTop = target.position[1] + target.scale[1] / 2
+      const intersectsBaseOpening = other.wall.openings.some((opening) => {
+        const openingStart = opening.offset * other.scale[0]
+        const openingEnd = (opening.offset + opening.width) * other.scale[0]
+        if (joinCenterAlongBase + halfSpanAlongBase <= openingStart || joinCenterAlongBase - halfSpanAlongBase >= openingEnd) return false
+        const openingBottom = other.position[1] - other.scale[1] / 2 + opening.sill * other.scale[1]
+        const openingTop = openingBottom + opening.height * other.scale[1]
+        return Math.min(targetTop, openingTop) - Math.max(targetBottom, openingBottom) > 1e-6
+      })
+      if (intersectsBaseOpening) continue
       if (base) { ambiguous = true; break }
       base = { object: other, normal: baseNormal }
     }
