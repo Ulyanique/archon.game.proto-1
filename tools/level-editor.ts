@@ -3406,6 +3406,45 @@ async function restorePreviousVersion() {
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Не удалось восстановить резервную копию', true) }
 }
 
+async function renameLevel(): Promise<boolean> {
+  if (modelAuthoringActive) { setStatus('Вернитесь к уровню, чтобы переименовать его', true); return false }
+  if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
+  const oldName = activeLevelName
+  const newName = levelName.value.trim()
+  if (!oldName) { setStatus('Сначала сохраните новый уровень, затем его можно будет переименовать', true); return false }
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(newName)) { setStatus('Имя файла: латиница, цифры, _ или -', true); return false }
+  if (newName === oldName) { setStatus('Введите новое имя в поле уровня перед переименованием', true); return false }
+  if (!window.confirm(`Переименовать уровень «${oldName}» в «${newName}»? Существующий уровень с таким именем не будет перезаписан.`)) return false
+  if (dirty) {
+    if (!window.confirm(`Есть несохранённые изменения. Сначала сохранить их в «${oldName}» и затем переименовать?`)) return false
+    levelName.value = oldName
+    const saved = await saveLevel()
+    levelName.value = newName
+    if (!saved) return false
+  }
+  const renamed = copyDocument(documentState)
+  renamed.name = newName
+  try {
+    const result = await api<{ renamed: string; path: string; backup?: string; warning?: string }>('/__level-editor/api/rename-level', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oldName, newName, document: renamed }),
+    })
+    documentState = renamed
+    levelName.value = newName
+    activeLevelName = newName
+    dirty = false
+    history.clear(); updateHistoryButtons()
+    let listWarning = ''
+    try { await refreshLevelList(newName) } catch { listWarning = ' · имя в списке обновится после перезагрузки редактора' }
+    setStatus(`Уровень переименован · ${result.path}${result.backup ? ` · резервная копия: ${result.backup}` : ''}${result.warning ? ` · старый файл не удалось полностью убрать: ${result.warning}` : ''}${listWarning}`)
+    scheduleEditorRecoverySave()
+    return true
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Не удалось переименовать уровень'
+    setStatus(message === 'Level already exists' ? 'Уровень с таким именем уже существует; исходный файл не изменён.' : message, true)
+    return false
+  }
+}
+
 async function duplicateLevel(): Promise<boolean> {
   if (modelAuthoringActive) { setStatus('Вернитесь к уровню, чтобы создать его копию', true); return false }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
@@ -3573,6 +3612,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   else if (command === 'frame') frameLevel()
   else if (command === 'save') void saveLevel()
   else if (command === 'duplicate-level') void duplicateLevel()
+  else if (command === 'rename-level') void renameLevel()
   else if (command === 'restore-backup') void restorePreviousVersion()
   else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
   else if (command === 'add-floor') addFloorPlatform()

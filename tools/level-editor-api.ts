@@ -45,6 +45,14 @@ async function createDocumentWithoutOverwrite(target: string, contents: string) 
   }
 }
 
+async function withTargetWriteLocks<T>(targets: string[], operation: () => Promise<T>): Promise<T> {
+  const ordered = [...new Set(targets)].sort()
+  const acquire = (index: number): Promise<T> => index >= ordered.length
+    ? operation()
+    : withTargetWriteLock(ordered[index], () => acquire(index + 1))
+  return acquire(0)
+}
+
 async function replaceDocumentWithBackupUnlocked(target: string, contents: string) {
   const oldContents = await fs.readFile(target, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return null
@@ -134,6 +142,69 @@ function createStorageMiddleware(repositoryRoot: string): StorageMiddleware {
         await createDocumentWithoutOverwrite(target, `${JSON.stringify(body.document, null, 2)}\n`)
         res.statusCode = 201
         return json(res, 201, { created: body.name, path: path.relative(repositoryRoot, target) })
+      }
+      if (req.method === 'POST' && url.pathname === `${API}rename-level`) {
+        const body = await readBody(req)
+        if (!body || !validName(body.oldName) || !validName(body.newName) || body.oldName === body.newName || !isLevelDocument(body.document) || body.document.name !== body.newName) return json(res, 400, { error: 'Invalid level rename request' })
+        const source = path.join(levelDir, `${body.oldName}.json`)
+        const sourceBackup = `${source}.bak`
+        const target = path.join(levelDir, `${body.newName}.json`)
+        const targetBackup = `${target}.bak`
+        const result = await withTargetWriteLocks([source, target], async () => {
+          const sourceContents = await fs.readFile(source, 'utf8').catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return null
+            throw error
+          })
+          if (sourceContents === null) return { state: 'missing-source' as const }
+          let previous: unknown
+          try { previous = JSON.parse(sourceContents) } catch { return { state: 'invalid-source' as const } }
+          if (!isLevelDocument(previous) || previous.name !== body.oldName) return { state: 'invalid-source' as const }
+          const backupContents = await fs.readFile(sourceBackup, 'utf8').catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return null
+            throw error
+          })
+          let backupDocument: unknown = null
+          if (backupContents !== null) {
+            try { backupDocument = JSON.parse(backupContents) } catch { return { state: 'invalid-backup' as const } }
+            if (!isLevelDocument(backupDocument) || backupDocument.name !== body.oldName) return { state: 'invalid-backup' as const }
+          }
+          for (const candidate of [target, targetBackup]) {
+            const exists = await fs.access(candidate).then(() => true).catch((error: NodeJS.ErrnoException) => {
+              if (error.code === 'ENOENT') return false
+              throw error
+            })
+            if (exists) return { state: 'target-exists' as const }
+          }
+          let createdTarget = false
+          let createdBackup = false
+          try {
+            await createDocumentWithoutOverwrite(target, `${JSON.stringify(body.document, null, 2)}\n`)
+            createdTarget = true
+            if (backupDocument) {
+              const renamedBackup = { ...backupDocument, name: body.newName }
+              await createDocumentWithoutOverwrite(targetBackup, `${JSON.stringify(renamedBackup, null, 2)}\n`)
+              createdBackup = true
+            }
+          } catch (error) {
+            if (createdBackup) await fs.unlink(targetBackup).catch(() => {})
+            if (createdTarget) await fs.unlink(target).catch(() => {})
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST') return { state: 'target-exists' as const }
+            throw error
+          }
+          let cleanupWarning: string | undefined
+          try {
+            await fs.unlink(source)
+            if (backupContents !== null) await fs.unlink(sourceBackup)
+          } catch (error) {
+            cleanupWarning = error instanceof Error ? error.message : 'Old level files could not be fully removed'
+          }
+          return { state: 'renamed' as const, hadBackup: backupContents !== null, cleanupWarning }
+        })
+        if (result.state === 'missing-source') return json(res, 404, { error: 'Level to rename was not found' })
+        if (result.state === 'invalid-source') return json(res, 409, { error: 'Stored level is invalid and was not renamed' })
+        if (result.state === 'invalid-backup') return json(res, 409, { error: 'Stored backup is invalid and was not renamed' })
+        if (result.state === 'target-exists') return json(res, 409, { error: 'Level already exists' })
+        return json(res, 200, { renamed: body.newName, path: path.relative(repositoryRoot, target), ...(result.hadBackup ? { backup: path.relative(repositoryRoot, targetBackup) } : {}), ...(result.cleanupWarning ? { warning: result.cleanupWarning } : {}) })
       }
       if (req.method === 'POST' && url.pathname === `${API}save`) {
         const body = await readBody(req)

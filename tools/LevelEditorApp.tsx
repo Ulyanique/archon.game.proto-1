@@ -83,6 +83,7 @@ export function LevelEditorApp() {
             <button type="button" data-command="duplicate-level">Сохранить копию уровня…</button>
             <div className="menu-divider" />
             <button type="button" data-command="save">Сохранить <kbd>Ctrl+S</kbd></button>
+            <button type="button" data-command="rename-level">Переименовать текущий уровень…</button>
             <button type="button" data-command="restore-backup">Восстановить предыдущую версию…</button>
             <button type="button" data-command="playtest">Тестировать уровень</button>
             <div className="menu-divider" />

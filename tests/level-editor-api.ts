@@ -83,6 +83,17 @@ try {
   assert.deepEqual(await restoredLevel.json(), { restored: level.name, path: 'levels/editor/assembly-playtest.json', backup: 'levels/editor/assembly-playtest.json.bak' })
   const restoredLevelDoc = await fetch(`${api}/level?name=assembly-playtest`).then((response) => response.json()) as { document: typeof level }
   assert.deepEqual(restoredLevelDoc.document, level, 'level backup restoration recovers the prior level document')
+  const renamedLevel = { ...level, name: 'assembly-playtest-renamed' }
+  const renameConflict = await fetch(`${api}/rename-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oldName: level.name, newName: duplicateLevel.name, document: { ...level, name: duplicateLevel.name } }) })
+  assert.equal(renameConflict.status, 409, 'rename refuses to replace an existing destination')
+  assert.deepEqual((await fetch(`${api}/level?name=assembly-playtest`).then((response) => response.json()) as { document: typeof level }).document, level, 'a failed rename leaves the source level untouched')
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'levels/editor/assembly-playtest.json.bak'), 'utf8')), changedLevel, 'a failed rename also preserves the source backup')
+  const renamedResponse = await fetch(`${api}/rename-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oldName: level.name, newName: renamedLevel.name, document: renamedLevel }) })
+  assert.deepEqual(await renamedResponse.json(), { renamed: renamedLevel.name, path: 'levels/editor/assembly-playtest-renamed.json', backup: 'levels/editor/assembly-playtest-renamed.json.bak' })
+  assert.equal((await fetch(`${api}/level?name=assembly-playtest`)).status, 404, 'the old level name is no longer listed as a loadable document')
+  assert.deepEqual((await fetch(`${api}/level?name=assembly-playtest-renamed`).then((response) => response.json()) as { document: typeof level }).document, renamedLevel)
+  const renamedBackup = { ...changedLevel, name: renamedLevel.name }
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'levels/editor/assembly-playtest-renamed.json.bak'), 'utf8')), renamedBackup, 'rename carries the previous saved version into the new backup path')
   assert.equal((await fetch(`${api}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: level.name, document: { ...level, name: 'different-file' } }) })).status, 400, 'a level cannot be saved under a different document name')
   assert.equal((await fetch(`${api}/save-model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '../escape', document: model }) })).status, 400)
   const behaviorModel = { ...model, parts: [{ ...model.parts[0], behavior: { kind: 'enemy', id: 'raider' } }] }
