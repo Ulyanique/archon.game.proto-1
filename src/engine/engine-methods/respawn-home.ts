@@ -1,4 +1,4 @@
-import { HOME_RESPAWN } from '../../game/home'
+import { HOME_RESPAWN, SURFACE_ENTRY_SPAWN } from '../../game/home'
 import { advanceTime } from '../../game/logic'
 import { derived } from '../../game/rules'
 import { G, useGame } from '../../game/store'
@@ -37,7 +37,8 @@ export function EngineRespawnAtHome(this: Engine): void {
     intro: false,
     target: null,
   })
-  this.reset({ ...HOME_RESPAWN }, mods)
-  G().note('Вы очнулись у себя дома в «Приёмной-9»', 'info')
+  const surfaceExit = G().flags.bunker_surface_exit === true
+  this.reset({ ...(surfaceExit ? SURFACE_ENTRY_SPAWN : HOME_RESPAWN) }, mods)
+  G().note(surfaceExit ? 'Вы очнулись у южных ворот Приёмной-9' : 'Вы очнулись у себя дома в «Приёмной-9»', 'info')
   this.lock()
 }

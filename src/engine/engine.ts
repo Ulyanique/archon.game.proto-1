@@ -4,6 +4,7 @@ import { EngineApplyQuality } from './engine-methods/apply-quality'
 import { EngineBindEvents } from './engine-methods/bind-events'
 import { EngineCloseUI } from './engine-methods/close-u-i'
 import { EngineFixedStep } from './engine-methods/fixed-step'
+import { EngineExitBunkerToSurface } from './engine-methods/exit-bunker'
 import { EngineFrame } from './engine-methods/frame'
 import { EngineHud } from './engine-methods/hud'
 import { EngineInit } from './engine-methods/init'
@@ -200,6 +201,9 @@ export class Engine {
   }
   respawnAtHome() {
     return EngineRespawnAtHome.call(this)
+  }
+  exitBunkerToSurface() {
+    return EngineExitBunkerToSurface.call(this)
   }
   quitToTitle() {
     return EngineQuitToTitle.call(this)

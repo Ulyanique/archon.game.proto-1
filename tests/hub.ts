@@ -24,7 +24,7 @@ import { spawnCompanion, removeCompanion } from '../src/engine/actors'
 import { deleteSave, listSaves, readSave, writeSave } from '../src/engine/saves'
 import { createPlayer, Input, stepPlayer } from '../src/engine/player'
 import { G, useGame, newCharacter } from '../src/game/store'
-import { BUNKER_SPAWN, HOME_APT_DOOR, HOME_BATH_DOOR, HOME_BED, HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_STAIRWELL_WALL_X, HOME_STASH, RESIDENTIAL_F2_DOOR, isPlayerInHome } from '../src/game/home'
+import { BUNKER_SPAWN, HOME_APT_DOOR, HOME_BATH_DOOR, HOME_BED, HOME_COMPANION_SPOT, HOME_FLOOR_Y, HOME_STAIRWELL_WALL_X, HOME_STASH, RESIDENTIAL_F2_DOOR, SURFACE_ENTRY_SPAWN, isPlayerInHome } from '../src/game/home'
 import { INTRO, LORE, TERMINALS } from '../src/game/story'
 import { applyEffects, bus, chooseDialogue, choiceViews, closeDialogue, openDialogue, sleepAtHome, stashDepositMaterials, stashPut, stashTake } from '../src/game/logic'
 import { withArchetype } from '../src/game/creation'
@@ -480,6 +480,19 @@ walkTo(6.2, 4.5)
 assert.ok(X.player.pos.z < 8.0, 'проём из коридора ведёт в общую кухню-столовую')
 walkTo(6.2, 8.4)
 
+// Меню выхода переводит персонажа на безопасную поверхность без сброса прогресса;
+// после смерти эвакуация остаётся на поверхности, а не запирает игрока в бункере.
+const inventoryBeforeSurface = JSON.stringify(G().inventory)
+engine.exitBunkerToSurface()
+assert.equal(G().flags.bunker_mode, false)
+assert.equal(G().flags.bunker_surface_exit, true)
+assert.equal(X.world.streamingLimit, null, 'после выхода работает обычная потоковая дальность')
+assert.ok(Math.abs(X.player.pos.x - SURFACE_ENTRY_SPAWN.x) < 0.1 && Math.abs(X.player.pos.z - SURFACE_ENTRY_SPAWN.z) < 0.1, 'меню выводит к южным воротам')
+assert.equal(JSON.stringify(G().inventory), inventoryBeforeSurface, 'выход сохраняет инвентарь')
+assert.equal(G().menu, null)
+engine.respawnAtHome()
+assert.ok(Math.abs(X.player.pos.x - SURFACE_ENTRY_SPAWN.x) < 0.1 && Math.abs(X.player.pos.z - SURFACE_ENTRY_SPAWN.z) < 0.1, 'после эвакуации смерть возвращает на поверхность')
+
 // Остальные проверки ниже сохраняют покрытие квартиры как legacy/home interior.
 // Переходим в неё явно после проверки новой стартовой локации.
 useGame.setState({ flags: { ...G().flags, bunker_mode: false } })
@@ -575,7 +588,7 @@ assert.equal(await engine.loadGame('slot1'), true)
 assert.ok(isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z), 'загрузка домашнего сейва возвращает на 3-й этаж под крышу')
 assert.equal(G().stash.c_scrap, 7, 'содержимое личного ящика сохранилось после перезагрузки')
 
-// Гибель в пустоши и возрождение дома у кровати.
+// Гибель в пустоши и поверхностное возрождение после выхода из бункера.
 X.player.invuln = 0
 X.player.pos.set(240, 2, 240)
 X.player.body.setTranslation(X.player.pos, true)
@@ -585,7 +598,7 @@ assert.equal(X.player.dead, true)
 engine.respawnAtHome()
 assert.equal(G().gameOver, false)
 assert.equal(X.player.dead, false)
-assert.ok(G().hp > 0 && X.player.pos.x > 1.5 && X.player.pos.x < 14.5 && X.player.pos.z > 1.5 && X.player.pos.z < 14.5 && X.player.pos.y < -8, `возрождение после смерти остаётся в запечатанном бункере: ${X.player.pos.toArray()}`)
+assert.ok(G().hp > 0 && Math.abs(X.player.pos.x - SURFACE_ENTRY_SPAWN.x) < 0.1 && Math.abs(X.player.pos.z - SURFACE_ENTRY_SPAWN.z) < 0.1 && X.player.pos.y < 1.5, `после выхода возрождение остаётся на поверхности: ${X.player.pos.toArray()}`)
 assert.equal(G().stash.c_scrap, 7, 'вещи в домашнем ящике целы после возрождения')
 
 // Место компаньона дома и щиток караула у ворот.
@@ -622,7 +635,7 @@ removeCompanion()
 await deleteSave('auto')
 await deleteSave('slot1')
 await deleteSave('slot2')
-console.log('ok   стартовый бункер + legacy-квартира: сон/автосейв, личный ящик, сейвы/старые ворота и возрождение в убежище')
+console.log('ok   стартовый бункер + выход на поверхность: меню, сохранение, южные ворота и поверхностное возрождение; legacy-квартира')
 
 // Этап 4: контент жилблока — убранство этажей, домовая книга, ордер №3-В, жильцы Марта и Ян и их диалоги/предыстории.
 X.world.warm(-24, 26, 2)
