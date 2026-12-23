@@ -72,7 +72,15 @@ export async function listSaves(): Promise<SaveMeta[]> {
   for (const slot of PUBLIC_SLOTS) {
     if (isBackupSlot(slot)) continue
     const rec = await rawGet(slot)
-    if (rec) out.push({ slot, ts: rec.ts, label: rec.label, level: rec.level, ok: fnv(rec.json) === rec.sum })
+    if (rec) {
+      const ok = fnv(rec.json) === rec.sum
+      let bunkerMode = false
+      if (ok) {
+        try { bunkerMode = JSON.parse(rec.json)?.flags?.bunker_mode === true }
+        catch { /* invalid save payload is reported through ok */ }
+      }
+      out.push({ slot, ts: rec.ts, label: rec.label, level: rec.level, ok, bunkerMode })
+    }
   }
   return out
 }

@@ -11,6 +11,7 @@ import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from
 import { useGame } from '../src/game/store'
 import { openDialogue } from '../src/game/logic'
 import { ARCHETYPES } from '../src/game/rules'
+import { deleteSave, writeSave } from '../src/engine/saves'
 
 const errs: string[] = []
 const oe = console.error; console.error = (...a: any[]) => { errs.push(String(a[0]).slice(0, 200)); }
@@ -46,6 +47,12 @@ await show('hud', <Hud />)
   if (!cont) { bad++; console.log('ERR  title: нет кнопки «Продолжить»') }
   useGame.setState({ screen: before })
 }
+await writeSave('slot3', { character: { level: 1 }, flags: { bunker_mode: true }, pos: { x: 0, y: 0, z: 58, yaw: 0, pitch: 0 } }, 'Стартовый бункер')
+useGame.setState({ screen: 'title' })
+await show('title:bunker-surface-exit', <Title ready />)
+assert.ok(root.textContent?.includes('Выйти из бункера на поверхность'), 'главное меню предлагает прямой выход, если последнее сохранение из бункера')
+await deleteSave('slot3')
+useGame.setState({ screen: 'game' })
 await show('pause', <PauseUI />)
 await show('death', <DeathUI />)
 for (const t of ['character', 'inventory', 'skills', 'perks', 'quests', 'map', 'journal', 'factions', 'companion', 'archive', 'system'] as const) await show('menu:' + t, <Menu />, () => useGame.setState({ menu: t }))
