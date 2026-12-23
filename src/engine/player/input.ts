@@ -8,7 +8,7 @@ export const Input = {
   dx: 0,
   dy: 0,
   wheel: 0,
-  pad: { mx: 0, mz: 0, lx: 0, ly: 0, fire: false, aim: false, jump: false, sprint: false, crouch: false },
+  pad: { mx: 0, mz: 0, lx: 0, ly: 0, fire: false, aim: false, jump: false, sprint: false, crouch: false, leanLeft: false, leanRight: false },
   touch: { mx: 0, mz: 0, fire: false, aim: false, jump: false, sprint: false, crouch: false },
 }
 
@@ -39,6 +39,7 @@ export function pollGamepad() {
     I.jump = T.jump
     I.sprint = T.sprint
     I.crouch = T.crouch
+    I.leanLeft = I.leanRight = false
     return
   }
   const prevFire = I.fire
@@ -51,6 +52,8 @@ export function pollGamepad() {
   I.aim = (p.buttons[6]?.value ?? 0) > 0.4 || T.aim
   I.jump = !!p.buttons[0]?.pressed || T.jump
   I.crouch = !!p.buttons[1]?.pressed || T.crouch
+  I.leanLeft = !!p.buttons[14]?.pressed
+  I.leanRight = !!p.buttons[15]?.pressed
   I.sprint = !!p.buttons[10]?.pressed || T.sprint
   if (padFire && !prevFire) gpEdge.fire = true
   if (p.buttons[2]?.pressed) {

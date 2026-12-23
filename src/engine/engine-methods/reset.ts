@@ -77,6 +77,7 @@ export function EngineReset(
   }
   P.body.setNextKinematicTranslation(P.pos)
   P.fallV = 0
+  P.lean = 0
   resetJumpAssist(P)
   P.grounded = false
   resetBuggy()

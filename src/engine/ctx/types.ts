@@ -64,6 +64,7 @@ export interface PlayerState {
   yaw: number
   pitch: number
   grounded: boolean
+  lean: number
   crouch: boolean
   sprint: boolean
   body: RigidBody

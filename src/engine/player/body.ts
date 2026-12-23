@@ -17,6 +17,7 @@ export function createPlayer(x: number, y: number, z: number, yaw = 0) {
     yaw,
     pitch: 0,
     grounded: false,
+    lean: 0,
     crouch: false,
     sprint: false,
     body: rb,

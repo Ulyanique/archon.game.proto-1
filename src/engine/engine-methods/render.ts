@@ -22,9 +22,13 @@ import { renderProps, updateTerminalsGlow } from '../interact'
 import { mat } from '../materials'
 import { noise2, smooth } from '../noise'
 import { currentWeapon, eyeOffset, updateViewModel } from '../player'
+import { down, Input } from '../player/input'
+import { advanceLean, LEAN_MAX_OFFSET, leanInput, resolveLeanPose } from '../player/lean'
 import { radAt, siteAt } from '../terrain'
 import { setLevelEnvironmentOverrides } from '../level-editor/environment'
 const cameraShakeOffset = new THREE.Vector3()
+const cameraLeanRight = new THREE.Vector3()
+const cameraLeanDirection = new THREE.Vector3()
 
 export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolean): void {
   const s = G()
@@ -44,6 +48,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   const w = currentWeapon()
   cam.position.set(px, py + this.eyeY + bob, pz)
   if (P.dead) {
+    P.lean = 0
     this.deathT += dt
     cam.position.y = py + 0.2 + Math.max(0, 0.5 - this.deathT)
     cam.rotation.set(Math.min(0.2, P.pitch), P.yaw, Math.min(1.4, this.deathT * 1.2), 'YXZ')
@@ -54,6 +59,20 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
       P.moving && !still ? Math.cos(P.legT * 0.5) * 0.004 : 0,
       'YXZ',
     )
+  const inVehicle = !!currentBoat()?.occupied || !!currentBuggy()?.occupied
+  const leanTarget = !ui && !P.dead && !P.swimming && !inVehicle ? leanInput(down('leanLeft') || Input.pad.leanLeft, down('leanRight') || Input.pad.leanRight) : 0
+  P.lean = advanceLean(P.lean, leanTarget, dt)
+  if (!P.dead && Math.abs(P.lean) > 0.001) {
+    cameraLeanRight.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw))
+    cameraLeanDirection.copy(cameraLeanRight).multiplyScalar(Math.sign(P.lean))
+    const obstruction = X.phys.raycast(cam.position, cameraLeanDirection, LEAN_MAX_OFFSET, P.body, (collider) => {
+      const owner = X.phys.owners.get(collider.handle)
+      return !owner || (owner.kind !== 'actor' && owner.kind !== 'player')
+    })
+    const leanPose = resolveLeanPose(P.lean, obstruction?.dist ?? null, !still)
+    cam.position.addScaledVector(cameraLeanRight, leanPose.offset)
+    cam.rotation.z += leanPose.roll
+  }
   // FOV
   const baseFov = s.settings.fov
   const targetFov = P.aiming && !P.dead ? baseFov / Math.max(1.1, w.zoom) : baseFov + (P.sprint ? 5 : 0)

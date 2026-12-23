@@ -14,9 +14,11 @@ individual game's source repository before considering an implementation or impo
 | Null Range | Distinctive sonar/radar feedback and spatial combat cues. | Could inspire a diegetic threat-direction or sound-location UI. Keep it grounded in ARCHON's existing audio and HUD rather than adding a space-combat mode. |
 | Astral War / Modern Claudefare | Bots, controller support and multiplayer presentation. | Controller support and enemy bots already fit the project; multiplayer is a separate, high-cost architecture decision, not a quick import. |
 
-## Suggested next experiment: lean/peek
+## Implemented experiment: lean/peek
 
-Keep the first version small and testable:
+A first camera-only version is now in ARCHON (`Z`/`X` by default, D-pad left/right on gamepad; keyboard bindings can be changed in Settings). The lean eases in/out, raycasts sideways and stops short of nearby geometry, does not move the physical player body, and suppresses camera roll under reduced-motion preferences. The source pointers and alignment contract remain useful for any future refinement.
+
+Keep follow-up changes small and testable:
 
 - Add configurable left/right lean inputs and short, smoothed camera translation/roll.
 - Clamp lean against nearby geometry so the view cannot pass through walls; always return to neutral when input is blocked, the player is downed, or a vehicle is entered.
