@@ -8,6 +8,7 @@ import { Engine } from '../src/engine/engine'
 import { X } from '../src/engine/ctx'
 import { G } from '../src/game/store'
 import { weaponModel, furnitureMesh, disposeWeaponModel } from '../src/engine/models'
+import { addWeaponWear } from '../src/engine/models/weapons/wear'
 import { WEAPONS } from '../src/game/data'
 
 let fails = 0
@@ -65,6 +66,13 @@ ok(Math.abs(atmo.clouds.position.x - cam.x) < 0.001 && atmo.clouds.position.y > 
 ok(Number.isFinite(atmo.clouds.rotation.z), 'облака вращаются без NaN')
 
 // ── 2. Оружие: отдельный слой, руки на месте ──────────────────────────────
+const wearSteel = new THREE.MeshStandardMaterial({ color: '#4a5054' })
+const wearParts: THREE.Mesh[] = []
+addWeaponWear(WEAPONS.w_rifle, wearSteel, (mesh) => (wearParts.push(mesh), mesh))
+ok(wearParts.length === 4 && wearParts.every((part) => part.material === wearSteel && part.userData.weaponWear), 'износ оружия — четыре стальные отметины, не отдельный материал')
+const energyWear: THREE.Mesh[] = []
+addWeaponWear(WEAPONS.w_plasma, wearSteel, (mesh) => (energyWear.push(mesh), mesh))
+ok(energyWear.length === 0, 'чистая плазменная модель не получает потёртости')
 for (const w of [WEAPONS.w_pistol, WEAPONS.w_shotgun, WEAPONS.w_smg, WEAPONS.w_rifle]) {
   if (!w) continue
   const { group, muzzle, hands } = weaponModel(w)

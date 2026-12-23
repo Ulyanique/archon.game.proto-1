@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import type { WeaponDef } from '../../../game/data'
 import { std } from '../primitives'
 import { batchWeaponParts } from './batching'
+import { addWeaponWear } from './wear'
 import { hand } from './hand'
 
 export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.Object3D; hands: THREE.Object3D } {
@@ -52,6 +53,7 @@ export function weaponModel(w: WeaponDef): { group: THREE.Group; muzzle: THREE.O
       buildDefault({ w, g, body, dark, steel, wood, skin, add, muzzle })
       break
   }
+  addWeaponWear(w, steel, add)
   batchWeaponParts(g)
   g.add(muzzle)
   // руки: правая на рукояти, левая — поддержка длинного оружия
