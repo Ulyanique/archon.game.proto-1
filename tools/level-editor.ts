@@ -3453,10 +3453,23 @@ async function saveLevel(): Promise<boolean> {
   const name = levelName.value.trim()
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) { setStatus('Имя файла: латиница, цифры, _ или -', true); return false }
   documentState.name = name
+  const creatingNewFile = name !== activeLevelName
   try {
-    const result = await api<{ saved: string; path: string; backup?: string }>('/__level-editor/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
-    dirty = false; activeLevelName = name; setStatus(`Сохранено в ${result.path}${result.backup ? ` · предыдущая версия: ${result.backup}` : ''}`); await refreshLevelList(name); scheduleEditorRecoverySave(); return true
-  } catch (error) { setStatus(error instanceof Error ? error.message : 'Ошибка сохранения', true); return false }
+    if (creatingNewFile) {
+      const result = await api<{ created: string; path: string }>('/__level-editor/api/duplicate-level', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
+      dirty = false; activeLevelName = name
+      setStatus(`Создан новый уровень · ${result.path} · исходный файл не изменён`)
+    } else {
+      const result = await api<{ saved: string; path: string; backup?: string }>('/__level-editor/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: documentState }) })
+      dirty = false; activeLevelName = name
+      setStatus(`Сохранено в ${result.path}${result.backup ? ` · предыдущая версия: ${result.backup}` : ''}`)
+    }
+    await refreshLevelList(name); scheduleEditorRecoverySave(); return true
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Ошибка сохранения'
+    setStatus(message === 'Level already exists' ? 'Файл с таким именем уже существует. Выберите другое имя; исходный уровень не изменён.' : message, true)
+    return false
+  }
 }
 function collectPlaytestWarnings(): string[] {
   const warnings: string[] = []
@@ -3485,7 +3498,7 @@ document.querySelector<HTMLButtonElement>('#new-level')!.addEventListener('click
   if (modelAuthoringActive) { window.dispatchEvent(new CustomEvent('archon-close-model-authoring')); if (modelAuthoringActive) return }
   if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
   if (dirty && !window.confirm('Есть несохранённые изменения. Создать новый пустой уровень?')) return
-  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; levelName.value = 'new-level'; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
+  pushUndo(); documentState = { version: 1, name: 'new-level', spawn: [0, 0, 0], objects: [] }; activeLevelName = ''; levelSelect.value = ''; levelName.value = 'new-level'; selectedId = null; isolatedObjectId = null; selectedQuestId = null; dirty = true
   rebuildSceneObjects(); updateHistoryButtons(); renderQuestEditor(); renderEnvironmentEditor(); renderStartStateEditor(); renderAudioEditor(); renderMaterialEditor(); setStatus('Новый уровень — сохраните его в репозиторий'); scheduleEditorRecoverySave()
 })
 document.querySelector<HTMLButtonElement>('#add-model')!.addEventListener('click', () => addAsset(selectedAsset))
