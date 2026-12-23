@@ -14,10 +14,20 @@ import {createPlayer,Input,stepPlayer,STAND_H} from '../src/engine/player'
 import {useGame,newCharacter} from '../src/game/store'
 import {withArchetype} from '../src/game/creation'
 import {siteSpecsFor} from '../src/engine/sites'
-import {siteForCell} from '../src/engine/terrain'
+import {groundColor,siteForCell} from '../src/engine/terrain'
 import {footstepSurface} from '../src/engine/surfaces'
 import {isWalkable,navReset} from '../src/engine/navgrid'
 const hash=(p:Uint8Array)=>createHash('sha256').update(p).digest('hex')
+const geologySamples = [24, 32, 40, 48, 56].map((height) => {
+  const color: [number, number, number] = [0, 0, 0]
+  groundColor(3400, -650, height, 0.48, color)
+  const repeated: [number, number, number] = [0, 0, 0]
+  groundColor(3400, -650, height, 0.48, repeated)
+  assert.deepEqual(color, repeated, 'геологические полосы детерминированы')
+  assert.ok(color.every(Number.isFinite), 'цвет геологических слоёв конечен')
+  return color
+})
+assert.ok(Math.max(...geologySamples.map((c) => c[0])) - Math.min(...geologySamples.map((c) => c[0])) > 0.025, 'склон показывает различимые широкие слои породы')
 const hashes=new Set<string>()
 for(const kind of ['dust','packed','gravel'] as const){
   const pixels=groundLayerPixels(kind);assert.equal(hash(pixels),hash(groundLayerPixels(kind)));hashes.add(hash(pixels))

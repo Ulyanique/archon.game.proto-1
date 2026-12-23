@@ -39,6 +39,14 @@ export function groundColor(x: number, z: number, h: number, slope: number, out:
     g += (0.41 - g) * green
     b += (0.22 - b) * green
   }
+  // Exposed hillsides pick up broad, warped sediment bands. This is color-only:
+  // collision, navigation and the authoritative terrain height stay untouched.
+  const exposure = Math.max(smooth(16, 44, h), smooth(0.2, 0.62, slope) * 0.72)
+  const layerWarp = fbm(x * 0.0025 + 17, z * 0.0025 - 9, 3) * 13
+  const layer = Math.sin((h + layerWarp) * 0.34) * exposure
+  r += layer * 0.06
+  g += layer * 0.04
+  b += layer * 0.022
   if (x > REGION_START) {
     const bank = 1 - smooth(riverWidth(x) + 5, riverWidth(x) + 40, riverDistance(x, z))
     const beach = 1 - smooth(0, 70, Math.abs(x - coastX(z)))
