@@ -68,6 +68,9 @@ X.camera = new THREE.PerspectiveCamera()
 const audioProbe: any = {
   ready: true,
   ctx: { currentTime: 0, listener: {} },
+  music: { gain: { setTargetAtTime() {} } },
+  amb: { gain: { setTargetAtTime() {} } },
+  vol: { music: 1, amb: 1 },
   g: Object.fromEntries(['drone', 'pad', 'arch', 'sub', 'wind', 'hum', 'voices', 'metal'].map((n) => [n, { gain: { setTargetAtTime() {} } }])),
   voicesFilter: null,
   windFilter: { frequency: { setTargetAtTime() {} } },
@@ -75,8 +78,8 @@ const audioProbe: any = {
   homeSoundT: 100,
   homeSoundRoom: 'bathroom',
   showerSoundT: 0,
+  stormGustT: 3,
   geigerT: 100,
-  amb: {},
   synthesis: {
     noise: (...args: unknown[]) => roomCalls.push(['noise', ...args]),
     tone: (...args: unknown[]) => roomCalls.push(['tone', ...args]),
@@ -125,8 +128,24 @@ try {
     zone: 'wild', hp: 1, moving: false,
   })
   assert.deepEqual(roomCalls.map((c) => c[0]), ['tone', 'tone'], 'ванная звучит отдельным тихим звоном капли/трубы')
+
+  roomCalls.length = 0
+  audioProbe.stormGustT = 0
+  AudioManagerUpdate.call(audioProbe, 0.02, {
+    threat: 0, combat: false, night: 0, rad: 0, storm: 0.8, indoor: false, zone: 'wild', hp: 1, moving: false,
+  })
+  assert.deepEqual(roomCalls.map((c) => c[0]), ['noise'], 'порыв ветра звучит только снаружи при заметном шторме')
+  assert.equal(roomCalls[0][6], 'lowpass')
+  assert.ok(audioProbe.stormGustT >= 5 && audioProbe.stormGustT <= 12)
+  roomCalls.length = 0
+  audioProbe.stormGustT = 0
+  AudioManagerUpdate.call(audioProbe, 0.02, {
+    threat: 0, combat: false, night: 0, rad: 0, storm: 0.8, indoor: true, zone: 'wild', hp: 1, moving: false,
+  })
+  assert.equal(roomCalls.length, 0, 'штормовые порывы не слышны в помещении')
+  assert.equal(audioProbe.stormGustT, 3, 'выход из помещения не несёт просроченный таймер')
 } finally { X.camera = oldCamera }
-console.log('ok   редкие бытовые события привязаны к спальне/ванне; шум душа тихий и ограничен включённой ванной')
+console.log('ok   редкие бытовые события привязаны к спальне/ванне; шум душа тихий, а штормовые порывы слышны только снаружи')
 
 // Настоящий Rapier: ближайший пол побеждает грунт и не перехватывается актором.
 const phys = await Physics.create()

@@ -3,6 +3,8 @@ export interface AudioState {
   combat: boolean
   night: number
   rad: number
+  /** Procedural outdoor storm intensity, from 0 to 1. */
+  storm?: number
   indoor: boolean
   /** A room-specific acoustic cue for the player's apartment. */
   homeRoom?: 'bedroom' | 'bathroom'

@@ -51,6 +51,8 @@ export class AudioManager {
   showerSoundT = 0
   vol = { master: 0.8, music: 0.7, sfx: 0.8, amb: 0.7, voice: 0.8 }
   geigerT = 0
+  /** Timer between soft outdoor wind gusts. */
+  stormGustT = 3
   /** @internal Типизированный доступ синтезаторов без раскрытия private-методов. */
   readonly synthesis = {
     noise: (...args: Parameters<typeof AudioManagerNoise>) => this.noise(...args),
