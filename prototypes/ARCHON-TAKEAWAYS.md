@@ -10,7 +10,7 @@ individual game's source repository before considering an implementation or impo
 | --- | --- | --- |
 | Claude of Duty | Lean/peek, readable weapon handling and procedural weapon/audio feedback. | The strongest new mechanic to prototype. ARCHON already has ADS, recoil, weapon sway and procedural audio; leaning is the clear gap. |
 | Operation Ironhold | Squad cover use and coordinated flanking. | Much of this already exists: human enemies seek cover and can flank with allies. The useful follow-up is better readable, deliberate squad coordination rather than replacing the AI. |
-| Voxpolia | Tactically destructible voxel props and responsive shooting. | Explore a small destructible cover/debris prototype, not a destructible city; test how destruction interacts with Rapier colliders and streamed chunks. |
+| Voxpolia | Tactically destructible voxel props and responsive shooting. | A small destructible-cover prototype now applies to non-metal crates: bullet/melee hits and explosions can break them, removing the collider and persisting a tombstone across chunk reloads. It deliberately stops short of destructible city geometry. |
 | Null Range | Distinctive sonar/radar feedback and spatial combat cues. | Could inspire a diegetic threat-direction or sound-location UI. Keep it grounded in ARCHON's existing audio and HUD rather than adding a space-combat mode. |
 | Astral War / Modern Claudefare | Bots, controller support and multiplayer presentation. | Controller support and enemy bots already fit the project; multiplayer is a separate, high-cost architecture decision, not a quick import. |
 

@@ -12,6 +12,7 @@ export interface Prop {
   col: Collider
   mass: number
   hp: number
+  destructible?: boolean
   chunk?: string
   prevP: THREE.Vector3
   curP: THREE.Vector3
