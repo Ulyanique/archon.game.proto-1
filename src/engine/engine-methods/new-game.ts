@@ -5,6 +5,7 @@ import { derived, type Character } from '../../game/rules'
 import { useGame } from '../../game/store'
 import type { Engine } from '../engine'
 import { resolveLevelSpawnYaw, resolveLevelStartState } from '../level-editor/start-state'
+import { checkpointGameSession } from './game-recovery'
 export function EngineNewGame(this: Engine, ch: Character): void {
   const kit = startingKit(ch)
   const d = derived(ch)
@@ -64,4 +65,5 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     this.reset({ ...HOME_SPAWN }, {})
     this.introRemaining = 14
   }
+  checkpointGameSession.call(this)
 }

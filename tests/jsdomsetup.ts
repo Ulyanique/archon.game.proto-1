@@ -11,7 +11,10 @@ const ctx2d = new Proxy(
 )
 w.HTMLCanvasElement.prototype.getContext = () => ctx2d
 const g: any = globalThis
-g.window = w; g.document = w.document; g.HTMLElement = w.HTMLElement; g.localStorage = w.localStorage
+g.window = w; g.document = w.document; g.Element = w.Element; g.HTMLElement = w.HTMLElement; g.Node = w.Node
+// Keep global DOM constructors from the same realm as window.dispatchEvent in jsdom.
+g.Event = w.Event; g.CustomEvent = w.CustomEvent; g.MouseEvent = w.MouseEvent; g.KeyboardEvent = w.KeyboardEvent
+g.localStorage = w.localStorage
 Object.defineProperty(g, 'navigator', { value: { getGamepads: () => [], gpu: undefined, serviceWorker: undefined, userAgent: 'node Chrome' }, configurable: true })
 g.IS_REACT_ACT_ENVIRONMENT = true
 g.requestAnimationFrame = (f: any) => setTimeout(f, 16)

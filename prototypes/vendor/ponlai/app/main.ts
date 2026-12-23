@@ -1,0 +1,188 @@
+// The app: the one place that assembles it, from the render pipeline's assembly and the island's stages.
+//
+// The app: the one place that assembles it, on the world's page (the title alone, before any world,
+// is TitlePage.ts's, Opening.ts). It hands the render pipeline's assembly
+// (render/index.ts `startScene`) the island's content: the island's stages (IslandStages.ts) and
+// the app's own parts (app/: the camera views, the GUI, its part of the frame, of the scene jump
+// and of the diagnostics), each in the slot between the render pipeline's stages where its
+// statements stand. Between them it does only what joins two layers: it hands one layer's parts to
+// another's stage, and it starts the game, whose start takes what it needs from the render
+// pipeline's and the island's parts.
+// - The slots run in the assembly's order and no other: the render pipeline's stages and the
+//   island's alternate. The order in which materials are first built affects the rendered image
+//   (docs/reference/three-behaviour.md, Build order).
+// - Every wait is in a slot: a slot that ends in one returns its promise.
+// - It imports each package through its entry points (render/index.ts, render/setup.ts,
+//   render/browser.ts, island/index.ts, island/land.ts, game/sim/index.ts, and the game's own,
+//   game/index.ts, by a dynamic import as the game starts; game/front.ts, the loading screen, through
+//   LoadingScreen.ts), never a package's module by its
+//   path. An entry point loads its whole package, and no module does anything at load that depends
+//   on the order the modules load in.
+// On the dev server and with ?debug (or ?profile) the assembly hands the scene to the capture and
+// profiling tools as `window.__PONLAI__` with the island's handles (app/Diagnostics.ts):
+// `establishScene( query )` jumps to a whole scene as a fresh load of `?<query>` draws it (the
+// island's part: app/Scene.ts), and `loop` and `step` hold, resume and step the frame loop.
+// the app's settings, which its entry (Boot.ts) installed before this module's imports load
+import { QUALITY_CHOICE, PAGE_LOOK } from './PageSettings.ts';
+import { startScene, type ExtraPass, type RenderParts } from '../packages/render/index.ts';
+import { browserHost } from '../packages/render/browser.ts';
+import { settings as params } from './AppSettings.ts';
+import { FallingLeaves, leavesPass, setSoilStrength, islandBounceGround, Villagers, loadVillager, PROPORTIONS, createIslandCamera, createTrample, createCharacterShadow, type IslandParts, bakeIslandGround, awaitWorld, createLand, createWorld, createWorldViews, createVegetation, holdOpaque, surfaceHeights, surfCoast } from '../packages/island/index.ts';
+import { topFromTiles } from '../packages/game/sim/index.ts';
+import { worldJob, landOptions, world } from './WorldBoot.ts';
+import { ISLAND_PEAK } from '../packages/island/land.ts';
+import type { PageParts } from './Page.ts';
+import { createCameraViews } from './CameraViews.ts';
+import { islandFrame, islandLoop, addKeys, sceneDefaults } from './Frame.ts';
+import { createGui, addLookFolders, addHazeFolders } from './Gui.ts';
+import { islandHandles } from './Diagnostics.ts';
+import { islandJump } from './Scene.ts';
+import { LOADING } from './LoadingScreen.ts';
+import { startFront } from './FrontStart.ts';
+
+const island = {} as IslandParts;
+const page = {} as PageParts;
+// (the render pipeline's parts, as the assembly builds them: every slot below runs once they exist)
+let render = {} as RenderParts;
+
+const ground = { soil: params.get( 'soil' ) !== '0' };
+page.ground = ground;
+setSoilStrength( ground.soil );
+// The quality tier (Quality.ts): without ?quality it is high (QualityDetect.ts). The entry chose it
+// with the settings (PageSettings.ts), since the anti-aliasing mode and other load-time settings are
+// read as the modules load, before this code runs. Changing the quality tier reloads the page.
+page.qualityChoice = QUALITY_CHOICE;
+page.detector = null;
+// The page is the game: its own islanders, a clock that drives the sky, the player's interface
+// (packages/game/ui/GameUi.ts) and its front end (the title screen, the pause menu, the settings:
+// packages/game/front/Front.ts); the GUI's Game folder and window.__PONLAI__.game drive the rest.
+// `?review` makes it the art-review scene instead, with one islander walking a loop (the capture,
+// parity and verify tools' page).
+const GAME = ! params.has( 'review' );
+page.GAME = GAME;
+island.characters = null;
+page.game = null;
+page.front = null;
+page.titleTurn = false;
+// The bamboo leaves the wind takes off the island (world/FallingLeaves.ts), made once the world
+// exists (the test mode leaves them out): their step is a pass the pipeline declares from this list.
+island.fallingLeaves = null as FallingLeaves | null;
+
+const host = browserHost( { canvasHost: document.getElementById( 'app' )!, loading: LOADING.element, onProgress: LOADING.progress } );
+// The scene the query names (render/index.ts `sceneOptions`), the load's and a scene jump's alike,
+// from the app's defaults (Frame.ts `sceneDefaults`); a parked weather loads on a debug page only.
+await startScene( host, { look: PAGE_LOOK, defaults: sceneDefaults( GAME ) }, {
+	afterScenes( scene ) {
+
+		render = scene.render;
+		page.shared = scene.shared;
+		createIslandCamera( render, island );
+
+	},
+	afterSky() {
+
+		createTrample( render, island );
+		createCameraViews( render, island, page );
+
+	},
+	afterLight: () => createCharacterShadow( render, island ),
+	afterKey() {
+
+		island.characterShadow.along = render.shadowDirection;
+
+	},
+	async afterEnvironment() {
+
+		island.textures = await bakeIslandGround( render );
+
+	},
+	// The figures reach two metres above the ground; the rain's ceiling keeps a margin over them and
+	// the plants on the land's highest top, so no drop falls through their tops.
+	passes: () => ( { rainCeiling: ISLAND_PEAK + 4, extraPasses: [ leavesPass( () => island.fallingLeaves ) ] as ExtraPass[] } ),
+	async ground() {
+
+		island.worldCache = await awaitWorld( render, island, { worldJob } );
+		createLand( render, island, { landOptions } );
+		return { fields: island.fields, bounceGround: islandBounceGround( island.fields.beds, island.textures.soil ), shoreData: island.data.shore, coast: surfCoast( island ), swellHeading: island.data.grids.terrain.draw.swellHeading };
+
+	},
+	afterBounce: () => createWorld( render, island ),
+	ambient() {
+
+		createWorldViews( render, island );
+		return { ambientData: island.data.ambient, world: { group: island.world.group, subsets: island.world.subsets, placed: island.floorLife.casters } };
+
+	},
+	async afterAmbient() {
+
+		createVegetation( render, island, { framing: page.framing } );
+		if ( GAME ) {
+
+			// loaded only here, so the art-review page does not carry the game's code
+			const { Game } = await import( '../packages/game/index.ts' );
+			page.game = await Game.start( {
+				params, world, scene: render.scene, camera: render.camera, canvas: render.renderer.domElement, land: island.land, grids: island.worldCache.land.grids, top: topFromTiles( island.worldCache.tiles ), height: surfaceHeights( island.data ),
+				dayCycle: render.dayCycle, weather: render.weather, characterShadow: island.characterShadow, invalidateSunShadow: render.invalidateSunShadow, refreshEnvironment: render.refreshEnvironment,
+				// A prop can rise above all the island grows: the sun's map fits its casters and the sea's reflection traces through its box, so both grow to hold it.
+				holdOpaque: ( box ) => holdOpaque( render, island, box ),
+				// the game's props, for the scene's pass and the sun's map (see compileDraws)
+				compileDraws: island.compileDraws,
+				// every islander in the scene islander's proportions (the `islander` URL option). A figure
+				// is handed over once its pipelines are built, off the frame (GameView "First draws"): it
+				// arrives after the game's first frame, and each load brings its own material, so the frame
+				// that first drew it built its skinned pipelines (the scene's pass, then the figures' map).
+				loadLook: async ( look, body ) => {
+
+					const dress = island.GAME_LOOKS[ look % island.GAME_LOOKS.length ];
+					const figure = await loadVillager( dress.base, dress.parts, PROPORTIONS[ island.islanderBuild.proportions ], dress.ages ? body : undefined );
+					await render.latents.latent( 'opaque', [ figure.group ] );
+					await island.characterShadow.compile( render.renderer, render.scene, figure.group );
+					return figure;
+
+				},
+				lookColours: ( look ) => island.GAME_LOOKS[ look % island.GAME_LOOKS.length ].colours,
+			} );
+
+		} else {
+
+			island.characters = new Villagers( await island.buildIslander( island.islanderBuild.proportions ), island.walk, surfaceHeights( island.data ), island.characterShadow );
+			render.scene.add( island.characters.group );
+
+		}
+		render.mark( 'villagers' );
+
+	},
+	water: () => ( { fields: island.fields, landBox: island.landBox } ),
+	async afterWater( { sizing } ) {
+
+		page.resize = sizing.resize;
+		createGui( render, island, page );
+		// the game's developer controls (GameDebug.ts)
+		if ( page.game ) await page.game.addDebugFolder( page.gui );
+		addLookFolders( render, page );
+
+	},
+	afterHaze: () => addHazeFolders( render, page ),
+	frame: () => islandFrame( render, island, page ),
+	async afterWarmUp() {
+
+		if ( ! render.profiler ) return;
+		const { labelPasses } = await import( '../packages/render/debug/FrameProfiler.ts' );
+		labelPasses( render.profiler, { scene: render.scene, waterScene: render.waterScene, rainScene: render.rainScene, pipeline: render.pipeline, sky: render.sky, rain: render.rain, sunShadow: render.sunShadow, refractedSun: render.refractedSun, fft: render.fft, stormSea: render.stormSea, groundBounce: render.groundBounce } );
+		// the app's own parts: the islanders' update draws their shadow
+		render.profiler.scope( island.characters, 'update', 'character shadow' );
+
+	},
+	async afterShared() {
+
+		if ( page.game ) await startFront( render, island, page );
+		// The falling leaves, which the warm-up ran before they existed, and their kernels are precompiled
+		// as latents of the opaque pass, so the view that first finds them builds no pipeline.
+		if ( island.fallingLeaves ) await render.latents.latent( 'opaque', [ island.fallingLeaves.mesh ], [ island.fallingLeaves.kernel, island.fallingLeaves.prewarm ] );
+
+	},
+	...islandLoop( () => render, page ),
+	jump: () => islandJump( render, island, page ),
+	handles: () => islandHandles( render, island, page ),
+} );
+addKeys( render, page );

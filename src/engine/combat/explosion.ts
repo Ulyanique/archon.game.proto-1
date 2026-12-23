@@ -3,6 +3,8 @@ import { bus } from '../../game/logic'
 import { audio } from '../audio'
 import { X, flashLight, makeNoise, sparks } from '../ctx'
 import { damagePlayer } from './damage'
+import { damagePropHealth } from '../interact/prop-parts/durability'
+import { breakProp } from './prop-break'
 import { _v, _w } from './resources'
 
 export function explode(pos: THREE.Vector3, radius: number, dmg: number, by: 'player' | 'enemy' | 'prop') {
@@ -50,6 +52,7 @@ export function explode(pos: THREE.Vector3, radius: number, dmg: number, by: 'pl
     pr.body.applyImpulse({ x: dir.x * pr.mass * 14 * f, y: dir.y * pr.mass * 14 * f, z: dir.z * pr.mass * 14 * f }, true)
     pr.moved = true
     if (pr.explosive && !pr.dead && pr.fuse === undefined && d > 0.5) pr.fuse = 0.12 + d * 0.05
+    if (damagePropHealth(pr, dmg * f)) breakProp(pr, pv, dir)
   }
   const P = X.player
   const pd = P.pos.distanceTo(pos)

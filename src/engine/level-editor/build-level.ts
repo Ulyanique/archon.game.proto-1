@@ -2,6 +2,10 @@ import * as THREE from 'three'
 import type { KitKind } from '../kit-contract'
 import type { Physics } from '../physics'
 import type { LevelBehavior, LevelDocument, LevelObject, LevelQuest, Vec3Tuple } from './document'
+import { wallColliderSections, wallEndpointExtensions, wallEndpointProfiles, wallOpeningDoorPlacement } from './wall'
+import { assertProceduralModelPatchCompatible, inspectProceduralModelPatch } from './source-patch'
+import { migrateProceduralModelPatch } from './source-patch-migrations'
+import { inspectProceduralModelSourceComponents } from './model-source'
 import { kitMesh } from '../assemblies/kit'
 import { barrelMesh } from '../models/props/barrel'
 import { crateMesh } from '../models/props/crate'
@@ -15,15 +19,26 @@ import { buggyModel } from '../vehicles/buggy/model'
 import { boatModel } from '../vehicles/boat/model'
 
 /** Create one independently selectable level object using a primitive or a procedural game assembly. */
-export function createLevelObjectVisual(object: LevelObject) {
+export function createLevelObjectVisual(object: LevelObject, editorPreview = false, wallExtensions = { start: 0, end: 0 }, wallJoinProfiles: { start?: [number, number]; end?: [number, number] } = {}) {
   let visual: THREE.Object3D
   if (object.assembly?.source) {
-    const source = object.assembly.source.id === 'vehicle:buggy' ? buggyModel() : boatModel()
+    const sourceId = object.assembly.source.id
+    const source = sourceId === 'vehicle:buggy' ? buggyModel() : boatModel()
+    let parts: LevelObject[]
+    try {
+      const manifest = inspectProceduralModelSourceComponents(sourceId, source.group.children.map((component) => component.name))
+      if (manifest.missing.length || manifest.unregistered.length || manifest.duplicate.length) {
+        throw new Error(`Procedural model source manifest mismatch for ${sourceId}: missing [${manifest.missing.join(', ')}], unregistered [${manifest.unregistered.join(', ')}], duplicate [${manifest.duplicate.join(', ')}]. Update the source revision and add an explicit patch migration.`)
+      }
+      const migrated = migrateProceduralModelPatch(sourceId, object.assembly.source.revision, object.assembly.parts)
+      parts = migrated.parts
+      assertProceduralModelPatchCompatible(inspectProceduralModelPatch(source.group, sourceId, parts, object.assembly.materials))
+    } catch (error) { source.dispose(); throw error }
     source.group.userData.levelEditorManaged = true
     source.group.userData.levelEditorDispose = source.dispose
-    for (const part of object.assembly.parts) {
+    for (const part of parts) {
       if (!part.runtimeComponent) { source.group.add(createLevelObjectVisual(part)); continue }
-      const component = source.group.getObjectByName(part.runtimeComponent)
+      const component = source.group.children.find((candidate) => candidate.name === part.runtimeComponent)
       if (!component) { source.dispose(); throw new Error(`Unknown ${object.assembly.source.id} model component: ${part.runtimeComponent}`) }
       component.position.set(...part.position)
       component.rotation.set(...part.rotation)
@@ -55,6 +70,91 @@ export function createLevelObjectVisual(object: LevelObject) {
       group.add(createLevelObjectVisual(resolvedPart))
     }
     visual = group
+  } else if (object.wall) {
+    const shape = new THREE.Shape()
+    const wallStart = -0.5 - (wallJoinProfiles.start ? 0 : wallExtensions.start) / object.scale[0]
+    const wallEnd = 0.5 + (wallJoinProfiles.end ? 0 : wallExtensions.end) / object.scale[0]
+    shape.moveTo(wallStart, -0.5); shape.lineTo(wallEnd, -0.5); shape.lineTo(wallEnd, 0.5); shape.lineTo(wallStart, 0.5); shape.closePath()
+    for (const opening of object.wall.openings) {
+      const left = -0.5 + opening.offset
+      const right = left + opening.width
+      const bottom = -0.5 + opening.sill
+      const top = bottom + opening.height
+      const hole = new THREE.Path()
+      hole.moveTo(left, bottom); hole.lineTo(left, top); hole.lineTo(right, top); hole.lineTo(right, bottom); hole.closePath()
+      shape.holes.push(hole)
+    }
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 1, steps: 1, bevelEnabled: false, curveSegments: 1 })
+    geometry.translate(0, 0, -0.5)
+    const position = geometry.getAttribute('position')
+    for (let index = 0; index < position.count; index++) {
+      const x = position.getX(index)
+      const z = position.getZ(index)
+      const depthWeight = z + 0.5
+      const startProfile = wallJoinProfiles.start
+      const endProfile = wallJoinProfiles.end
+      if (startProfile && Math.abs(x + 0.5) < 1e-6) position.setX(index, x + (startProfile[0] * (1 - depthWeight) + startProfile[1] * depthWeight) / object.scale[0])
+      else if (endProfile && Math.abs(x - 0.5) < 1e-6) position.setX(index, x + (endProfile[0] * (1 - depthWeight) + endProfile[1] * depthWeight) / object.scale[0])
+    }
+    if (wallJoinProfiles.start || wallJoinProfiles.end) {
+      position.needsUpdate = true
+      geometry.computeVertexNormals()
+      geometry.computeBoundingBox()
+      geometry.computeBoundingSphere()
+    }
+    geometry.userData.ownedAssemblyGeometry = true
+    const wallGroup = new THREE.Group()
+    wallGroup.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'level-editor:wall-with-openings', color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide })))
+    const glazedWindows = object.wall.openings.filter((opening) => opening.kind === 'window' && opening.window)
+    if (glazedWindows.length) {
+      const frameGeometry = new THREE.BoxGeometry(1, 1, 1); frameGeometry.userData.ownedAssemblyGeometry = true
+      const frameMaterial = new THREE.MeshStandardMaterial({ name: `level-editor:${object.id}:window-frame`, color: '#59636a', roughness: 0.48, metalness: 0.58 })
+      const frames = new THREE.InstancedMesh(frameGeometry, frameMaterial, glazedWindows.length * 8)
+      frames.name = `${object.id}:window-frames`
+      let frameIndex = 0
+      const matrix = new THREE.Matrix4()
+      const placeFrame = (x: number, y: number, z: number, width: number, height: number, depth: number) => {
+        matrix.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(width, height, depth))
+        frames.setMatrixAt(frameIndex++, matrix)
+      }
+      const glassGeometry = new THREE.BoxGeometry(1, 1, 1); glassGeometry.userData.ownedAssemblyGeometry = true
+      const glassMaterial = new THREE.MeshStandardMaterial({ name: `level-editor:${object.id}:window-glass`, color: '#8fa9b0', roughness: 0.16, metalness: 0.06, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })
+      const glass = new THREE.InstancedMesh(glassGeometry, glassMaterial, glazedWindows.length)
+      glass.name = `${object.id}:window-panes`; glass.renderOrder = 2
+      for (let index = 0; index < glazedWindows.length; index++) {
+        const opening = glazedWindows[index]
+        const left = -0.5 + opening.offset
+        const right = left + opening.width
+        const bottom = -0.5 + opening.sill
+        const top = bottom + opening.height
+        const centerX = (left + right) / 2
+        const centerY = (bottom + top) / 2
+        const frameX = Math.min(0.015, opening.width * 0.08)
+        const frameY = Math.min(0.015, opening.height * 0.08)
+        const frameDepth = 0.12
+        for (const z of [-0.36, 0.36]) {
+          placeFrame(left + frameX / 2, centerY, z, frameX, opening.height, frameDepth)
+          placeFrame(right - frameX / 2, centerY, z, frameX, opening.height, frameDepth)
+          placeFrame(centerX, bottom + frameY / 2, z, opening.width, frameY, frameDepth)
+          placeFrame(centerX, top - frameY / 2, z, opening.width, frameY, frameDepth)
+        }
+        matrix.compose(new THREE.Vector3(centerX, centerY, 0), new THREE.Quaternion(), new THREE.Vector3(opening.width - frameX * 2, opening.height - frameY * 2, 0.14))
+        glass.setMatrixAt(index, matrix)
+      }
+      frames.instanceMatrix.needsUpdate = true; glass.instanceMatrix.needsUpdate = true
+      frames.renderOrder = 1
+      wallGroup.add(frames, glass)
+    }
+    if (editorPreview) for (const opening of object.wall.openings) {
+      if (!opening.door) continue
+      const leafGeometry = new THREE.BoxGeometry(opening.width * 0.92, opening.height * 0.98, 0.12)
+      leafGeometry.userData.ownedAssemblyGeometry = true
+      const leaf = new THREE.Mesh(leafGeometry, new THREE.MeshStandardMaterial({ name: `level-editor:${object.id}:${opening.id}:door-preview`, color: '#626d73', roughness: 0.58, metalness: 0.42 }))
+      leaf.name = `${opening.id}:door-preview`
+      leaf.position.set(-0.5 + opening.offset + opening.width / 2, -0.5 + opening.sill + opening.height / 2, 0.28)
+      wallGroup.add(leaf)
+    }
+    visual = wallGroup
   } else if (object.model === 'box') {
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     geometry.userData.ownedAssemblyGeometry = true
@@ -116,7 +216,9 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     if (object.behavior) continue // Native actors and interactives spawn through their gameplay systems.
     const sharedMaterial = object.materialId ? document.materials?.find((material) => material.id === object.materialId) : undefined
     const renderedObject = sharedMaterial ? { ...object, color: sharedMaterial.color, roughness: sharedMaterial.roughness, metalness: sharedMaterial.metalness } : object
-    root.add(createLevelObjectVisual(renderedObject))
+    const extensions = object.wall ? wallEndpointExtensions(object, document.objects) : { start: 0, end: 0 }
+    const joinProfiles = object.wall ? wallEndpointProfiles(object, document.objects) : {}
+    root.add(createLevelObjectVisual(renderedObject, false, extensions, joinProfiles))
   }
   scene.add(root)
   root.updateMatrixWorld(true)
@@ -129,7 +231,52 @@ export function buildLevelScene(document: LevelDocument, scene: THREE.Scene, phy
     const center = bounds.getCenter(new THREE.Vector3())
     const size = bounds.getSize(new THREE.Vector3())
     if (size.x < 0.02 || size.y < 0.02 || size.z < 0.02) continue
-    colliders.push(physics.staticBox(center.x, center.y, center.z, size.x / 2, size.y / 2, size.z / 2, 0, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+    if (authored?.wall) {
+      const yaw = authored.rotation[1]
+      const cosine = Math.cos(yaw)
+      const sine = Math.sin(yaw)
+      const extensions = wallEndpointExtensions(authored, document.objects)
+      const joinProfiles = wallEndpointProfiles(authored, document.objects)
+      if (joinProfiles.start || joinProfiles.end) {
+        const wallVisual = object.getObjectByName(`${authored.id}:model`)
+        const wallMeshes: THREE.Mesh[] = []
+        wallVisual?.traverse((node) => { if (node instanceof THREE.Mesh) wallMeshes.push(node) })
+        const wallMesh = wallMeshes[0]
+        if (wallMesh) {
+          const geometry = wallMesh.geometry
+          const position = geometry.getAttribute('position')
+          const vertices = new Float32Array(position.count * 3)
+          const worldPoint = new THREE.Vector3()
+          for (let index = 0; index < position.count; index++) {
+            worldPoint.fromBufferAttribute(position, index).applyMatrix4(wallMesh.matrixWorld)
+            vertices[index * 3] = worldPoint.x; vertices[index * 3 + 1] = worldPoint.y; vertices[index * 3 + 2] = worldPoint.z
+          }
+          const sourceIndices = geometry.index?.array
+          const indices = sourceIndices ? Uint32Array.from(sourceIndices) : Uint32Array.from({ length: position.count }, (_, index) => index)
+          colliders.push(physics.staticTrimesh(vertices, indices, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+          const glazing = wallColliderSections(authored.scale, authored.wall.openings)
+            .filter((section) => section.halfZ < authored.scale[2] / 2 - 1e-6)
+          for (const section of glazing) {
+            const x = authored.position[0] + cosine * section.centerX
+            const y = authored.position[1] + section.centerY
+            const z = authored.position[2] - sine * section.centerX
+            colliders.push(physics.staticBox(x, y, z, section.halfX, section.halfY, section.halfZ, yaw, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+          }
+          continue
+        }
+      }
+      for (const section of wallColliderSections(authored.scale, authored.wall.openings, extensions.start, extensions.end)) {
+        const x = authored.position[0] + cosine * section.centerX
+        const y = authored.position[1] + section.centerY
+        const z = authored.position[2] - sine * section.centerX
+        colliders.push(physics.staticBox(x, y, z, section.halfX, section.halfY, section.halfZ, yaw, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+      }
+    } else if (authored?.model === 'box' && !authored.assembly) {
+      // Authoring boxes have a known local cuboid; keep collider rotation aligned with the mesh instead of using its looser world AABB.
+      colliders.push(physics.staticBox(authored.position[0], authored.position[1], authored.position[2], Math.abs(authored.scale[0]) / 2, Math.abs(authored.scale[1]) / 2, Math.abs(authored.scale[2]) / 2, authored.rotation[1], { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+    } else {
+      colliders.push(physics.staticBox(center.x, center.y, center.z, size.x / 2, size.y / 2, size.z / 2, 0, { kind: 'static', surface: 'concrete', ref: object.userData.levelObjectId }))
+    }
   }
   return { root, colliders }
 }
@@ -192,6 +339,19 @@ export function spawnLevelBehaviors(document: LevelDocument, chunkKey = `editor-
         actors.push(actor)
       }
     } else spawnSpec(spec, chunkKey)
+  }
+  for (const wall of document.objects) {
+    if (!wall.wall) continue
+    for (const opening of wall.wall.openings) {
+      if (!opening.door) continue
+      const placement = wallOpeningDoorPlacement(wall.position, wall.rotation, wall.scale, opening)
+      spawnSpec({
+        id: `${chunkKey}:${wall.id}:${opening.id}:door`, k: 'door',
+        x: placement.position[0], y: placement.position[1], z: placement.position[2], ry: placement.yaw,
+        w: placement.width, h: placement.height, mode: 'hinge', variant: 'human', swing: 1, defaultOpen: false,
+        name: `${wall.name} · дверь`,
+      }, chunkKey)
+    }
   }
   return { chunkKey, actors, triggers }
 }

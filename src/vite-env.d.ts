@@ -1,0 +1,1 @@
+declare const __ARCHON_EDITOR_AVAILABLE__: boolean

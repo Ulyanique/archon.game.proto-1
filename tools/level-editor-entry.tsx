@@ -5,6 +5,8 @@ import './level-editor-blueprint.css'
 import './level-editor-ui.css'
 import './level-editor-docking.css'
 import './level-editor-monochrome.css'
+import './level-editor-content-browser.css'
+import './level-editor-recovery.css'
 import './level-editor-hierarchy.css'
 
 const root = document.getElementById('root')

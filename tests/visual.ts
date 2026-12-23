@@ -7,7 +7,9 @@ import { chunkSpecs } from '../src/engine/sites'
 import { Engine } from '../src/engine/engine'
 import { X } from '../src/engine/ctx'
 import { G } from '../src/game/store'
-import { weaponModel, furnitureMesh, disposeWeaponModel } from '../src/engine/models'
+import { weaponModel, furnitureMesh, disposeWeaponModel, barrelMesh } from '../src/engine/models'
+import { addWeaponWear } from '../src/engine/models/weapons/wear'
+import { buildRock, rockBedOffset } from '../src/engine/world/chunk-build/rock'
 import { WEAPONS } from '../src/game/data'
 
 let fails = 0
@@ -31,6 +33,24 @@ const starNight = (atmo.stars.material as THREE.PointsMaterial).opacity
 ok(starDay < 0.02, 'звёзды не видны в полдень', starDay.toFixed(3))
 ok(starNight > 0.3, 'звёзды видны ночью', starNight.toFixed(3))
 
+// Процедурный шторм согласованно меняет небо, облака и прямой солнечный свет.
+atmo.storm = 0
+atmo.update(new THREE.Vector3(), 12, 0, 1)
+const clearSun = atmo.sun.intensity
+const clearTop = atmo.uniforms.top.value.clone()
+const clearCloud = (atmo.clouds.material as THREE.MeshBasicMaterial).color.clone()
+const clearCloudOpacity = (atmo.clouds.material as THREE.MeshBasicMaterial).opacity
+atmo.storm = 0.8
+atmo.update(new THREE.Vector3(), 12, 0, 1)
+const stormCloud = (atmo.clouds.material as THREE.MeshBasicMaterial).color
+ok(atmo.sun.intensity < clearSun, 'шторм смягчает прямой солнечный свет')
+const colorDistance = (a: THREE.Color, b: THREE.Color) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b)
+ok(colorDistance(atmo.uniforms.top.value, clearTop) > 0.05, 'шторм меняет цвет неба')
+ok(colorDistance(stormCloud, clearCloud) > 0.05, 'штормовые облака приобретают стальной оттенок')
+ok((atmo.clouds.material as THREE.MeshBasicMaterial).opacity > clearCloudOpacity, 'шторм уплотняет слой облаков')
+atmo.storm = 0
+atmo.update(new THREE.Vector3(), 12, 0, 1)
+
 // отражённый свет: стены не должны оставаться без заполнения
 const dayAmb = (() => { atmo.update(new THREE.Vector3(), 12, 0, 1); return atmo.amb.intensity })()
 const nightAmb = (() => { atmo.update(new THREE.Vector3(), 1, 0, 1); return atmo.amb.intensity })()
@@ -46,7 +66,39 @@ ok(atmo.dome.position.distanceTo(cam) < 0.001, 'купол неба следуе
 ok(Math.abs(atmo.clouds.position.x - cam.x) < 0.001 && atmo.clouds.position.y > cam.y, 'облачный слой над камерой')
 ok(Number.isFinite(atmo.clouds.rotation.z), 'облака вращаются без NaN')
 
+// Малые скалы получают мягкие волнистые осадочные уступы без изменения коллизии.
+const bedProfile = Array.from({ length: 17 }, (_, i) => rockBedOffset(0.2, -0.9 + i * 0.1125, -0.4, 0.37))
+ok(Math.max(...bedProfile) - Math.min(...bedProfile) > 0.06, 'скальные слои дают несколько мягких уступов по высоте')
+ok(rockBedOffset(0.2, 0.3, -0.4, 0.37) === rockBedOffset(0.2, 0.3, -0.4, 0.37), 'профиль слоёв детерминирован')
+const buildVisualRock = (seed: number) => {
+  let geometry!: THREE.BufferGeometry
+  buildRock({ s: { seed, r: 2, sq: 0.9, y: 3 }, lx: 0, lz: 0, push: (_material: string, geo: THREE.BufferGeometry) => (geometry = geo) } as any)
+  return geometry
+}
+const rockA = buildVisualRock(0.37), rockB = buildVisualRock(0.37), rockOtherSeed = buildVisualRock(0.61)
+ok(rockA.attributes.position.array.every(Number.isFinite), 'геометрия полосатой скалы остаётся конечной')
+ok(rockA.attributes.position.array.every((value, i) => value === rockB.attributes.position.array[i]), 'одинаковый seed строит одинаковую скалу')
+ok(rockA.attributes.position.array.some((value, i) => value !== rockOtherSeed.attributes.position.array[i]), 'разные seed дают разные очертания скал')
+const rockUv = rockA.attributes.uv, rockV = Array.from({ length: rockUv.count }, (_, i) => rockUv.getY(i))
+let worstUvSpan = 0
+for (let i = 0; i < rockUv.count; i += 3) {
+  const us = [rockUv.getX(i), rockUv.getX(i + 1), rockUv.getX(i + 2)]
+  worstUvSpan = Math.max(worstUvSpan, Math.max(...us) - Math.min(...us))
+}
+ok(worstUvSpan < 0.6, 'цилиндрическая развертка не растягивается на шве')
+ok(Math.min(...rockV) >= 0 && Math.max(...rockV) <= 0.21, 'UV скалы сохраняют укладку слоёв от основания к вершине')
+rockA.dispose(); rockB.dispose(); rockOtherSeed.dispose()
+
 // ── 2. Оружие: отдельный слой, руки на месте ──────────────────────────────
+const wearSteel = new THREE.MeshStandardMaterial({ color: '#4a5054' })
+const wearParts: THREE.Mesh[] = []
+addWeaponWear(WEAPONS.w_rifle, wearSteel, (mesh) => (wearParts.push(mesh), mesh))
+ok(wearParts.length === 4 && wearParts.every((part) => part.material === wearSteel && part.userData.weaponWear), 'износ оружия — четыре стальные отметины, не отдельный материал')
+const energyWear: THREE.Mesh[] = []
+addWeaponWear(WEAPONS.w_plasma, wearSteel, (mesh) => (energyWear.push(mesh), mesh))
+ok(energyWear.length === 0, 'чистая плазменная модель не получает потёртости')
+const rustyBarrel = barrelMesh('rust'), rustyBarrelMaterial = rustyBarrel.material as THREE.MeshStandardMaterial
+ok(!!rustyBarrelMaterial.map && rustyBarrelMaterial.roughness >= 0.8, 'ржавая бочка использует зернистую коррозионную фактуру')
 for (const w of [WEAPONS.w_pistol, WEAPONS.w_shotgun, WEAPONS.w_smg, WEAPONS.w_rifle]) {
   if (!w) continue
   const { group, muzzle, hands } = weaponModel(w)

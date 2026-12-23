@@ -14,6 +14,11 @@ const render = async (ready: boolean) => {
 const key = async (key: string, code = '') => {
   await act(async () => { window.dispatchEvent(new window.KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 10)) })
 }
+const waitFor = async (predicate: () => boolean, message: string) => {
+  const deadline = Date.now() + 2_000
+  while (!predicate() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10))
+  assert.ok(predicate(), message)
+}
 const button = (text: string) => [...node.querySelectorAll<HTMLButtonElement>('nav button')].find((b) => b.textContent?.includes(text))!
 const calls: string[] = []
 const startedCharacters: import('../src/game/rules').Character[] = []
@@ -47,8 +52,8 @@ try {
   await key('Home'); await key('Enter')
   // Enter на сфокусированной кнопке исполняется браузером, не второй раз общим слушателем.
   assert.equal(node.querySelector('[role="dialog"]'), null)
-  await act(async () => { button('Новая игра').click() })
-  assert.equal(startedCharacters.length, 1, 'первая кнопка сразу запускает новую игру')
+  await act(async () => { button('Новая игра').click(); await waitFor(() => startedCharacters.length === 1, 'button action after loading transition') })
+  assert.equal(startedCharacters.length, 1, 'первая кнопка запускает новую игру после показа loading transition')
   assert.equal(startedCharacters[0].archetype, 'fighter', 'новая игра использует стандартный боевой профиль')
   assert.equal(startedCharacters[0].background, 'courier')
   assert.equal(startedCharacters[0].level, 1)
@@ -56,7 +61,8 @@ try {
   assert.equal(node.querySelector('[role="dialog"]'), null, 'выбор персонажа не показывается перед стартом')
   assert.equal(node.querySelectorAll('nav[aria-label="Главное меню"] button').length, 6)
   await key('n', 'KeyN')
-  assert.equal(startedCharacters.length, 2, 'горячая клавиша новой игры также запускает стандартного персонажа')
+  await act(async () => { await waitFor(() => startedCharacters.length === 2, 'keyboard action after loading transition') })
+  assert.equal(startedCharacters.length, 2, 'горячая клавиша новой игры также запускает стандартного персонажа после loading transition')
   await key('h', 'KeyH')
   assert.equal(node.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Управление')
   assert.ok(node.querySelector('[role="dialog"]')?.textContent?.includes('WASD'))
@@ -95,6 +101,7 @@ try {
   await render(true)
   assert.ok(button('Продолжить').textContent?.includes('Новый маршрут'))
   await key('с', 'KeyC') // Физическая клавиша работает и при русской раскладке.
+  await act(async () => { await waitFor(() => calls.length === 1, 'continue action after loading transition') })
   assert.deepEqual(calls, ['slot1'])
   await key('l', 'KeyL')
   assert.equal(node.querySelector('[role="dialog"]')?.getAttribute('aria-label'), 'Загрузка')

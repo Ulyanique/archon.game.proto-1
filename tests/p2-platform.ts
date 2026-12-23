@@ -6,7 +6,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { deleteSave, listSaves, readSave, writeSave } from '../src/engine/saves'
-import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/storage'
+import { fnv } from '../src/engine/saves/checksum'
+import { rawGet, rawPut, resetDbConnection, SaveQuotaError } from '../src/engine/saves/storage'
 
 // ───────────────────────── 1. IndexedDB: одно соединение, _bak, deleteSave и QuotaExceededError ─────────────────────────
 {
@@ -17,6 +18,7 @@ import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/s
   let openCalls = 0
   let failAllQuotas = false
   let failIfBackupPresent = false
+  let abortWrites = false
   const idbStore = new Map<string, any>()
   let lastDb: any = null
 
@@ -47,17 +49,27 @@ import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/s
           close() {},
           transaction(_st: string, _mode?: string) {
             const tx: any = { oncomplete: null, onerror: null, onabort: null, error: null }
+            let wrote = false
             tx.objectStore = () => ({
               get(key: string) {
                 const q: any = { result: undefined, onsuccess: null, onerror: null }
                 queueMicrotask(() => {
                   q.result = idbStore.get(key)
                   q.onsuccess?.()
+                  if (!wrote) tx.oncomplete?.()
                 })
                 return q
               },
               put(rec: any) {
+                wrote = true
                 queueMicrotask(() => {
+                  if (abortWrites) {
+                    const err: any = new Error('Injected IndexedDB transaction abort')
+                    err.name = 'AbortError'
+                    tx.error = err
+                    tx.onabort?.()
+                    return
+                  }
                   if (failAllQuotas || (failIfBackupPresent && idbStore.has(rec.slot + '_bak'))) {
                     const err: any = new Error('QuotaExceededError')
                     err.name = 'QuotaExceededError'
@@ -120,6 +132,76 @@ import { rawGet, resetDbConnection, SaveQuotaError } from '../src/engine/saves/s
     lastDb.onclose?.()
     await writeSave('auto', { character: { level: 1 }, hp: 80 }, 'Авто')
     assert.equal(openCalls, 2, 'После onclose соединение прозрачно переоткрывается')
+
+    // Прерывание IDB-транзакции должно переключить запись на localStorage, а чтение — увидеть свежий fallback.
+    const realNow = Date.now
+    let stamp = realNow()
+    Date.now = () => ++stamp
+    try {
+      await writeSave('recovery', { character: { level: 2 }, hp: 41 }, 'До сбоя транзакции')
+      abortWrites = true
+      await writeSave('recovery', { character: { level: 3 }, hp: 99 }, 'После аварийного abort')
+    } finally {
+      abortWrites = false
+      Date.now = realNow
+    }
+    const recoveredAfterAbort = await readSave('recovery')
+    assert.equal(recoveredAfterAbort?.data.hp, 99, 'новая localStorage-запись должна побеждать устаревшую IDB primary после abort')
+    const corruptFallback = JSON.parse(lsMap.get('archon.save.recovery')!)
+    corruptFallback.sum = 'corrupted-fallback'
+    lsMap.set('archon.save.recovery', JSON.stringify(corruptFallback))
+    assert.equal((await readSave('recovery'))?.data.hp, 41, 'повреждённый localStorage fallback не должен затмить целую IDB запись')
+
+    // Более старое и timestamp-colliding IDB writes cannot replace the intact current record.
+    const raceRecord = (ts: number, hp: number, label: string) => {
+      const json = JSON.stringify({ v: 2, character: { level: 1 }, hp })
+      return { slot: 'race', json, sum: fnv(json), ts, label, level: 1 }
+    }
+    await rawPut(raceRecord(20_000, 200, 'fresh writer'))
+    await rawPut(raceRecord(10_000, 100, 'delayed stale writer'))
+    await rawPut(raceRecord(20_000, 300, 'same timestamp writer'))
+    const raceWinner = await rawGet('race')
+    assert.equal(JSON.parse(raceWinner.json).hp, 200, 'older/equal timestamp writes must not replace the first intact IDB checkpoint')
+
+    // A fresh tab or a rolled-back system clock must still advance beyond the persisted slot timestamp.
+    const clockSlot = 'clock-rollback'
+    const clockFuture = Date.now() + 60 * 60 * 1000
+    const clockJson = JSON.stringify({ v: 2, character: { level: 1 }, hp: 400 })
+    await rawPut({ slot: clockSlot, json: clockJson, sum: fnv(clockJson), ts: clockFuture, label: 'future checkpoint', level: 1 })
+    const currentNow = Date.now
+    Date.now = () => 10
+    try {
+      await writeSave(clockSlot, { character: { level: 2 }, hp: 401 }, 'save after system clock rollback')
+    } finally {
+      Date.now = currentNow
+    }
+    const clockWinner = await rawGet(clockSlot)
+    assert.equal(JSON.parse(clockWinner.json).hp, 401, 'writeSave should not silently retain old data after a clock rollback')
+    assert.ok(clockWinner.ts > clockFuture, 'new save timestamp should advance beyond the persisted checkpoint')
+    await deleteSave(clockSlot)
+
+    // With IDB absent, simultaneous same-tab saves use monotonic timestamps and retain the newest localStorage record.
+    const idb = g.indexedDB
+    const previousNow = Date.now
+    const sameNow = Date.now()
+    g.indexedDB = undefined
+    resetDbConnection()
+    Date.now = () => sameNow
+    let fallbackOnlyHp: number | undefined
+    try {
+      await Promise.all([
+        writeSave('fallback-race', { character: { level: 2 }, hp: 301 }, 'local fallback writer A'),
+        writeSave('fallback-race', { character: { level: 3 }, hp: 302 }, 'local fallback writer B'),
+      ])
+      fallbackOnlyHp = (await readSave('fallback-race'))?.data.hp
+    } finally {
+      Date.now = previousNow
+      await deleteSave('fallback-race')
+      g.indexedDB = idb
+      resetDbConnection()
+    }
+    assert.equal(fallbackOnlyHp, 302, 'monotonic timestamps should retain the newest fallback-only write')
+    assert.equal(await readSave('fallback-race'), null, 'fallback-only QA slot should be cleaned up')
 
     // Полное исчерпание квоты выбрасывает SaveQuotaError, а не проглатывается молча
     failAllQuotas = true

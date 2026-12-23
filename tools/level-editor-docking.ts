@@ -104,7 +104,10 @@ export function setupLevelEditorDocking(workspace: HTMLElement, viewport: HTMLEl
   const dockRoot = document.createElement('div')
   dockRoot.className = 'dock-root'
   dockRoot.setAttribute('aria-label', 'Компоновка рабочих панелей')
-  workspace.insertBefore(dockRoot, viewport)
+  let viewportAnchor: HTMLElement | null = viewport
+  while (viewportAnchor?.parentElement && viewportAnchor.parentElement !== workspace) viewportAnchor = viewportAnchor.parentElement
+  if (viewportAnchor?.parentElement !== workspace) viewportAnchor = null
+  workspace.insertBefore(dockRoot, viewportAnchor)
   const dropPreview = document.createElement('div')
   dropPreview.className = 'dock-drop-preview'
   dropPreview.hidden = true

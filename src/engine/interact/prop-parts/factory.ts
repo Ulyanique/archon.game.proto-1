@@ -4,6 +4,7 @@ import { X } from '../../ctx'
 import { barrelMesh, crateMesh, pickupMesh, std } from '../../models'
 import { hash2 } from '../../noise'
 import { RAPIER } from '../../physics'
+import { crateDurability } from './durability'
 
 export function spawnProp(
   id: string,
@@ -26,8 +27,12 @@ export function spawnProp(
   let desc: RAPIER.ColliderDesc,
     mesh: THREE.Object3D,
     explosive = false,
+    destructible = false,
     hp = 9999
   if (type === 'crate') {
+    const crateHp = crateDurability(kind, size)
+    destructible = crateHp !== null
+    if (crateHp !== null) hp = crateHp
     desc = RAPIER.ColliderDesc.cuboid(0.5 * size, 0.5 * size, 0.5 * size).setDensity(110)
     mesh = crateMesh(size, kind)
     // A spawned physical crate owns its outer boxGeo. Cached routine-cargo
@@ -60,6 +65,7 @@ export function spawnProp(
     col,
     mass: rb.mass(),
     hp,
+    destructible,
     chunk: key,
     explosive,
     born: X.now,

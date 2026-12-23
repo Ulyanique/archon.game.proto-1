@@ -3,6 +3,7 @@ import { audio } from '../../audio'
 import { damagePlayer } from '../../combat'
 import { X } from '../../ctx'
 import { down } from '../input'
+import { advanceJumpAssist } from './jump-assist'
 
 import type { movementIntent } from './intent'
 
@@ -28,9 +29,10 @@ export function integrateVelocity(P: typeof X.player, s: ReturnType<typeof G>, d
     }
     P.fallV = 0
   }
-  if (P.grounded && !blocked && (down('jump') || pad.jump) && s.stamina > 8) {
+  const jumpRequested = !blocked && (down('jump') || pad.jump)
+  if (advanceJumpAssist(P, P.grounded, jumpRequested, dt, s.stamina > 8)) {
     P.vel.y = 5.3
-    s.stamina > 0 && useGame.setState({ stamina: s.stamina - 8 })
+    useGame.setState({ stamina: s.stamina - 8 })
     P.grounded = false
   }
   if (!P.grounded) {

@@ -1,0 +1,19 @@
+/* Roomier searchable asset cards with a compact list alternative. */
+.asset-browser-toolbar{grid-template-columns:minmax(90px,1fr) minmax(104px,130px) 30px auto}
+.asset-browser-toolbar #asset-view-toggle{width:30px;padding-inline:0;font-size:15px}
+.asset-browser-grid{grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:6px;padding:2px}
+.asset-card{grid-template-columns:34px minmax(0,1fr);grid-template-rows:minmax(34px,auto);align-items:center;gap:0 8px;min-height:56px;padding:6px 8px;white-space:normal}
+.asset-icon{grid-row:auto;width:32px;height:34px;border:1px solid #454545;border-radius:3px;background:#242424;font-size:17px}
+.asset-details{display:grid;min-width:0;gap:3px}
+.asset-name{font-size:11px;font-weight:550;line-height:1.2}
+.asset-meta{overflow:hidden;color:#929292;font-size:9px;line-height:1.1;text-overflow:ellipsis;white-space:nowrap}
+.asset-card.selected .asset-meta{color:#bcbcbc}
+.asset-browser-grid[data-view="list"]{grid-template-columns:1fr;gap:3px}
+.asset-browser-grid[data-view="list"] .asset-card{grid-template-columns:25px minmax(0,1fr);grid-template-rows:1fr;min-height:34px;padding:3px 6px}
+.asset-browser-grid[data-view="list"] .asset-icon{width:22px;height:24px;font-size:13px}
+.asset-browser-grid[data-view="list"] .asset-details{grid-template-columns:minmax(0,1fr) minmax(70px,auto);align-items:center;gap:8px}
+.asset-browser-grid[data-view="list"] .asset-name{font-size:10px}
+.asset-browser-grid[data-view="list"] .asset-meta{text-align:right}
+#asset-view-toggle[aria-pressed="true"]{border-color:#747474;background:#303030}
+@media(max-width:1000px){.asset-browser-toolbar{grid-template-columns:minmax(65px,1fr) minmax(84px,112px) 28px auto}.asset-browser-grid{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}.asset-card{grid-template-columns:28px minmax(0,1fr);gap:0 6px}.asset-icon{width:27px;height:30px}}
+@media(max-width:760px){.asset-browser-toolbar{grid-template-columns:minmax(55px,1fr) 92px 27px auto;gap:3px}.asset-browser-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}}

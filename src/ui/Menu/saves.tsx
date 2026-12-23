@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { engine } from '../../engine/engine'
 import { deleteSave, listSaves, type SaveMeta } from '../../engine/saves'
+import { useGame } from '../../game/store'
 import { Title } from '../kit'
 
 export function SavesPane({ pause }: { pause?: boolean }) {
   const [saves, setSaves] = useState<SaveMeta[]>([])
   const [busy, setBusy] = useState(false)
+  const bunkerMode = useGame((s) => s.flags.bunker_mode === true)
   const refresh = () => listSaves().then(setSaves)
   useEffect(() => {
     refresh()
@@ -15,6 +17,17 @@ export function SavesPane({ pause }: { pause?: boolean }) {
   return (
     <div className="max-w-3xl">
       <Title>Сохранения · IndexedDB · резервные копии · контрольные суммы</Title>
+      {bunkerMode && (
+        <div className="flex items-center gap-4 border border-amber-700/40 bg-amber-950/20 p-3 mb-4">
+          <div className="flex-1">
+            <div className="text-sm text-amber-200">Выход из стартового бункера</div>
+            <div className="text-xs text-stone-400 mt-1">Перейти на поверхность к южным воротам Приёмной-9. Персонаж и инвентарь сохранятся.</div>
+          </div>
+          <button className="btn good" onClick={() => engine.exitBunkerToSurface()}>
+            Выйти на поверхность
+          </button>
+        </div>
+      )}
       {['auto', ...slots].map((slot) => {
         const m = saves.find((x) => x.slot === slot)
         return (

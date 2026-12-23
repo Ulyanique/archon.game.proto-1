@@ -1,0 +1,604 @@
+// The island's stages: the island built a stage at a time on the render pipeline's stages.
+//
+// The island's stages: the island built a stage at a time on the render pipeline's stages
+// (RenderStages.ts), in the order the entry (main.ts) calls them. Each stage puts what it builds on
+// the one IslandParts object: the island's camera, the islanders' trail and shadow, the ground's
+// scans, the world's data and land, its meshes, its debug views and the vegetation. The rules of
+// RenderStages.ts hold here too: the statements' order affects the rendered image, and a stage
+// that ends in a wait returns its promise to the entry.
+// - The island's part of a frame is a set of stages too (`createIslandFrame`): the camera, the
+//   night's share of its glow, the sward's tint, its creatures and falling leaves, its
+//   islander and the trail. The app's tick calls each between the render pipeline's frame stages
+//   (RenderStages.ts `FrameStages`) where the statement stood, and their order affects the
+//   rendered image.
+// - The vegetation's stage registers every plant kind, then hands the registry to the render
+//   pipeline's `placeVegetation`, which closes it: a kind is registered before that call or not at
+//   all.
+// - The app's camera views (app/CameraViews.ts) need the document, so the app builds the island
+//   view's framing (`IslandFraming`) and hands it to the stages that frame the land
+//   (`createVegetation`, `createIslandFrame`).
+import { WIND_VIEW, shared, testSources, debugFlags, TEST_MODE, createDisplacementField, displacementField, Vegetation, defaultPlant, placeVegetation, vegetationCasters, bakeRainCollision, duskForce, nightGlowShare, type RenderParts, type SurfCoast } from '../render/index.ts';
+import type { SettingsQuery } from '../render/setup.ts';
+import { settings as params } from './IslandSettings.ts';
+import * as THREE from 'three/webgpu';
+import { FreeCameraControls } from './camera/FreeCameraControls.ts';
+import { IslandCameraControls } from './camera/IslandCameraControls.ts';
+import { IslandTurn, landOutline } from './camera/IslandFraming.ts';
+import { FallingLeaves } from './world/FallingLeaves.ts';
+import { SeaLife, seaLifeLights } from './life/SeaLife.ts';
+import { FloorLife } from './life/FloorLife.ts';
+import { SeaHabitat } from './life/SeaHabitat.ts';
+import { ReefMap } from './life/ReefMap.ts';
+import { bakeGroundTextures } from './materials/GroundTextures.ts';
+import { setSoilLevels, setSoilShore } from './materials/Soil.ts';
+import type { LandOptions } from './world/WorldStart.ts';
+import type { WorldSize } from './world/IslandShape.ts';
+import { buildWorldMeshes } from './world/World.ts';
+import type { WorldData } from './world/types.ts';
+import { WorldFields } from './world/WorldFields.ts';
+import { worldProgress, landFraming, plantsOn } from './world/WorldStart.ts';
+import { buildChunkBorders } from './debug/ChunkBorders.ts';
+import { buildWindArrows } from './debug/WindArrows.ts';
+import { buildGrass, plantGrass, grassKind } from './world/Grass.ts';
+import { buildYunpeng, yunpengKind, yunpengLights, setYunpengNight } from './world/Yunpeng.ts';
+import { landBounds, LAND_REACH } from './world/WorldShapes.ts';
+import { bankShares, sampleField, surfaceHeights } from './world/ChunkMerge.ts';
+import { beachShare, BEACH_FACE } from './world/Terrain.ts';
+import { LAND, LandLattice } from './world/LandLattice.ts';
+import { walkPoints } from './world/WalkPath.ts';
+import { buildBamboo, bambooKinds } from './world/Bamboo.ts';
+import { loadBambooLook, setPlants } from './world/BambooGroves.ts';
+import { singleLeaf, leafAtlas as bambooAtlas } from './world/BambooMaterials.ts';
+import { loadVillager, type Villagers } from './characters/Villagers.ts';
+import { Trample } from './world/Trample.ts';
+import { PROPORTION_NAMES, type ProportionName, PROPORTIONS } from './characters/Proportions.ts';
+import { type Body, parseBodies } from './characters/Ages.ts';
+import { CharacterShadow } from './characters/CharacterShadow.ts';
+import { registerIslandClasses } from './world/IslandClasses.ts';
+import { HANMING, HANMING_LOOKS } from './characters/looks.ts';
+import type { GroundTextures } from './materials/GroundTextures.ts';
+import type { LoadedWorld } from './world/WorldChunks.ts';
+import type { Bounds } from '../render/data.ts';
+import type { WorldMeshes } from './world/World.ts';
+import type { Yunpeng } from './world/Yunpeng.ts';
+import type { Bamboo } from './world/Bamboo.ts';
+import type { Look } from './characters/looks.ts';
+import type { Villager } from './characters/Villagers.ts';
+import { updateSwardTint } from './materials/SwardTint.ts';
+import type { TrampleWalker } from './world/Trample.ts';
+
+export interface IslandParts {
+	target: THREE.Vector3;
+	controls: IslandCameraControls;
+	initialCameraPosition: THREE.Vector3;
+	initialCameraQuaternion: THREE.Quaternion;
+	initialCameraTarget: THREE.Vector3;
+	islandTurn: IslandTurn;
+	islandTurned: number;
+	islandZoom: number;
+	initialCameraFov: number;
+	orbitMaxPolar: number;
+	orbitMinDistance: number;
+	freeControls: FreeCameraControls;
+	trample: Trample;
+	characterShadow: CharacterShadow;
+	textures: GroundTextures;
+	fallingLeaves: FallingLeaves | null;
+	worldCache: LoadedWorld;
+	data: WorldData;
+	land: LandLattice;
+	landBox: Bounds;
+	landScale: number;
+	onLand: ReturnType<typeof landFraming>[ 'onLand' ];
+	outline: number[];
+	landInfo: { seed: number; size: WorldSize; candidate: number; bounds: Bounds; centroid: { x: number; z: number }; scale: number; target: number[] };
+	fields: WorldFields;
+	walk: [ number, number ][];
+	world: WorldMeshes;
+	chunkView: { borders: boolean; lines: THREE.LineSegments | null };
+	showChunkBorders: ( on: boolean ) => void;
+	grass: THREE.Group;
+	yunpeng: Yunpeng;
+	/** the sea's creatures round the island (life/SeaLife.ts) */
+	seaLife: SeaLife;
+	/** the sea floor's meadows and reef (life/FloorLife.ts) */
+	floorLife: FloorLife;
+	bamboo: Bamboo;
+	heldOpaque: THREE.Box3[];
+	SCENE_LOOK: Look;
+	GAME_LOOKS: readonly Look[];
+	islanderBuild: { proportions: ProportionName };
+	sceneBody: Body;
+	buildIslander: ( name: ProportionName ) => Promise<Villager>;
+	compileDraws: ( objects: THREE.Object3D[] ) => Promise<void>;
+	characters: Villagers | null;
+	worldInfo: { worldTriangles: number };
+}
+
+/** What the island's stages hand one another and nothing else reads: on the same object, off the
+ * IslandParts the app sees. */
+interface StageParts {
+	t0: number;
+	/** the box of everything that casts into the sun's map (`setSunCasters`, `holdOpaque`) */
+	sunCasters: THREE.Box3;
+}
+
+/** The island's parts as its own stages see them. */
+function staged( island: IslandParts ): IslandParts & StageParts {
+
+	return island as IslandParts & StageParts;
+
+}
+
+/** The island view's framing on the land shown, which the app builds (app/CameraViews.ts). */
+export interface IslandFraming {
+	/** places the island view on the land as the load places it */
+	frameLand(): void;
+	/** the options (dist / polar / az) the island view was last posed at */
+	readonly viewOptions: SettingsQuery<string>;
+	/** poses the island view at `options`, the heading turned by `turn` (rad), at `zoom`, the camera
+	 * left where it is */
+	poseIslandView( options: SettingsQuery<string>, turn?: number, zoom?: number ): void;
+	/** whether the camera holds the island view's pose */
+	holdsFraming(): boolean;
+	/** takes the camera to the island view's pose, at once */
+	followFraming(): void;
+}
+
+/** The island's camera controls and the free flight's. */
+export function createIslandCamera( render: RenderParts, island: IslandParts ) {
+
+	const { renderer, camera } = render;
+	// the island's kinds for the kinds' view, registered before any of its materials builds
+	registerIslandClasses();
+	// The views are framed on the land once the world has loaded (frameLand): the island view just
+	// holds the land and its ring of shallows (IslandFraming.ts); the others take the first island's
+	// framing, moved to the land's centroid and scaled by its size. An explicit `dist` is in metres.
+	island.target = new THREE.Vector3();
+	// the island's camera: it starts at the island view's pose and the hand moves it (pans within the
+	// land's soft bounds, turns and zooms at a fixed pitch from 35 m out to the framing of the land and its
+	// shallows: IslandCameraControls.ts, app/CameraViews.ts), the
+	// drags followed on the frame that draws them; `cameraInput=off` (or the GUI's 'move by hand')
+	// holds the view at its framing
+	const controls = new IslandCameraControls( camera, renderer.domElement );
+	island.controls = controls;
+	controls.handInput = params.get( 'cameraInput' ) !== 'off';
+	controls.minDistance = 22;
+	controls.maxPolarAngle = THREE.MathUtils.degToRad( 82 );
+	// the island view's pose (the R key, `setCameraView( 'island' )`); a scene jump and a resize set
+	// it anew
+	island.initialCameraPosition = new THREE.Vector3();
+	island.initialCameraQuaternion = new THREE.Quaternion();
+	island.initialCameraTarget = new THREE.Vector3();
+	// the island view's input: a turn about its pivot (Q / E, a right or middle drag) and a zoom (the
+	// wheel); how far it has turned from the query's heading (rad), and its zoom (0 the farthest, 1
+	// the nearest: IslandFraming.ts)
+	const islandTurn = new IslandTurn( renderer.domElement );
+	island.islandTurn = islandTurn;
+	// (the held island view keeps its framing's distance; by hand the controls zoom it, from
+	// ISLAND_NEAREST to the farthest zoom: IslandFraming.ts, CameraViews.ts)
+	islandTurn.wheelZoom = 0;
+	island.islandTurned = 0; island.islandZoom = 0;
+	island.initialCameraFov = camera.fov;
+	island.orbitMaxPolar = controls.maxPolarAngle;
+	const orbitMinDistance = controls.minDistance;
+	island.orbitMinDistance = orbitMinDistance;
+	// The island view starts at the distance the game is played at, over the land's centre, looking 45
+	// degrees down (`polar` 45, kept at every zoom): the ground read as a plan to lay a town on while
+	// walls, the cliff's depth and the islanders still show (IslandFraming.ts `startDistance`).
+	island.freeControls = new FreeCameraControls( camera, renderer.domElement );
+
+}
+
+/** The islanders' trail through the meadow. */
+export function createTrample( render: RenderParts, island: IslandParts ) {
+
+
+	// The islanders' trail through the meadow (world/Trample.ts), drawn after they move each
+	// frame into the displacement field (vegetation/Displacement.ts), made here over the land's
+	// whole lattice and drawn again each frame; across a cut its previous-frame data is not read.
+	island.trample = new Trample( createDisplacementField( 2 * LAND.half ) );
+	render.history.onCut( 'displacement field', () => displacementField?.cut() );
+
+}
+
+/** The islanders' shadow map. */
+export function createCharacterShadow( render: RenderParts, island: IslandParts ) {
+
+	const { sun } = render;
+	// Moving figures cast through a small map of their own that every receiver multiplies in. It
+	// must be installed before any receiving material is built.
+	const characterShadow = new CharacterShadow();
+	island.characterShadow = characterShadow;
+	characterShadow.install( sun );
+
+}
+
+/** Returns the ground's scans, which the entry awaits. */
+export function bakeIslandGround( render: RenderParts ) {
+
+	const { renderer } = render;
+
+	// the bamboo's groves (`bamboo=cover,height` loads another look of them; `plants=off`, none),
+	// which the ground's floor follows (the textures' grove field) and the meadow thins under and the
+	// bamboo stands in
+	loadBambooLook( params.get( 'bamboo' ) );
+	setPlants( plantsOn );
+	return bakeGroundTextures( renderer );
+
+}
+
+/**
+ * Shows the generator's progress. Returns the world the app's start began, which the entry
+ * awaits.
+ */
+export function awaitWorld( render: RenderParts, island: IslandParts, { worldJob }: { worldJob: Promise<LoadedWorld> } ) {
+
+	const { setStatus } = render;
+
+	// ------------------------------------------------------------------ world
+
+	worldProgress.show = ( text ) => setStatus( `Generating the island…${ text }` );
+	worldProgress.show( worldProgress.text );
+	// eslint-disable-next-line ponlai/scene-clock -- the world's load time, logged
+	staged( island ).t0 = performance.now();
+	// a failed world must not leave the loading screen saying it is still generating
+	return worldJob.catch( ( error: unknown ) => {
+
+		setStatus( 'The island failed to generate (see the console).' );
+		throw error;
+
+	} );
+
+}
+
+/** The land and what the app measures of it: its box, its framing, its fields. */
+export function createLand( render: RenderParts, island: IslandParts, { landOptions }: { landOptions: LandOptions } ) {
+
+	const { mark } = render;
+	const { target, worldCache } = island;
+	worldProgress.show = null;
+	const data = worldCache.data;
+	island.data = data;
+	mark( 'world' );
+	// The land, and the framing it sets.
+	island.land = LandLattice.fromBytes( data.land );
+	island.landBox = landBounds( island.land );
+	const { centroid, scale, onLand } = landFraming( island.land );
+	island.landScale = scale;
+	island.onLand = onLand;
+	// the land's convex hull, which the island view frames (IslandFraming.ts)
+	island.outline = landOutline( island.land );
+	target.copy( onLand( 1.5, 0.5, 1 ) );
+	// the land for the tools: its seed, size and the candidate the playability check kept (Playability.ts),
+	// box, centroid, the framing's scale against the first island and the default pivot
+	island.landInfo = { seed: landOptions.worldSeed, size: landOptions.worldSize, candidate: island.worldCache.land.candidate, bounds: island.landBox, centroid, scale, target: target.toArray() };
+	// The world fields' textures (WorldFields.ts), sampled through one node each: the shore's distance
+	// (its transform is the shared shoreXform), the floor's height and beds over the same bounds, the
+	// rim ground over its own. The floor's height is the bed under the water (`waterBed`), which the
+	// sea reads for its depth: on the floor's own field the beaches' shallows sank under the island's
+	// solid, and the sea took the sand behind the waterline for water.
+	island.fields = new WorldFields( { ...data, seabedField: waterBed( data ) }, shared.shoreXform.value );
+	// the meadow's top in the ground's textures (Soil.ts), now the land's heights are known
+	setSoilLevels( island.textures.soil, surfaceHeights( data ) );
+	// and the coast's ground: the beaches' sand, the banks' earth
+	setSoilShore( island.textures.soil, data.shore, data.grids.terrain );
+
+}
+
+/**
+ * The sea bed under the water (m), over the floor's field (`seabedField`'s cells): the rendered
+ * floor where it lies open, and the height map where the island's solid draws the shallows. Above
+ * the shallows' ceiling (Heights.ts `shelfCeiling`) the floor's meshes sink under the island's
+ * solid (Bathymetry.ts `seabedFloor`), so the floor's field there runs deeper towards the coast
+ * while the bed that is seen rises to the waterline. The sea reads this (the world fields' floor)
+ * and so does the surf (`surfCoast`): on the floor's own field its waves broke where the floor
+ * passes under the solid and re-formed over the false trough behind it. The height map is used only inside a chunk (where the shore's distance is under LAND_REACH: it is LAND_REACH
+ * where no chunk is, and the height map 0) and where it is the higher.
+ */
+function waterBed( data: Pick<WorldData, 'surface' | 'seabedField' | 'shore'> ): WorldData[ 'seabedField' ] {
+
+	const floor = data.seabedField, surface = data.surface.data, bed = floor.data.slice();
+	for ( let j = 0; j < floor.nz; j ++ ) for ( let i = 0; i < floor.nx; i ++ ) {
+
+		// the two fields share the bounds and the cell (FLOOR_CELL, SURFACE_CELL)
+		const k = j * floor.nx + i;
+		if ( surface[ k ] <= bed[ k ] ) continue;
+		const x = floor.x0 + ( i + 0.5 ) * floor.cell, z = floor.z0 + ( j + 0.5 ) * floor.cell;
+		if ( sampleField( data.shore, x, z ) < LAND_REACH ) bed[ k ] = surface[ k ];
+
+	}
+	return { ...floor, data: bed };
+
+}
+
+// the cell (m) of the fields the surf reads over the land lattice
+const SURF_CELL = 2;
+
+/** What the shore's surf reads of the island (render's ocean/ShoreWaves.ts): the beach's share of
+ * the coast (the terrain's, spread from the waterline: Terrain.ts) and its foreshore slope (the
+ * beach's face, one slope on every beach), the bed under the water (`waterBed`), and the berm's
+ * top. */
+export function surfCoast( island: IslandParts ): SurfCoast {
+
+	const n = 2 * LAND.half / SURF_CELL, terrain = island.data.grids.terrain;
+	const data = new Float32Array( n * n ), slope = new Float32Array( n * n ).fill( BEACH_FACE.slope );
+	for ( let j = 0; j < n; j ++ ) for ( let i = 0; i < n; i ++ ) data[ j * n + i ] = beachShare( terrain, - LAND.half + ( i + 0.5 ) * SURF_CELL, - LAND.half + ( j + 0.5 ) * SURF_CELL );
+	const grid = { nx: n, nz: n, x0: - LAND.half, z0: - LAND.half, cell: SURF_CELL };
+	return { beach: { data, ...grid }, floor: waterBed( island.data ), foreshore: { data: slope, ...grid }, berm: BEACH_FACE.berm };
+
+}
+
+/** The world's meshes. */
+export function createWorld( render: RenderParts, island: IslandParts ) {
+
+	const { scene, wind, waveMaps, fft, shoreWaves } = render;
+	const { textures, data, fields } = island;
+	island.walk = walkPoints( data.walk );
+	// the floor round the reefs (life/ReefMap.ts): the floor's material reads it, the floor's life
+	// stamps it
+	const reefMap = new ReefMap();
+	const world = buildWorldMeshes( data, textures, shared, waveMaps, fields, reefMap, { coast: ( p ) => shoreWaves.swashCoast( p ), at: ( coast, foreshore, p, slope, footprint, lace, sunDir ) => shoreWaves.swashAt( coast, foreshore, p, slope, footprint, lace, sunDir ) } );
+	island.world = world;
+	scene.add( world.group );
+	// The sea's life is laid out from one reading of its habitat (life/SeaHabitat.ts): the land's
+	// fields, the floor's zones and the reef's bodies.
+	const habitat = new SeaHabitat( data );
+	// The sea's creatures (life/SeaLife.ts): swimmers, functions of the land and the scene clock.
+	island.seaLife = new SeaLife( habitat, shared, waveMaps, render.simTime, render.sky.exposure.nightMeterLift );
+	scene.add( island.seaLife.group );
+	// The sea floor's meadows and reef (life/FloorLife.ts), in the world's group: the refracted sun's
+	// map and the opaque prepass take them with the floor. The tier's `seaFloor` sets the share of
+	// the reef's colonies laid out.
+	island.floorLife = new FloorLife( habitat, shared, waveMaps, fft, reefMap, render.quality.seaFloor );
+	world.group.add( island.floorLife.group );
+	// (the swimmers that never reach the surface, out of the sea's mirror: render/ocean/SeaMirror.ts;
+	// the floor's life stays in it: its Sargassum can reach near the surface over the shallowest rock)
+	render.pipeline.seaMirror.leaveOut( ...island.seaLife.underSea() );
+	island.fallingLeaves = TEST_MODE ? null : new FallingLeaves( { shared, fields, soil: textures.soil, wind, atlas: singleLeaf() } );
+	// (for the diagnostics)
+	island.worldInfo = { worldTriangles: world.triangles };
+	const { worldCache, t0 } = staged( island );
+	// eslint-disable-next-line ponlai/scene-clock -- the world's load time, logged
+	console.info( `world: ${ worldCache.hits } of ${ worldCache.chunks + 1 } records from the cache (${ worldCache.cache })`, data.timings, 'triangles', world.triangles, 'in', Math.round( performance.now() - t0 ), 'ms' );
+
+}
+
+/** The world's debug views: chunk borders, wind arrows. */
+export function createWorldViews( render: RenderParts, island: IslandParts ) {
+
+	const { scene } = render;
+	const { data } = island;
+	if ( island.fallingLeaves ) {
+
+		// (out of the sea's mirror: world/FallingLeaves.ts)
+		render.pipeline.seaMirror.leaveOut( island.fallingLeaves.mesh );
+		scene.add( island.fallingLeaves.mesh );
+
+	}
+	// The chunks' borders (GUI Ground folder, ?chunkBorders), built on first show.
+	const chunkView = { borders: params.has( 'chunkBorders' ), lines: null as THREE.LineSegments | null };
+	island.chunkView = chunkView;
+	const showChunkBorders = ( on: boolean ) => {
+
+		if ( on && ! chunkView.lines ) scene.add( chunkView.lines = buildChunkBorders( data ) );
+		if ( chunkView.lines ) chunkView.lines.visible = on;
+
+	};
+	island.showChunkBorders = showChunkBorders;
+	showChunkBorders( chunkView.borders );
+	// The wind view's arrows (`windView`, debug/WindView.ts), over the land: built only on a page that
+	// shows them.
+	if ( WIND_VIEW.arrows ) scene.add( buildWindArrows( data, shared.wind ) );
+
+}
+
+/**
+ * The meadow, the yunpeng and its lights, the bamboo, the sun's casters and the islanders' looks.
+ */
+export function createVegetation( render: RenderParts, island: IslandParts, { framing }: { framing: IslandFraming } ) {
+
+	const { mark, setStatus, renderer, sunShadow } = render;
+	const { controls, data, world } = island;
+	const { frameLand } = framing;
+	island.compileDraws = compileDraws;
+	const grass = buildGrass( plantGrass( data.vegetation, data.rimGround, surfaceHeights( data ), bankShares( data ) ), shared );
+	island.grass = grass;
+	// The vegetation's kinds (vegetation/Registry.ts), in the order the scene draws them; every list
+	// of vegetation below reads it.
+	const vegetation = new Vegetation( ( sites, name ) => defaultPlant( shared, sites, name ) );
+	vegetation.add( grassKind( grass ) );
+	// the yunpeng's clumps in the meadow, instances of a few prototypes at two levels (Yunpeng.ts),
+	// their glow scaled by the exposure's night lift (look/ExposureLook.ts), which the sky carries
+	const yunpeng = buildYunpeng( data, shared, render.sky.exposure.nightMeterLift );
+	island.yunpeng = yunpeng;
+	vegetation.add( yunpengKind( yunpeng ) );
+	// its light by night, a local light per clump (lighting/LocalLights.ts); `flags=lightTest:N`: N white test sources over the meadow, for the local lights' cost
+	// tests, loaded once, with the light of stand-in clumps (the island may hold none)
+	const testLights = typeof debugFlags.lightTest === 'number' ? testSources( debugFlags.lightTest, island.landBox, ( x, z ) => island.land.inside( x, z ), surfaceHeights( data ), yunpeng.sampleLights() ) : [];
+	render.localLights.add( yunpengLights( yunpeng ) );
+	// the moon jellies' light by night, a local light per jelly under the water, moving with it at the
+	// scene time (life/SeaLife.ts)
+	render.localLights.add( seaLifeLights( island.seaLife, () => render.simTime ) );
+	render.localLights.add( { name: 'light test', cost: 'none', testMode: 'stateless', sources: () => testLights } );
+	// the bamboo over the whole island, instances of a few prototypes at two levels (Bamboo.ts,
+	// vegetation/PlantInstances.ts), its leaves drawn once here (BambooMaterials.ts)
+	const bamboo = buildBamboo( data, { shared, atlas: bambooAtlas() } );
+	island.bamboo = bamboo;
+	for ( const kind of bambooKinds( bamboo ) ) vegetation.add( kind );
+	// every kind is registered: the render pipeline places them in the scene and its prepasses,
+	// with the island, its stones and floor as the ground, and the registry takes no more
+	placeVegetation( render, vegetation, { ground: [ world.group ] } );
+	// Everything that casts into the sun's map: the figures cast through their own map, and the sea
+	// floor's stones only into the refracted one. The game's props grow it (`holdOpaque`).
+	const sunCasters = new THREE.Box3();
+	staged( island ).sunCasters = sunCasters;
+	// the boxes the game's props hold (holdOpaque)
+	const heldOpaque: THREE.Box3[] = [];
+	island.heldOpaque = heldOpaque;
+	// the bamboo's crown and the yunpeng's stalks rise above the island too
+	const bambooBox = new THREE.Box3().setFromObject( bamboo.culms ).union( new THREE.Box3().setFromObject( bamboo.leaves ) ).expandByScalar( 0.6 );
+	heldOpaque.push( bambooBox, new THREE.Box3().setFromObject( yunpeng.root ) );
+	vegetationCasters( vegetation, { ground: [ world.group ], box: sunCasters } );
+	for ( const box of heldOpaque ) sunCasters.union( box );
+	// (the island parts' caster columns come with the chunks, World.ts)
+	sunShadow.setCasters( sunCasters, world.columns );
+	// the island's terrain is a closed solid: it casts its front faces (SunShadow)
+	sunShadow.castFrontFaces( world.group );
+	// the camera grabs the island's ground (the chunks' grids, World.ts) and keeps its pivot over the land
+	// and its ring of shallows (the land's hull)
+	controls.setIsland( world.grounds, island.outline );
+	frameLand();
+	// Drops stop on the first surface they meet: rock, turf, leaves (the meadow's blades are generated
+	// as they draw, Grass.ts, and stay out of the bake).
+	bakeRainCollision( render, vegetation, { ground: [ world.group ], area: island.landBox } );
+	mark( 'meshes' );
+	setStatus( 'Waking the villagers…' );
+	// The islanders are the Hanming people (packages/island/characters/looks.ts HANMING: a woven bamboo hat, a
+	// short-sleeved feather top worn open and feather shorts, lit as the island is). The game dresses
+	// its islanders in the look's variants.
+	// Their proportions (`islander` URL option, GUI Islander folder) are the look's build of
+	// Proportions.ts by default (the Hanming's realistic `real`); the character kit's own (`stock`)
+	// and the other builds stay selectable for comparison. A Hanming islander
+	// has a sex and an age (characters/Ages.ts, FigureAge.ts), the build that of its adult man: the
+	// scene's walker the `body` URL option's (`F6`: a girl of six; a man of 30 by default, GUI
+	// Islander folder), the game's from the game (Game.ts).
+	const SCENE_LOOK = HANMING;
+	island.SCENE_LOOK = SCENE_LOOK;
+	island.GAME_LOOKS = HANMING_LOOKS;
+	island.islanderBuild = { proportions: ( PROPORTION_NAMES as string[] ).includes( params.get( 'islander' ) ?? '' ) ? params.get( 'islander' ) as ProportionName : SCENE_LOOK.build ?? 'medium' };
+	const sceneBody: Body = { ...parseBodies( params.get( 'body' ) )[ 0 ] ?? { sex: 'male', age: 30 } };
+	island.sceneBody = sceneBody;
+	island.buildIslander = ( name: ProportionName ) => loadVillager( SCENE_LOOK.base, SCENE_LOOK.parts, PROPORTIONS[ name ], SCENE_LOOK.ages ? sceneBody : undefined );
+	// Compiles what `objects` draw in the frame's passes ahead, off the frame: the scene's pass (a latent
+	// of the frame graph's opaque pass, under its target and MRT: the temporal modes' velocity output is
+	// part of its pipelines' keys) and then the sun's map, one draw at a time and in the order a frame
+	// first draws them (the scene's pass, then the map's redraw): a pass into the map shares its
+	// material's nodes, and compiled the other way round or side by side, the game's chest came out
+	// shaded differently from the chest drawn without them. The game's props come this way; this also
+	// uploads their buffers.
+	async function compileDraws( objects: THREE.Object3D[] ): Promise<void> {
+
+		for ( const object of objects ) await render.latents.latent( 'opaque', [ object ] );
+		const compiled = sunShadow.compileCasters( renderer, objects );
+		if ( compiled ) await compiled;
+		else console.warn( 'The sun\'s shadow map is not built yet: these draws compile their shadow pass when first drawn' );
+
+	}
+
+}
+
+/** Holds a box that may rise above all the island grows (a game's prop): the sun's map grows to
+ * hold it (`heldOpaque`). */
+export function holdOpaque( render: RenderParts, island: IslandParts, box: THREE.Box3 ): void {
+
+	const { sunCasters } = staged( island );
+	island.heldOpaque.push( box.clone() );
+	if ( ! sunCasters.containsBox( box ) ) render.sunShadow.setCasters( sunCasters.union( box ) );
+
+}
+
+/**
+ * The island's part of a frame, a stage at a time, in the order a page calls them between the
+ * render pipeline's (RenderStages.ts `FrameStages`): `moveCamera` after the weather and before the sky, `night` after the sky and before the
+ * local lights, `tintSward` after them, `advanceLife` after the sea and before the relight,
+ * `advanceIslanders` and `trample` after it and before the draw.
+ */
+export interface IslandFrame {
+	/** The camera: the free flight, or the island view's glide, turn, zoom and hand. `time` is the
+	 * frame's timestamp (ms), `dt` the scene clock's step (s) before the pause, `rawDt` the wall clock's. */
+	moveCamera( time: number, dt: number, rawDt: number ): void;
+	/** The night's share of the island's own glow, set on what glows; returns the share its lights
+	 * take (the render pipeline's `lightNight`). */
+	night(): number;
+	/** What a closed sky's light turns into in the sward (materials/SwardTint.ts). */
+	tintSward( nightAmbient: number ): void;
+	/** The island's creatures and what the wind takes off it. */
+	advanceLife( dt: number ): void;
+	/** The scene's own islander, where there is one. */
+	advanceIslanders( dt: number ): void;
+	/** The trail through the meadow of `walkers`, or of the scene's own islander when null. */
+	trample( walkers: readonly TrampleWalker[] | null ): void;
+}
+
+/** The island's frame stages on the built island. `view` is the app's camera view, read as each
+ * frame comes: the island view alone turns and zooms. */
+// the camera's view-projection, for the swimmers' culling (`advanceLife`)
+const _view = new THREE.Matrix4();
+
+export function createIslandFrame( render: RenderParts, island: IslandParts, { framing, view }: { framing: IslandFraming; view: { readonly camera: string } } ): IslandFrame {
+
+	const { renderer, scene, camera, sky, sun } = render;
+	const { controls, islandTurn, freeControls, trample } = island;
+	const { poseIslandView, followFraming } = framing;
+	// the night's share of what glows on the island, the yunpeng and the moon jellies (sky/DayCycle.ts
+	// `nightGlowShare`); a debug page may force it (DayCycle.ts `duskForce`)
+	const nightGlow = () => duskForce( 'nightGlow', nightGlowShare( sky.dayWindows, sky.elevation, sky.rising, shared.clouded.value ) );
+	return {
+
+		moveCamera( time, dt, rawDt ) {
+
+			if ( freeControls.enabled ) freeControls.update( rawDt );
+			else {
+
+				// a turn or zoom of the island view: the framing at the new heading and zoom, taken at once
+				islandTurn.enabled = controls.enabled && ! controls.handInput && view.camera === 'island';
+				const turn = islandTurn.advance( dt ), zoom = THREE.MathUtils.clamp( island.islandZoom + islandTurn.zoom( dt ), 0, 1 );
+				if ( zoom === 0 || zoom === 1 ) islandTurn.stopZoom();
+				if ( turn !== 0 || zoom !== island.islandZoom ) {
+
+					poseIslandView( framing.viewOptions, island.islandTurned + turn, zoom );
+					followFraming();
+
+				}
+				controls.advance( dt, time );
+
+			}
+
+		},
+
+		// the yunpeng's glow and its local lights by their own share of the night
+		night: () => setYunpengNight( nightGlow() ),
+
+		tintSward( nightAmbient ) {
+
+			updateSwardTint( shared.swardTint.value, shared.clouded.value, duskForce( 'nightAmbient', nightAmbient ) );
+
+		},
+
+		advanceLife( dt ) {
+
+			// (the swimmers posed only where they can lie in the camera's view; by night the reef's
+			// fish in the reef, by the sun's elevation: SeaLife.ts)
+			island.seaLife.update( render.simTime, render.paused ? 0 : dt, _view.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse ), sky.elevation, nightGlow() );
+			island.floorLife.update( render.simTime, render.paused ? 0 : dt, camera, renderer.domElement.height );
+			if ( island.fallingLeaves ) island.fallingLeaves.enabled = render.runtimeQuality.fallingLeaves;
+			island.fallingLeaves?.update( render.simTime, freeControls.enabled ? camera.position : controls.target, camera.position );
+
+		},
+
+		advanceIslanders( dt ) {
+
+			island.characters?.update( renderer, scene, sun, render.simTime, render.paused ? 0 : dt );
+
+		},
+
+		trample( walkers ) {
+
+			trample.update( walkers ?? ( island.characters ? [ island.characters ] : [] ), controls.target );
+
+		},
+
+	};
+
+}
+
+/** Registers what a scene jump clears of the island's (post/SceneHistory.ts): the islander's
+ * clips and the falling leaves, each read when the jump comes (the islander and the leaves are
+ * made late, or not at all). */
+export function registerIslandHistories( render: RenderParts, island: IslandParts ) {
+
+	render.history.onJump( 'islanders', () => island.characters?.reset() );
+	render.history.onJump( 'falling leaves', () => island.fallingLeaves?.reset() );
+
+}

@@ -68,7 +68,7 @@ export function buggyModel() {
   cockpit.steeringTilt.removeFromParent()
   batchStaticAssembly(cockpitParts.g)
   cockpit.steeringTilt.name = 'steering-wheel'
-  cockpit.speedNeedle.name = 'speed-needle'
+  cockpit.speedNeedle.name = 'speedometer-needle'
   group.add(cockpit.steeringTilt, cockpit.speedNeedle)
   const wheels = WHEELS.map((pos, i) => {
     const steer = new THREE.Group(),

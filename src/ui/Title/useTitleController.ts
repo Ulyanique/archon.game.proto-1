@@ -23,6 +23,12 @@ function startStandardGame() {
 function loadSave(slot: string) {
   void runWithLoadingTransition('Загрузка сохранения', () => engine.loadGame(slot)).catch((error) => console.error('Не удалось загрузить сохранение', error))
 }
+function loadBunkerSaveToSurface(slot: string) {
+  void runWithLoadingTransition('Выход на поверхность', async () => {
+    const loaded = await engine.loadGame(slot)
+    if (loaded && useGame.getState().flags.bunker_mode === true) engine.exitBunkerToSurface()
+  }).catch((error) => console.error('Не удалось выйти из бункера', error))
+}
 
 export function useTitleController(ready: boolean) {
   const screen = useGame((s) => s.screen)
@@ -52,6 +58,7 @@ export function useTitleController(ready: boolean) {
   useReducedMotion({ screen, titleReady })
 
   const lastSave = saves[0]
+  const bunkerSave = saves.find((save) => save.ok && save.bunkerMode)
 
   const saveHint = lastSave
     ? /ур\./i.test(lastSave.label)
@@ -59,7 +66,8 @@ export function useTitleController(ready: boolean) {
       : `${lastSave.label} · ур. ${lastSave.level}`
     : 'Нет сохранённого путешествия'
 
-  const editorAvailable = Boolean((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV)
+  const editorAvailable = typeof __ARCHON_EDITOR_AVAILABLE__ !== 'undefined' && __ARCHON_EDITOR_AVAILABLE__
+  const surfaceExitAvailable = ready && !!bunkerSave
   const rows = useMemo(
     () => [
       { code: 'KeyN', need: ready, act: startStandardGame },
@@ -68,9 +76,10 @@ export function useTitleController(ready: boolean) {
       { code: 'KeyO', need: true, act: () => setMode('settings') },
       { code: 'KeyH', need: true, act: () => setMode('controls') },
       { code: 'KeyA', need: true, act: () => setMode('about') },
+      ...(surfaceExitAvailable ? [{ code: 'KeyB', need: true, act: () => bunkerSave && loadBunkerSaveToSurface(bunkerSave.slot) }] : []),
       ...(editorAvailable ? [{ code: 'KeyE', need: true, act: () => window.dispatchEvent(new CustomEvent('archon:open-editor')) }] : []),
     ],
-    [saves.length, lastSave, ready, editorAvailable],
+    [saves.length, lastSave, bunkerSave, ready, editorAvailable, surfaceExitAvailable],
   )
 
   useMenuNavigation({ screen, mode, sel, setSel, nav, rows })
@@ -89,6 +98,7 @@ export function useTitleController(ready: boolean) {
     `Графика: ${qualityName(quality)}`,
     'Клавиатура, мышь и основные действия',
     'Мир и возможности ARCHON',
+    ...(surfaceExitAvailable ? ['Загрузить последнее сохранение и сразу выйти к южным воротам'] : []),
     ...(editorAvailable ? ['Процедурный редактор сцен · сохранение в репозиторий'] : []),
   ][sel]
 
@@ -118,6 +128,7 @@ export function useTitleController(ready: boolean) {
     dialog,
     lastSave,
     saveHint,
+    surfaceExitAvailable,
     rows,
     back,
     selectionHint,

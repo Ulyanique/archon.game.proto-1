@@ -7,6 +7,7 @@ import { resetBuggy } from '../vehicles/buggy'
 import { G, useGame } from '../../game/store'
 import type { Engine } from '../engine'
 import { readSave } from '../saves'
+import { checkpointGameSession } from './game-recovery'
 export async function EngineLoadGame(this: Engine, slot: string): Promise<boolean> {
   const r = await readSave(slot)
   if (!r) {
@@ -59,6 +60,7 @@ export async function EngineLoadGame(this: Engine, slot: string): Promise<boolea
     intro: false,
     target: null,
   })
+  this.stopTitleBackdrop()
   this.reset({ x: d.pos.x, y: d.pos.y, z: d.pos.z, yaw: d.pos.yaw, pitch: d.pos.pitch }, d.propMods ?? {})
   const water = waterAt(d.pos.x, d.pos.z)
   if (water && d.pos.y + 0.9 < water.level + 1) {
@@ -73,6 +75,8 @@ export async function EngineLoadGame(this: Engine, slot: string): Promise<boolea
   resetBuggy(validBoatSave(d.boat) && d.boat.occupied ? { ...d.vehicle, occupied: false } : d.vehicle)
   resetBoat(d.boat)
   if (r.restoredFromBackup) G().note('Основное сохранение повреждено — загружена резервная копия', 'warn')
+  if (r.restoredFromEmergency) G().note('Восстановлена аварийная копия игровой сессии', 'warn')
   this.lock()
+  checkpointGameSession.call(this)
   return true
 }

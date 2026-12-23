@@ -3,6 +3,11 @@ import { smooth } from '../../noise'
 import { shadowAnchor } from '../../shadow-anchor'
 import type { Atmosphere } from '../atmosphere'
 import { col, PAL } from '../palette'
+
+const stormTop = col('#617386')
+const stormHorizon = col('#a5a19a')
+const stormCloud = col('#8995a1')
+
 export function AtmosphereUpdate(this: Atmosphere, cam: THREE.Vector3, hours: number, rad: number, dt: number): void {
   const a = ((hours - 6) / 24) * Math.PI * 2
   const e = Math.sin(a)
@@ -19,7 +24,10 @@ export function AtmosphereUpdate(this: Atmosphere, cam: THREE.Vector3, hours: nu
   }
   blend('top', this.uniforms.top.value)
   blend('hor', this.uniforms.hor.value)
-  this.uniforms.sunCol.value.setRGB(1, 0.65, 0.35).multiplyScalar(smooth(-0.15, 0.2, e) * (0.4 + dusk))
+  const storm = smooth(0.08, 0.72, Math.max(0, Math.min(1, this.storm)))
+  this.uniforms.top.value.lerp(stormTop, storm * 0.42)
+  this.uniforms.hor.value.lerp(stormHorizon, storm * 0.24)
+  this.uniforms.sunCol.value.setRGB(1, 0.65, 0.35).multiplyScalar(smooth(-0.15, 0.2, e) * (0.4 + dusk) * (1 - storm * 0.22))
   const dir = new THREE.Vector3(Math.cos(a) * 0.8, e, 0.45).normalize()
   this.uniforms.sunDir.value.copy(dir)
   blend('hemiS', this.hemi.color)
@@ -31,7 +39,7 @@ export function AtmosphereUpdate(this: Atmosphere, cam: THREE.Vector3, hours: nu
   if (this.scene.environment) this.scene.environmentIntensity = 0.16 + day * 0.5 + dusk * 0.22
   const moon = e < 0
   this.sun.color.set(moon ? '#8ea4d0' : '#ffe6c4').lerp(col('#ff9a50'), dusk * 0.7)
-  this.sun.intensity = moon ? 0.3 * (1 - smooth(-0.9, -0.1, e) * 0.2) : 3.1 * smooth(0.0, 0.3, e) + 0.12
+  this.sun.intensity = (moon ? 0.3 * (1 - smooth(-0.9, -0.1, e) * 0.2) : 3.1 * smooth(0.0, 0.3, e) + 0.12) * (1 - storm * 0.28)
   const ld = moon ? dir.clone().negate().setY(Math.abs(dir.y)) : dir
   const lightOffset = ld.clone().multiplyScalar(150)
   lightOffset.y += 40
@@ -53,7 +61,7 @@ export function AtmosphereUpdate(this: Atmosphere, cam: THREE.Vector3, hours: nu
   // звёзды только в настоящей темноте: night~0.5 в сумерках ещё даёт видимое небо
   ;(this.stars.material as THREE.PointsMaterial).opacity = smooth(0.55, 0.95, this.night) * 0.9
   const cm = this.clouds.material as THREE.MeshBasicMaterial
-  cm.opacity = (0.16 + day * 0.5 + dusk * 0.42) * (1 - this.night * 0.8)
-  cm.color.setRGB(1, 0.96, 0.9).lerp(new THREE.Color('#e88a52'), dusk * 0.7)
-  this.clouds.rotation.z += dt * 0.0025
+  cm.opacity = (0.16 + day * 0.5 + dusk * 0.42) * (1 - this.night * 0.8) * (1 + storm * 0.4)
+  cm.color.setRGB(1, 0.96, 0.9).lerp(new THREE.Color('#e88a52'), dusk * 0.7).lerp(stormCloud, storm * 0.6)
+  this.clouds.rotation.z += dt * (0.0025 + storm * 0.004)
 }

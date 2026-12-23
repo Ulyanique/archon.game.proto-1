@@ -2,6 +2,10 @@ import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { buildLevelScene, disposeLevelScene, registerLevelQuests } from '../src/engine/level-editor/build-level'
+import { ProceduralModelPatchConflictError } from '../src/engine/level-editor/source-patch'
+import { inspectProceduralModelSourceComponents } from '../src/engine/level-editor/model-source'
+import { buggyModel } from '../src/engine/vehicles/buggy/model'
+import { boatModel } from '../src/engine/vehicles/boat/model'
 import { Physics } from '../src/engine/physics'
 import { stepLevelTriggers } from '../src/engine/level-editor/build-level'
 import { applyLevelEnvironment } from '../src/engine/level-editor/environment'
@@ -13,6 +17,13 @@ import { QUESTS } from '../src/game/story'
 import { getTerm } from '../src/ui/Overlays/hacking/resolver'
 import { choiceViews, chooseDialogue, currentNode, openAuthoredDialogue, openCustomDialogue, questMarkers } from '../src/game/logic'
 import type { LevelDocument } from '../src/engine/level-editor/document'
+
+for (const [id, build] of [['vehicle:buggy', buggyModel], ['vehicle:boat', boatModel]] as const) {
+  const source = build()
+  const manifest = inspectProceduralModelSourceComponents(id, source.group.children.map((component) => component.name))
+  assert.deepEqual(manifest, { sourceId: id, missing: [], unregistered: [], duplicate: [] }, `${id} generator root components match its revisioned source manifest`)
+  source.dispose()
+}
 
 assert.deepEqual(resolveLevelStartState(), DEFAULT_LEVEL_START_STATE, 'authored playtest inherits the standard game start conditions by default')
 assert.equal(resolveLevelSpawnYaw(90), Math.PI / 2, 'authored spawn direction converts degrees to the runtime yaw')
@@ -53,6 +64,10 @@ const document: LevelDocument = {
   objects: [
     { id: 'floor', name: 'floor', model: 'box', position: [0, -0.15, 0], rotation: [0, 0, 0], scale: [8, 0.3, 8], color: '#777777' },
     { id: 'wall', name: 'wall', model: 'box', position: [0, 1.5, -3.8], rotation: [0, 0, 0], scale: [8, 3, 0.4], color: '#888888', materialId: 'painted_steel' },
+    { id: 'diagonal-wall', name: 'diagonal wall', model: 'box', position: [25, 1.5, 0], rotation: [0, Math.PI / 4, 0], scale: [4, 3, 0.2] },
+    { id: 'wall-door', name: 'wall with door', model: 'box', position: [50, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [{ id: 'door_1', kind: 'door', offset: 0.4, width: 0.2, height: 0.7, sill: 0 }] } },
+    { id: 'wall-window', name: 'wall with window opening', model: 'box', position: [55, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [{ id: 'window_1', kind: 'window', offset: 0.35, width: 0.3, height: 0.3, sill: 0.3 }] } },
+    { id: 'wall-glazed-window', name: 'wall with glazed window', model: 'box', position: [60, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [{ id: 'window_2', kind: 'window', offset: 0.35, width: 0.3, height: 0.3, sill: 0.3, window: true }] } },
     { id: 'barrel', name: 'barrel', model: 'barrel', variant: 'fuel', position: [10, 0.9, 10], rotation: [0, 0, 0], scale: [0.8, 1, 0.8] },
     { id: 'crate', name: 'crate', model: 'crate', variant: 'mil', position: [12, 0.5, 10], rotation: [0, 0, 0], scale: [1, 1, 1] },
     { id: 'decoration', name: 'non-colliding decoration', model: 'sphere', position: [20, 3, 20], rotation: [0, 0, 0], scale: [1, 1, 1], collider: false, roughness: 0.15, metalness: 0.85, castShadow: false, receiveShadow: false },
@@ -70,8 +85,8 @@ const document: LevelDocument = {
 }
 const built = buildLevelScene(document, scene, physics)
 assert.equal(scene.getObjectByName('editor-level:runtime-test'), built.root)
-assert.equal(built.root.children.length, 8, 'each placed model and inline assembly keeps an independent root')
-assert.equal(built.colliders.length, 5, 'static objects and composed assemblies default to collidable while authored decoration can opt out')
+assert.equal(built.root.children.length, 12, 'each placed model and inline assembly keeps an independent root')
+assert.equal(built.colliders.length, 18, 'walls with doors and windows decompose into solid panels and glazing colliders')
 const assemblyPart = built.root.getObjectByName('top:model') as THREE.Mesh
 assert.ok(assemblyPart instanceof THREE.Mesh, 'inline model parts are built by the runtime level scene')
 assert.equal((assemblyPart.material as THREE.MeshStandardMaterial).color.getHexString(), '604020', 'assembly-owned materials resolve when the level is built')
@@ -104,10 +119,78 @@ const floorHit = physics.raycast(new THREE.Vector3(0, 2, 0), new THREE.Vector3(0
 assert.ok(floorHit && floorHit.owner?.ref === 'floor', 'spawn ray hits the authored floor collider')
 const wallHit = physics.raycast(new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(0, 0, -1), 5)
 assert.ok(wallHit && wallHit.owner?.ref === 'wall', 'playtest ray hits the authored wall collider')
+const diagonalWallHit = physics.raycast(new THREE.Vector3(25 + 2 * Math.sin(Math.PI / 4), 1.5, 2 * Math.cos(Math.PI / 4)), new THREE.Vector3(-Math.sin(Math.PI / 4), 0, -Math.cos(Math.PI / 4)), 4)
+assert.ok(diagonalWallHit && diagonalWallHit.owner?.ref === 'diagonal-wall', 'rotated wall mesh keeps a matching oriented runtime collider')
+assert.equal(physics.raycast(new THREE.Vector3(25, 1.5, 1.3), new THREE.Vector3(0, 0, 1), 1), null, 'rotated wall collider does not fill the empty corners of its world AABB')
+const doorHoleRay = new THREE.Raycaster(new THREE.Vector3(50, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.equal(doorHoleRay.intersectObject(built.root.getObjectByName('wall-door:model')!, true).length, 0, 'wall render mesh leaves the authored doorway open')
+const solidWallRay = new THREE.Raycaster(new THREE.Vector3(48.5, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.ok(solidWallRay.intersectObject(built.root.getObjectByName('wall-door:model')!, true).length > 0, 'wall render mesh remains solid beside the doorway')
+assert.equal(physics.raycast(new THREE.Vector3(50, 1.5, 1), new THREE.Vector3(0, 0, -1), 2), null, 'player physics can pass through the authored doorway')
+const doorSideHit = physics.raycast(new THREE.Vector3(48.5, 1.5, 1), new THREE.Vector3(0, 0, -1), 2)
+assert.ok(doorSideHit && doorSideHit.owner?.ref === 'wall-door', 'wall collider panels still block movement beside the doorway')
+assert.equal(physics.raycast(new THREE.Vector3(55, 1.3, 1), new THREE.Vector3(0, 0, -1), 2), null, 'window opening remains passable at its authored height')
+const windowSillHit = physics.raycast(new THREE.Vector3(55, 0.5, 1), new THREE.Vector3(0, 0, -1), 2)
+assert.ok(windowSillHit && windowSillHit.owner?.ref === 'wall-window', 'window sill remains solid below the opening')
+const windowLintelHit = physics.raycast(new THREE.Vector3(55, 2.5, 1), new THREE.Vector3(0, 0, -1), 2)
+assert.ok(windowLintelHit && windowLintelHit.owner?.ref === 'wall-window', 'window lintel remains solid above the opening')
+const glassHit = physics.raycast(new THREE.Vector3(60, 1.3, 1), new THREE.Vector3(0, 0, -1), 2)
+assert.ok(glassHit && glassHit.owner?.ref === 'wall-glazed-window', 'installed glazing adds a thin runtime collision pane')
+const glazedMeshRay = new THREE.Raycaster(new THREE.Vector3(60, 1.3, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.ok(glazedMeshRay.intersectObject(built.root.getObjectByName('wall-glazed-window:model')!, true).length > 0, 'installed window frame and glass are visible runtime geometry')
 assert.equal(physics.raycast(new THREE.Vector3(20, 6, 20), new THREE.Vector3(0, -1, 0), 6), null, 'non-colliding decoration stays visual only')
 disposeLevelScene(scene, physics, built)
 assert.equal(scene.getObjectByName('editor-level:runtime-test'), undefined)
 assert.equal(physics.raycast(new THREE.Vector3(0, 2, 0), new THREE.Vector3(0, -1, 0), 4), null, 'scene cleanup removes physics colliders')
+const cornerPhysics = await Physics.create()
+const cornerScene = new THREE.Scene()
+const cornerDocument: LevelDocument = {
+  version: 1, name: 'wall-corner-test', spawn: [0, 0, 0],
+  objects: [
+    { id: 'corner-horizontal', name: 'Corner horizontal', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [
+      { id: 'miter-door', kind: 'door', offset: 0.3875, width: 0.225, height: 0.7, sill: 0 },
+      { id: 'miter-window', kind: 'window', offset: 0.1, width: 0.2, height: 0.4, sill: 0.3, window: true },
+    ] } },
+    { id: 'corner-perpendicular', name: 'Corner perpendicular', model: 'box', position: [2, 1.5, 1], rotation: [0, -Math.PI / 2, 0], scale: [2, 3, 0.2], wall: { version: 1, openings: [] } },
+  ],
+}
+const cornerBuilt = buildLevelScene(cornerDocument, cornerScene, cornerPhysics)
+cornerPhysics.step()
+const cornerMeshRay = new THREE.Raycaster(new THREE.Vector3(2.02, 4, -0.08), new THREE.Vector3(0, -1, 0), 0, 4)
+assert.ok(cornerMeshRay.intersectObject(cornerBuilt.root, true).length > 0, 'mitered runtime wall meshes meet without an open corner gap')
+const cornerPhysicsHit = cornerPhysics.raycast(new THREE.Vector3(2.02, 3.5, -0.08), new THREE.Vector3(0, -1, 0), 4)
+assert.ok(cornerPhysicsHit, 'runtime wall collider follows the mitered corner geometry')
+const cornerSideHit = cornerPhysics.raycast(new THREE.Vector3(1, 1.5, -0.5), new THREE.Vector3(0, 0, 1), 2)
+assert.ok(cornerSideHit && cornerSideHit.owner?.ref === 'corner-horizontal', 'mitered trimesh collider still blocks traversal through the wall body')
+const miterDoorRay = new THREE.Raycaster(new THREE.Vector3(0, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.equal(miterDoorRay.intersectObject(cornerBuilt.root, true).length, 0, 'mitered wall mesh preserves a distant door opening')
+assert.equal(cornerPhysics.raycast(new THREE.Vector3(0, 1.5, 1), new THREE.Vector3(0, 0, -1), 2), null, 'mitered trimesh collider preserves the door opening')
+const miterWindowRay = new THREE.Raycaster(new THREE.Vector3(-1.2, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.ok(miterWindowRay.intersectObject(cornerBuilt.root, true).length > 0, 'mitered wall mesh retains the installed window pane')
+assert.ok(cornerPhysics.raycast(new THREE.Vector3(-1.2, 1.5, 1), new THREE.Vector3(0, 0, -1), 2), 'mitered wall collider keeps thin window glazing collision')
+const outsideMiterRay = new THREE.Raycaster(new THREE.Vector3(2.11, 4, -0.05), new THREE.Vector3(0, -1, 0), 0, 4)
+assert.equal(outsideMiterRay.intersectObject(cornerBuilt.root, true).length, 0, 'mitered corner remains within the authored wall footprint')
+assert.equal(cornerPhysics.raycast(new THREE.Vector3(2.11, 3.5, -0.05), new THREE.Vector3(0, -1, 0), 4), null, 'miter collider does not block outside the authored wall footprint')
+disposeLevelScene(cornerScene, cornerPhysics, cornerBuilt)
+const teePhysics = await Physics.create()
+const teeScene = new THREE.Scene()
+const teeDocument: LevelDocument = {
+  version: 1, name: 'wall-tee-test', spawn: [0, 0, 0],
+  objects: [
+    { id: 'tee-main', name: 'Continuous wall', model: 'box', position: [0, 1.5, 0], rotation: [0, 0, 0], scale: [4, 3, 0.2], wall: { version: 1, openings: [{ id: 'side-door', kind: 'door', offset: 0.1, width: 0.225, height: 0.7, sill: 0 }] } },
+    { id: 'tee-branch', name: 'Branch wall', model: 'box', position: [0, 1.5, -1], rotation: [0, -Math.PI / 2, 0], scale: [2, 3, 0.2], wall: { version: 1, openings: [] } },
+  ],
+}
+const teeBuilt = buildLevelScene(teeDocument, teeScene, teePhysics)
+teePhysics.step()
+const teeBranchBounds = new THREE.Box3().setFromObject(teeBuilt.root.getObjectByName('tee-branch:model')!)
+assert.ok(Math.abs(teeBranchBounds.max.z + 0.1) < 1e-6, 'T-branch mesh stops flush at the near face of its continuous wall')
+const teeBranchHit = teePhysics.raycast(new THREE.Vector3(0, 1.5, -0.5), new THREE.Vector3(0, 0, 1), 2)
+assert.ok(teeBranchHit && teeBranchHit.owner?.ref === 'tee-branch', 'T-branch trimesh collider matches the flush branch geometry')
+const teeBaseDoorRay = new THREE.Raycaster(new THREE.Vector3(-1.15, 1.5, 1), new THREE.Vector3(0, 0, -1), 0, 2)
+assert.equal(teeBaseDoorRay.intersectObject(teeBuilt.root, true).length, 0, 'T-joint geometry leaves a distant door opening in the base wall clear')
+assert.equal(teePhysics.raycast(new THREE.Vector3(-1.15, 1.5, 1), new THREE.Vector3(0, 0, -1), 2), null, 'T-joint and base-wall colliders preserve that door opening')
+disposeLevelScene(teeScene, teePhysics, teeBuilt)
 const sourceBuggy: LevelDocument = {
   version: 1, name: 'source-buggy-test', spawn: [0, 0, 0],
   objects: [{ id: 'buggy', name: 'Editable buggy', model: 'box', position: [2, 0, 3], rotation: [0, 0, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'buggy-custom', source: { id: 'vehicle:buggy' }, parts: [
@@ -124,6 +207,31 @@ assert.ok(sourceRoot.getObjectByName('wheel:0'), 'wheel component remains indepe
 assert.ok(sourceRoot.getObjectByName('custom-bumper-bolt:model'), 'standard authored parts can extend a runtime source assembly')
 disposeLevelScene(scene, physics, sourceBuilt)
 assert.equal(scene.getObjectByName('editor-level:source-buggy-test'), undefined, 'runtime source model and owned resources release with the level')
+const incompatibleSourcePatch = structuredClone(sourceBuggy)
+incompatibleSourcePatch.name = 'source-conflict-test'
+incompatibleSourcePatch.objects[0]!.assembly!.parts[0]!.runtimeComponent = 'removed-generator-component'
+assert.throws(() => buildLevelScene(incompatibleSourcePatch, scene, physics), (error: unknown) => {
+  assert.ok(error instanceof ProceduralModelPatchConflictError)
+  assert.equal(error.report.sourceId, 'vehicle:buggy')
+  assert.deepEqual(error.report.missing, ['removed-generator-component'])
+  return true
+}, 'playtest fails with a structured migration conflict instead of applying an orphaned patch')
+assert.equal(scene.getObjectByName('editor-level:source-conflict-test'), undefined, 'a conflicted level preview never partially enters the scene')
+assert.equal(incompatibleSourcePatch.objects[0]!.assembly!.parts[0]!.runtimeComponent, 'removed-generator-component', 'failed preview preserves the original serialized patch anchor')
+const collidingMigration = structuredClone(sourceBuggy)
+collidingMigration.name = 'source-migration-collision-test'
+collidingMigration.objects[0]!.assembly!.source = { id: 'vehicle:buggy', revision: 1 }
+collidingMigration.objects[0]!.assembly!.parts.push(
+  { id: 'legacy-needle', name: 'Legacy needle override', model: 'box', runtimeComponent: 'speed-needle', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+  { id: 'current-needle', name: 'Current needle override', model: 'box', runtimeComponent: 'speedometer-needle', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+)
+assert.throws(() => buildLevelScene(collidingMigration, scene, physics), (error: unknown) => {
+  assert.ok(error instanceof ProceduralModelPatchConflictError)
+  assert.deepEqual(error.report.duplicateOverrides, ['speedometer-needle'], 'a migration collision remains a conflict, never last-writer-wins')
+  return true
+}, 'an explicit anchor rename cannot silently overwrite an existing authored target override')
+assert.equal(collidingMigration.objects[0]!.assembly!.parts[3]!.runtimeComponent, 'speed-needle', 'failed migration preview keeps the serialized legacy anchor unchanged')
+assert.equal(scene.getObjectByName('editor-level:source-migration-collision-test'), undefined)
 const sourceBoat: LevelDocument = {
   version: 1, name: 'source-boat-test', spawn: [0, 0, 0],
   objects: [{ id: 'boat', name: 'Editable boat', model: 'box', position: [0, 0, 0], rotation: [0, 0.2, 0], scale: [1, 1, 1], assembly: { version: 1, name: 'boat-custom', source: { id: 'vehicle:boat' }, parts: [

@@ -1,6 +1,7 @@
 import { updateGeiger } from '../ambience/geiger'
 import { updateListener } from '../ambience/listener'
 import { updateVillage } from '../ambience/village'
+import { updateStorm } from '../ambience/storm'
 import { ambienceLevels, type AudioState } from '../levels'
 import type { AudioManager } from '../manager'
 export function AudioManagerUpdate(this: AudioManager, dt: number, st: AudioState): void {
@@ -26,6 +27,7 @@ export function AudioManagerUpdate(this: AudioManager, dt: number, st: AudioStat
   set('metal', LV.metal, 3)
   if (this.voicesFilter) this.voicesFilter.frequency.setTargetAtTime(560 + Math.sin(T * 0.17) * 90 + Math.sin(T * 0.43) * 45, T, 0.8)
   updateVillage.call(this, dt, st, inSet)
+  updateStorm.call(this, dt, st)
   // Короткие, редкие комнатные звуки: мягкое оседание дерева в спальне и капля/труба в санузле.
   if (st.indoor && st.homeRoom && !st.combat) {
     if (this.homeSoundRoom !== st.homeRoom) {

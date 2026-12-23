@@ -306,6 +306,7 @@
   "game/creation.ts": [
     "canCreate",
     "creationPoints",
+    "standardCharacter",
     "startingKit",
     "withArchetype"
   ],
@@ -383,10 +384,13 @@
     "nextLevelXp",
     "nodeText",
     "npcName",
+    "openAuthoredDialogue",
+    "openCustomDialogue",
     "openDialogue",
     "perkAvailable",
     "questMarkers",
     "recipeStatus",
+    "registerQuestDefinitions",
     "removeItem",
     "repairWeapon",
     "scrapItem",
@@ -463,6 +467,9 @@
   ],
   "game/story.ts": [
     "ARCH",
+    "AuthoredDialogue",
+    "AuthoredDialogueChoice",
+    "AuthoredDialogueNode",
     "Choice",
     "Cond",
     "DIALOGUES",

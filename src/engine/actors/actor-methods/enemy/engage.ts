@@ -6,6 +6,7 @@ import { isOnStairFlight, isWalkable, navLevelAt } from '../../../navgrid'
 import type { Actor } from '../../actor'
 import { _c } from '../../actor-resources'
 import { MELEE_WINDUP_SECONDS, tickMeleeWindup } from '../../melee-windup'
+import { canStartMeleeWindup } from '../../melee-coordination'
 import type { EnemyContext } from './context'
 
 export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
@@ -47,7 +48,7 @@ export function enemyEngage(this: Actor, dt: number, context: EnemyContext) {
         audio.shot('melee', this.pos)
         this.attackAnim = 0.25
       }
-    } else if (inMeleeRange && this.fireCd <= 0) {
+    } else if (inMeleeRange && this.fireCd <= 0 && canStartMeleeWindup(this, X.actors, P.pos)) {
       this.meleeWindup = MELEE_WINDUP_SECONDS
     }
   } else {

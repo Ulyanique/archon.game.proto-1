@@ -8,12 +8,25 @@ import { Hud } from './ui/Hud'
 import { Menu } from './ui/Menu'
 import { Title } from './ui/Title'
 import { isLevelDocument } from './engine/level-editor/document'
+import { readSave } from './engine/saves'
+import { isGameRecoveryActive, setGameRecoveryActive } from './engine/saves/session-recovery'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
 import { LoadingOverlay } from './ui/LoadingOverlay'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
 
 let started = false
+const EDITOR_OPEN_KEY = 'archon.editor.open.v1'
+
+function readEditorOpenState(): boolean {
+  try { return localStorage.getItem(EDITOR_OPEN_KEY) === 'true' } catch { return false }
+}
+function writeEditorOpenState(open: boolean) {
+  try {
+    if (open) localStorage.setItem(EDITOR_OPEN_KEY, 'true')
+    else localStorage.removeItem(EDITOR_OPEN_KEY)
+  } catch { /* keep the current session usable when browser storage is unavailable */ }
+}
 
 // Цветокоррекция кадра. Применяется к обёртке всего кадра (мир + интерфейс),
 // поэтому информацию нельзя терять только из-за цвета. Это имитация, не замена
@@ -29,7 +42,7 @@ export default function App() {
   const editorPreviewStarted = useRef(false)
   const [ready, setReady] = useState(false)
   const [loading, setLoading] = useState({ visible: true, leaving: false, progress: 0, label: 'Подготовка ARCHON' })
-  const [editorOpen, setEditorOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(readEditorOpenState)
   const loadingStartedAt = useRef(0)
   const [err, setErr] = useState<string | null>(null)
   const [swUpdate, setSwUpdate] = useState<SwUpdateHandle | null>(null)
@@ -75,8 +88,20 @@ export default function App() {
       try {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         await engine.init(ref.current!)
-        setReady(true)
         const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview')
+        if (!isEditorPreview && !readEditorOpenState() && isGameRecoveryActive()) {
+          try {
+            reportLoading(94, 'Проверка checkpoint игровой сессии')
+            const checkpoint = await readSave('recovery')
+            if (!checkpoint) throw new Error('Целостный checkpoint не найден')
+            reportLoading(97, 'Восстановление мира, персонажа и транспорта')
+            if (!await engine.loadGame('recovery')) throw new Error('Не удалось применить checkpoint')
+          } catch (error) {
+            setGameRecoveryActive(false)
+            useGame.getState().note(`Сессию не удалось восстановить автоматически: ${error instanceof Error ? error.message : 'ошибка сохранения'}`, 'bad')
+          }
+        }
+        setReady(true)
         if (!isEditorPreview) { await ensureLoadingMinimum(); finishLoading() }
       } catch (e) {
         console.error(e); setErr(e instanceof Error ? e.message : String(e)); await ensureLoadingMinimum(350); finishLoading()
@@ -116,8 +141,21 @@ export default function App() {
     const suspendGameAudio = (suspend: boolean) => {
       void import('./engine/audio').then(({ audio }) => audio.suspend(suspend))
     }
-    const closeEditor = () => { setEditorOpen(false); suspendGameAudio(false) }
-    const openEditor = () => { setEditorOpen(true); suspendGameAudio(true) }
+    const closeEditor = () => {
+      writeEditorOpenState(false)
+      setEditorOpen(false)
+      suspendGameAudio(false)
+      if (engine.ready) engine.quitToTitle()
+      else {
+        setGameRecoveryActive(false)
+        useGame.setState({ screen: 'title', menu: null, paused: false, dialogue: null, terminal: null, shop: null })
+      }
+    }
+    const openEditor = () => {
+      writeEditorOpenState(true)
+      setEditorOpen(true)
+      suspendGameAudio(true)
+    }
     const onMessage = (event: MessageEvent) => {
       if (event.origin === window.location.origin && event.data?.channel === 'archon-editor-exit') closeEditor()
     }

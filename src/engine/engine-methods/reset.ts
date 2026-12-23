@@ -14,6 +14,7 @@ import type { Engine } from '../engine'
 import { WorldEvents } from '../events'
 import { navReset } from '../navgrid'
 import { heightAt } from '../terrain'
+import { resetJumpAssist } from '../player/movement/jump-assist'
 export function EngineReset(
   this: Engine,
   p: { x: number; y: number; z: number; yaw: number; pitch: number },
@@ -76,6 +77,8 @@ export function EngineReset(
   }
   P.body.setNextKinematicTranslation(P.pos)
   P.fallV = 0
+  P.lean = 0
+  resetJumpAssist(P)
   P.grounded = false
   resetBuggy()
   resetBoat()

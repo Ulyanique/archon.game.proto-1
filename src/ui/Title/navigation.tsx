@@ -1,7 +1,8 @@
 import { MenuRow, qualityName } from './menu-row'
 import type { TitleViewState } from './useTitleController'
 export function Navigation({ ctx }: { ctx: TitleViewState }) {
-  const { ready, quality, saves, sel, setSel, nav, lastSave, saveHint, rows, selectionHint } = ctx
+  const { ready, quality, saves, sel, setSel, nav, lastSave, saveHint, surfaceExitAvailable, rows, selectionHint } = ctx
+  const editorIndex = rows.findIndex((row) => row.code === 'KeyE')
   return (
     <section className="title-content title-rise" aria-label="Добро пожаловать в ARCHON">
       <h1 className="title-name">ARCHON</h1>
@@ -68,15 +69,26 @@ export function Navigation({ ctx }: { ctx: TitleViewState }) {
           onFocus={() => setSel(5)}
           onClick={rows[5].act}
         />
-        {rows.length > 6 && (
+        {surfaceExitAvailable && (
           <MenuRow
             i={6}
-            hotkey="E"
-            label="Редактор ARCHON"
-            hint="Открыть рабочую среду сцен и моделей без выхода из игры"
+            hotkey="B"
+            label="Выйти из бункера на поверхность"
+            hint="Загрузить последнее сохранение и появиться у южных ворот Приёмной-9"
             focused={sel === 6}
             onFocus={() => setSel(6)}
             onClick={rows[6].act}
+          />
+        )}
+        {editorIndex >= 0 && (
+          <MenuRow
+            i={editorIndex}
+            hotkey="E"
+            label="Редактор ARCHON"
+            hint="Открыть рабочую среду сцен и моделей без выхода из игры"
+            focused={sel === editorIndex}
+            onFocus={() => setSel(editorIndex)}
+            onClick={rows[editorIndex].act}
           />
         )}
       </nav>

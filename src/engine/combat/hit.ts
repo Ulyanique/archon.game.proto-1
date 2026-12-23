@@ -8,6 +8,8 @@ import type { Projectile, Prop } from '../ctx'
 import { X, flashLight, sparks } from '../ctx'
 import { damagePlayer } from './damage'
 import { impulseProp } from './impulse'
+import { damagePropHealth } from '../interact/prop-parts/durability'
+import { breakProp } from './prop-break'
 import { _w } from './resources'
 
 export function partOf(a: Actor, point: THREE.Vector3): BodyPart {
@@ -52,12 +54,14 @@ export function resolveHit(p: Projectile, hit: NonNullable<ReturnType<typeof X.p
   } else if (o?.kind === 'prop') {
     const pr = o.ref as Prop
     impulseProp(pr, dir, p.mass * p.vel.length() * 10, hit.point)
-    pr.hp -= p.dmg
-    if (pr.explosive && pr.hp <= 0 && !pr.dead) {
-      pr.fuse = 0.05
+    pr.hp -= pr.explosive ? p.dmg : 0
+    if (pr.explosive && pr.hp <= 0 && !pr.dead) pr.fuse = 0.05
+    const broken = damagePropHealth(pr, p.dmg)
+    if (broken) breakProp(pr, hit.point, hit.normal)
+    else {
+      audio.impact(hit.point, 'wood')
+      sparks(hit.point, hit.normal, 0xffd080, 4, 3)
     }
-    audio.impact(hit.point, 'wood')
-    sparks(hit.point, hit.normal, 0xffd080, 4, 3)
   } else {
     sparks(hit.point, hit.normal, 0xffc880, 6, 4)
     audio.impact(hit.point, 'stone')

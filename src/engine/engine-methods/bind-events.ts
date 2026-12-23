@@ -6,8 +6,17 @@ import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { spawnDrop } from '../interact'
 import { Input, camForward, cycleWeapon, releaseHeld } from '../player'
+import { writeEmergencyGameCheckpoint } from './game-recovery'
 export function EngineBindEvents(this: Engine): void {
+  let exitCheckpointWritten = false
+  const writeExitCheckpoint = () => {
+    if (exitCheckpointWritten) return
+    exitCheckpointWritten = true
+    writeEmergencyGameCheckpoint.call(this)
+  }
   window.addEventListener('resize', this.resize)
+  window.addEventListener('beforeunload', writeExitCheckpoint)
+  window.addEventListener('pagehide', writeExitCheckpoint)
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === this.canvas
     const s = G()

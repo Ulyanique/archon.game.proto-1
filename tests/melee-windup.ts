@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Actor } from '../src/engine/actors/actor'
 import { MELEE_WINDUP_SECONDS, tickMeleeWindup } from '../src/engine/actors/melee-windup'
+import { canStartMeleeWindup } from '../src/engine/actors/melee-coordination'
 import { renderBeastPose } from '../src/engine/actors/actor-methods/render/beast'
 import { renderHumanoidPose } from '../src/engine/actors/actor-methods/render/humanoid'
 import { hound, humanoid } from '../src/engine/models'
@@ -18,6 +19,15 @@ assert.deepEqual(strike, { remaining: 0, strike: true, cancelled: false }, 'swin
 const dodge = tickMeleeWindup(MELEE_WINDUP_SECONDS / 2, 1 / 60, false)
 assert.deepEqual(dodge, { remaining: 0, strike: false, cancelled: true }, 'leaving attack range dodges and cancels the swing')
 assert.equal(tickMeleeWindup(MELEE_WINDUP_SECONDS, -1, true).remaining, MELEE_WINDUP_SECONDS, 'negative dt does not advance the warning')
+
+const target = { x: 0, z: 0 }
+const attacker = { kind: 'enemy', dead: false, meleeWindup: 0, pos: { x: 1, z: 0 }, def: { weapon: { melee: true } } }
+const activeNearby = { kind: 'enemy', dead: false, meleeWindup: 0.2, pos: { x: 3, z: 0 }, def: { weapon: { melee: true } } }
+assert.equal(canStartMeleeWindup(attacker, [attacker, activeNearby], target), false, 'one nearby melee enemy owns the active attack tell')
+assert.equal(canStartMeleeWindup(attacker, [attacker, { ...activeNearby, pos: { x: 10, z: 0 } }], target), true, 'distant melee windups do not stall this encounter')
+assert.equal(canStartMeleeWindup(attacker, [attacker, { ...activeNearby, def: { weapon: { melee: false } } }], target), true, 'ranged enemies do not take the melee attack slot')
+assert.equal(canStartMeleeWindup(attacker, [attacker, { ...activeNearby, dead: true }], target), true, 'dead actors do not retain the attack slot')
+assert.equal(canStartMeleeWindup(attacker, [attacker], target), true, 'the attacker does not block itself')
 
 const humanArms = (windup: number) => {
   const actor = new Actor()

@@ -7,4 +7,6 @@ export interface SaveMeta {
   label: string
   level: number
   ok: boolean
+  /** Whether loading this save would place the player inside the sealed starter bunker. */
+  bunkerMode: boolean
 }

@@ -17,13 +17,18 @@ import { updateHomeFixtureEffects } from '../home/fixtures'
 import { X, updateFx } from '../ctx'
 import { cameraTrauma } from '../camera-trauma'
 import type { Engine } from '../engine'
+import { GAME_RECOVERY_SLOT } from '../saves/session-recovery'
 import { renderProps, updateTerminalsGlow } from '../interact'
 import { mat } from '../materials'
 import { noise2, smooth } from '../noise'
 import { currentWeapon, eyeOffset, updateViewModel } from '../player'
+import { down, Input } from '../player/input'
+import { advanceLean, LEAN_MAX_OFFSET, leanInput, resolveLeanPose } from '../player/lean'
 import { radAt, siteAt } from '../terrain'
 import { setLevelEnvironmentOverrides } from '../level-editor/environment'
 const cameraShakeOffset = new THREE.Vector3()
+const cameraLeanRight = new THREE.Vector3()
+const cameraLeanDirection = new THREE.Vector3()
 
 export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolean): void {
   const s = G()
@@ -43,6 +48,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   const w = currentWeapon()
   cam.position.set(px, py + this.eyeY + bob, pz)
   if (P.dead) {
+    P.lean = 0
     this.deathT += dt
     cam.position.y = py + 0.2 + Math.max(0, 0.5 - this.deathT)
     cam.rotation.set(Math.min(0.2, P.pitch), P.yaw, Math.min(1.4, this.deathT * 1.2), 'YXZ')
@@ -53,6 +59,20 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
       P.moving && !still ? Math.cos(P.legT * 0.5) * 0.004 : 0,
       'YXZ',
     )
+  const inVehicle = !!currentBoat()?.occupied || !!currentBuggy()?.occupied
+  const leanTarget = !ui && !P.dead && !P.swimming && !inVehicle ? leanInput(down('leanLeft') || Input.pad.leanLeft, down('leanRight') || Input.pad.leanRight) : 0
+  P.lean = advanceLean(P.lean, leanTarget, dt)
+  if (!P.dead && Math.abs(P.lean) > 0.001) {
+    cameraLeanRight.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw))
+    cameraLeanDirection.copy(cameraLeanRight).multiplyScalar(Math.sign(P.lean))
+    const obstruction = X.phys.raycast(cam.position, cameraLeanDirection, LEAN_MAX_OFFSET, P.body, (collider) => {
+      const owner = X.phys.owners.get(collider.handle)
+      return !owner || (owner.kind !== 'actor' && owner.kind !== 'player')
+    })
+    const leanPose = resolveLeanPose(P.lean, obstruction?.dist ?? null, !still)
+    cam.position.addScaledVector(cameraLeanRight, leanPose.offset)
+    cam.rotation.z += leanPose.roll
+  }
   // FOV
   const baseFov = s.settings.fov
   const targetFov = P.aiming && !P.dead ? baseFov / Math.max(1.1, w.zoom) : baseFov + (P.sprint ? 5 : 0)
@@ -113,6 +133,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     combat: this.combat,
     night: X.atmo.night,
     rad,
+    storm: X.atmo.storm,
     indoor: this.isIndoor(),
     homeRoom: homeRoomAt(P.pos.x, P.pos.z) ?? undefined,
     homeShower: s.flags.home_shower_on === true,
@@ -127,7 +148,13 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   }
   audio.update(dt, as)
   audio.vehicleEngine(boatEngineSound(currentBoat()) ?? buggyEngineSound(currentBuggy()))
-  // автосохранение
+  // Внутренний session checkpoint не зависит от пользовательской настройки автосохранения.
+  this.gameRecoverySaveT += dt
+  if (this.gameRecoverySaveT >= 20 && s.screen === 'game' && !s.gameOver && s.flags.editor_level_preview !== true) {
+    this.gameRecoverySaveT = 0
+    void this.saveGame(GAME_RECOVERY_SLOT)
+  }
+  // Публичное автосохранение по пользовательскому интервалу
   this.saveT += dt
   if (this.saveT > 150 && s.settings.autosave && !P.dead && !ui && !this.combat) {
     this.saveT = 0

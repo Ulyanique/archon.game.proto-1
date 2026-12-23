@@ -11,6 +11,7 @@ import { stepFootsteps } from './movement/footsteps'
 import { uiBlocked } from './movement/gates'
 import { movementIntent } from './movement/intent'
 import { integrateVelocity } from './movement/velocity'
+import { resetJumpAssist } from './movement/jump-assist'
 
 export { canStand, uiBlocked } from './movement/gates'
 export { lookUpdate } from './movement/look'
@@ -30,8 +31,10 @@ export function stepPlayer(dt: number) {
     swimming = isSwimming(P, water)
   P.swimming = swimming
   const intent = movementIntent(P, s, d, blocked, swimming)
-  if (swimming && water) swimVelocity(P, water, dt, intent)
-  else integrateVelocity(P, s, dt, intent)
+  if (swimming && water) {
+    resetJumpAssist(P)
+    swimVelocity(P, water, dt, intent)
+  } else integrateVelocity(P, s, dt, intent)
   const suffocation = breathe(P, water, dt)
   if (suffocation) damagePlayer(suffocation, undefined, true)
   const hs = movePlayer(P, dt)

@@ -4,6 +4,7 @@ import { ActorHitResponse } from './actor-hit-response'
 export class ActorRuntime {
   coverFrom = new THREE.Vector3()
   readonly hitResponse = new ActorHitResponse()
+  impactStop = 0
 
   routineBlend = 0
 

@@ -12,6 +12,7 @@ export interface Prop {
   col: Collider
   mass: number
   hp: number
+  destructible?: boolean
   chunk?: string
   prevP: THREE.Vector3
   curP: THREE.Vector3
@@ -64,6 +65,7 @@ export interface PlayerState {
   yaw: number
   pitch: number
   grounded: boolean
+  lean: number
   crouch: boolean
   sprint: boolean
   body: RigidBody
@@ -91,6 +93,8 @@ export interface PlayerState {
   air: number
   drownT: number
   fallV: number
+  jumpCoyoteTime: number
+  jumpBufferTime: number
   lift: any
   flash: boolean
   blind: number

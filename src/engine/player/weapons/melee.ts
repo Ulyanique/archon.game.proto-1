@@ -4,6 +4,8 @@ import { G } from '../../../game/store'
 import type { Actor } from '../../actors'
 import { audio } from '../../audio'
 import { impulseProp } from '../../combat'
+import { breakProp } from '../../combat/prop-break'
+import { damagePropHealth } from '../../interact/prop-parts/durability'
 import type { Prop } from '../../ctx'
 import { X, makeNoise } from '../../ctx'
 import { camForward } from '../body'
@@ -39,9 +41,12 @@ export function meleeHit(w: WeaponDef) {
   } else if (o?.kind === 'prop') {
     const pr = o.ref as Prop
     impulseProp(pr, _f, (10 + S * 4) * Math.min(pr.mass, 25) * 0.15 + S * 6, hit.point)
-    pr.hp -= dmg
-    if (pr.explosive && pr.hp <= 0) pr.fuse = 0.05
-    audio.impact(hit.point, 'wood')
+    if (pr.explosive) {
+      pr.hp -= dmg
+      if (pr.hp <= 0) pr.fuse = 0.05
+    }
+    if (damagePropHealth(pr, dmg)) breakProp(pr, hit.point, _f)
+    else audio.impact(hit.point, 'wood')
   } else audio.impact(hit.point, 'stone')
   makeNoise(P.pos, 30)
 }

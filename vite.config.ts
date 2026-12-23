@@ -47,6 +47,9 @@ function archonSwVersionPlugin(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
+  define: {
+    __ARCHON_EDITOR_AVAILABLE__: JSON.stringify(command !== 'build' || !single),
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -83,6 +86,10 @@ export default defineConfig(({ command }) => ({
     rollupOptions: single
       ? {}
       : {
+          input: {
+            index: path.resolve(__dirname, 'index.html'),
+            'tools/level-editor': path.resolve(__dirname, 'tools/level-editor.html'),
+          },
           output: {
             // вендоры отдельно от игрового кода: правки геймплея не сбрасывают кеш three/react
             manualChunks(id: string) {

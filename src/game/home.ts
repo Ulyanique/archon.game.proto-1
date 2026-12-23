@@ -107,6 +107,9 @@ export const LEGACY_GATE_SPAWN = {
   pitch: 0,
 } as const
 
+/** Safe exterior arrival point at the south gate, also used by the bunker menu exit. */
+export const SURFACE_ENTRY_SPAWN = LEGACY_GATE_SPAWN
+
 /** Функциональные комнаты квартиры №3, используемые в том числе для акустики. */
 export type HomeRoom = 'bedroom' | 'bathroom'
 export function homeRoomAt(x: number, z: number): HomeRoom | null {
