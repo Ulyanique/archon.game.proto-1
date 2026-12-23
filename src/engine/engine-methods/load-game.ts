@@ -61,6 +61,8 @@ export async function EngineLoadGame(this: Engine, slot: string): Promise<boolea
     target: null,
   })
   this.stopTitleBackdrop()
+  // Загрузка из авторской сцены: сначала освобождается она, иначе два мира наложатся.
+  this.clearEditorLevelPreview()
   this.reset({ x: d.pos.x, y: d.pos.y, z: d.pos.z, yaw: d.pos.yaw, pitch: d.pos.pitch }, d.propMods ?? {})
   const water = waterAt(d.pos.x, d.pos.z)
   if (water && d.pos.y + 0.9 < water.level + 1) {

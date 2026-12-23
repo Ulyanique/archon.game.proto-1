@@ -157,12 +157,14 @@ export class Engine {
   }
 
   /** Запускает любую сцену редактора. Прежняя сцена освобождается до создания новой. */
+  restartScene: (() => Promise<void>) | null = null
   async startScene(document: SceneDocument, loadModel: ModelLoader) {
     this.running = false
     this.clearEditorLevelPreview()
     const runtime = new SceneRuntime(document, loadModel)
     await runtime.prepare()
     this.sceneRuntime = runtime
+    this.restartScene = () => this.startScene(document, loadModel)
     this.newGame(standardCharacter())
   }
 
@@ -177,6 +179,7 @@ export class Engine {
     this.editorLevelDocument = null
     this.sceneRuntime?.dispose()
     this.sceneRuntime = null
+    this.restartScene = null
   }
 
   buildEditorLevelPreview(document: LevelDocument) {
