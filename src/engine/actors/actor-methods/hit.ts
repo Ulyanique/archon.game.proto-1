@@ -4,6 +4,7 @@ import { type BodyPart } from '../../../game/rules'
 import { G, useGame } from '../../../game/store'
 import { X, sparks } from '../../ctx'
 import type { Actor } from '../actor'
+import { playerHitStopDuration } from '../impact-stop'
 export function ActorHit(
   this: Actor,
   dmg: number,
@@ -19,6 +20,7 @@ export function ActorHit(
   const responseStrength = Math.min(0.14, Math.sqrt(Math.max(0, momentum)) * 0.012)
   this.runtime.hitResponse.kick(-dir.x, -dir.z, responseStrength)
   this.hp -= dmg
+  this.runtime.impactStop = Math.max(this.runtime.impactStop, playerHitStopDuration(owner, dmg, this.hp > 0))
   this.lastHurt = X.now
   if (part === 'legs') this.slow = 6
   if (part === 'arms') this.armDebuff = 6
