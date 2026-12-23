@@ -60,6 +60,20 @@ try {
   assert.equal(savedLevel.status, 200, 'a level with an inline model assembly passes validation and persists')
   const loadedLevel = await fetch(`${api}/level?name=assembly-playtest`).then((response) => response.json()) as { document: typeof level }
   assert.deepEqual(loadedLevel.document, level, 'a playtest level round-trips its assembly snapshot')
+  const duplicateLevel = structuredClone(level); duplicateLevel.name = 'assembly-playtest-copy'
+  const duplicateResponse = await fetch(`${api}/duplicate-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: duplicateLevel.name, document: duplicateLevel }) })
+  assert.equal(duplicateResponse.status, 201, 'duplicating a level creates a new repository document')
+  assert.deepEqual(await duplicateResponse.json(), { created: duplicateLevel.name, path: 'levels/editor/assembly-playtest-copy.json' })
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'levels/editor/assembly-playtest-copy.json'), 'utf8')), duplicateLevel)
+  const duplicateOverwrite = { ...duplicateLevel, spawn: [99, 0, 0] }
+  const duplicateConflict = await fetch(`${api}/duplicate-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: duplicateLevel.name, document: duplicateOverwrite }) })
+  assert.equal(duplicateConflict.status, 409, 'duplicate-level is create-only and refuses to overwrite an existing document')
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'levels/editor/assembly-playtest-copy.json'), 'utf8')), duplicateLevel, 'a conflicting duplicate leaves its original document untouched')
+  const raceDocuments = [0, 1].map((x) => ({ ...level, name: 'duplicate-race', spawn: [x, 0, 0] }))
+  const raceResponses = await Promise.all(raceDocuments.map((document) => fetch(`${api}/duplicate-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: document.name, document }) })))
+  assert.deepEqual(raceResponses.map((response) => response.status).sort(), [201, 409], 'simultaneous duplicate attempts publish exactly one new file')
+  const raceResult = JSON.parse(await readFile(join(root, 'levels/editor/duplicate-race.json'), 'utf8')) as typeof level
+  assert.ok(raceDocuments.some((document) => JSON.stringify(document) === JSON.stringify(raceResult)), 'the winning concurrent duplicate is a complete document')
   const changedLevel = structuredClone(level)
   changedLevel.objects[0].position = [3, 0, 0]
   const updatedLevel = await fetch(`${api}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: level.name, document: changedLevel }) })

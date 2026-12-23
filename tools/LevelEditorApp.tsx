@@ -80,6 +80,7 @@ export function LevelEditorApp() {
           <details className="menu-dropdown"><summary>Файл</summary><div className="menu-popover">
             <button id="new-level" type="button">Новый уровень <kbd>Ctrl+N</kbd></button>
             <button id="load" type="button">Открыть уровень…</button>
+            <button type="button" data-command="duplicate-level">Сохранить копию уровня…</button>
             <div className="menu-divider" />
             <button type="button" data-command="save">Сохранить <kbd>Ctrl+S</kbd></button>
             <button type="button" data-command="restore-backup">Восстановить предыдущую версию…</button>

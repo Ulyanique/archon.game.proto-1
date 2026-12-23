@@ -3406,6 +3406,48 @@ async function restorePreviousVersion() {
   } catch (error) { setStatus(error instanceof Error ? error.message : 'Не удалось восстановить резервную копию', true) }
 }
 
+async function duplicateLevel(): Promise<boolean> {
+  if (modelAuthoringActive) { setStatus('Вернитесь к уровню, чтобы создать его копию', true); return false }
+  if (modelPreviewActive) window.dispatchEvent(new CustomEvent('archon-close-model-preview'))
+  const requestedBase = levelName.value.trim()
+  const baseName = /^[a-zA-Z0-9_-]{1,64}$/.test(requestedBase) ? requestedBase : /^[a-zA-Z0-9_-]{1,64}$/.test(documentState.name) ? documentState.name : 'level'
+  try {
+    const { levels } = await api<{ levels: string[] }>('/__level-editor/api/levels')
+    const existing = new Set(levels)
+    let name = ''
+    for (let index = 1; index < 1000; index++) {
+      const suffix = index === 1 ? '-copy' : `-copy-${index}`
+      const candidate = `${baseName.slice(0, 64 - suffix.length)}${suffix}`
+      if (!existing.has(candidate)) { name = candidate; break }
+    }
+    if (!name) throw new Error('Не удалось подобрать свободное имя копии')
+    const duplicate = copyDocument(documentState)
+    duplicate.name = name
+    let result: { created: string; path: string }
+    try {
+      result = await api<{ created: string; path: string }>('/__level-editor/api/duplicate-level', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, document: duplicate }),
+      })
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'Level already exists') throw error
+      throw new Error('Уровень с таким именем уже создан в другом окне. Обновите список и повторите копирование.')
+    }
+    documentState = duplicate
+    levelName.value = name
+    activeLevelName = name
+    dirty = false
+    history.clear()
+    updateHistoryButtons()
+    await refreshLevelList(name)
+    setStatus(`Копия текущего состояния сохранена · ${result.path}`)
+    scheduleEditorRecoverySave()
+    return true
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Не удалось создать копию уровня', true)
+    return false
+  }
+}
+
 async function saveLevel(): Promise<boolean> {
   if (modelAuthoringActive) return saveModelAssembly()
   const name = levelName.value.trim()
@@ -3517,6 +3559,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   else if (command === 'focus') focusSelected()
   else if (command === 'frame') frameLevel()
   else if (command === 'save') void saveLevel()
+  else if (command === 'duplicate-level') void duplicateLevel()
   else if (command === 'restore-backup') void restorePreviousVersion()
   else if (command === 'playtest') document.querySelector<HTMLButtonElement>('#playtest')!.click()
   else if (command === 'add-floor') addFloorPlatform()

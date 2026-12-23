@@ -35,6 +35,16 @@ async function withTargetWriteLock<T>(target: string, operation: () => Promise<T
 }
 
 /** Called only while holding the target lock: rotate the previous document before replacement. */
+async function createDocumentWithoutOverwrite(target: string, contents: string) {
+  const temporary = `${target}.${randomUUID()}.tmp`
+  try {
+    await fs.writeFile(temporary, contents, 'utf8')
+    await fs.link(temporary, target)
+  } finally {
+    await fs.unlink(temporary).catch(() => {})
+  }
+}
+
 async function replaceDocumentWithBackupUnlocked(target: string, contents: string) {
   const oldContents = await fs.readFile(target, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return null
@@ -117,6 +127,14 @@ function createStorageMiddleware(repositoryRoot: string): StorageMiddleware {
         if (result.state === 'invalid-document') return json(res, 409, { error: 'Level backup has an invalid format' })
         return json(res, 200, { restored: body.name, path: path.relative(repositoryRoot, target), ...(result.hadPrevious ? { backup: path.relative(repositoryRoot, `${target}.bak`) } : {}) })
       }
+      if (req.method === 'POST' && url.pathname === `${API}duplicate-level`) {
+        const body = await readBody(req)
+        if (!body || !validName(body.name) || !isLevelDocument(body.document) || body.document.name !== body.name) return json(res, 400, { error: 'Invalid level document or file name' })
+        const target = path.join(levelDir, `${body.name}.json`)
+        await createDocumentWithoutOverwrite(target, `${JSON.stringify(body.document, null, 2)}\n`)
+        res.statusCode = 201
+        return json(res, 201, { created: body.name, path: path.relative(repositoryRoot, target) })
+      }
       if (req.method === 'POST' && url.pathname === `${API}save`) {
         const body = await readBody(req)
         if (!body || !validName(body.name) || !isLevelDocument(body.document) || body.document.name !== body.name) return json(res, 400, { error: 'Invalid level document or file name' })
@@ -158,7 +176,9 @@ function createStorageMiddleware(repositoryRoot: string): StorageMiddleware {
       return json(res, 404, { error: 'Unknown level editor endpoint' })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Storage error'
-      return json(res, message === 'request too large' ? 413 : 400, { error: message })
+      const code = (error as NodeJS.ErrnoException).code
+      const status = code === 'EEXIST' ? 409 : message === 'request too large' ? 413 : 400
+      return json(res, status, { error: code === 'EEXIST' ? 'Level already exists' : message })
     }
   }
 }
