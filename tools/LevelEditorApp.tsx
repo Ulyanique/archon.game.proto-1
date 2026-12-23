@@ -143,7 +143,9 @@ export function LevelEditorApp() {
           <button type="button" className={workspaceMode === 'logic' ? 'active' : ''} aria-current={workspaceMode === 'logic' ? 'page' : undefined} onClick={() => selectMode('logic')}><GitBranch className="toolbar-icon" aria-hidden="true" />Логика</button>
         </nav>
         <span className="top-separator" />
+        <input id="level-search" type="search" placeholder="Найти уровень…" aria-label="Поиск уровня" title="Фильтр списка уровней" />
         <select id="levels" aria-label="Уровень" title="Открыть уровень из репозитория" />
+        <button id="refresh-levels" type="button" title="Обновить список уровней" aria-label="Обновить список уровней">↻</button>
         <input id="level-name" defaultValue="starter-bunker" aria-label="Имя уровня" title="Имя файла в levels/editor" />
         <button id="save" className="primary top-action" title="Сохранить в репозиторий"><Save className="toolbar-icon" aria-hidden="true" />Сохранить</button>
         <button id="playtest" className="top-action" title="Тестировать уровень"><Play className="toolbar-icon" aria-hidden="true" />Тест</button>

@@ -30,6 +30,8 @@ const objectSearch = document.querySelector<HTMLInputElement>('#object-search')!
 const objectFilter = document.querySelector<HTMLSelectElement>('#object-filter')!
 const inspectorElement = document.querySelector<HTMLDivElement>('#inspector-content')!
 const levelSelect = document.querySelector<HTMLSelectElement>('#levels')!
+const levelSearch = document.querySelector<HTMLInputElement>('#level-search')!
+const refreshLevelsButton = document.querySelector<HTMLButtonElement>('#refresh-levels')!
 const levelName = document.querySelector<HTMLInputElement>('#level-name')!
 const saveState = document.querySelector<HTMLSpanElement>('#save-state')!
 const viewport = document.querySelector<HTMLDivElement>('#viewport')!
@@ -194,6 +196,7 @@ scene.add(spawnMarker)
 
 let documentState: LevelDocument = { version: 1, name: 'starter-bunker', spawn: [0, 0, 0], objects: [] }
 let activeLevelName = ''
+let availableLevelNames: string[] = []
 let levelLoadRequest = 0
 function questCatalog() {
   return { ...QUESTS, ...Object.fromEntries((documentState.quests ?? []).map((quest) => [quest.id, quest])) }
@@ -3243,11 +3246,33 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   }
   return data
 }
-async function refreshLevelList(selectName?: string) {
-  const { levels } = await api<{ levels: string[] }>('/__level-editor/api/levels')
+function renderLevelOptions(selectedName = levelSelect.value) {
+  const query = levelSearch.value.trim().toLocaleLowerCase()
+  const matches = availableLevelNames.filter((name) => !query || name.toLocaleLowerCase().includes(query))
+  const keepCurrent = selectedName && availableLevelNames.includes(selectedName) && !matches.includes(selectedName) ? [selectedName] : []
+  const visible = [...keepCurrent, ...matches]
   levelSelect.replaceChildren()
-  for (const level of levels) { const option = document.createElement('option'); option.value = level; option.textContent = level; levelSelect.append(option) }
-  if (selectName && levels.includes(selectName)) levelSelect.value = selectName
+  for (const level of visible) {
+    const option = document.createElement('option')
+    option.value = level
+    option.textContent = keepCurrent.includes(level) ? `${level} · текущий` : level
+    levelSelect.append(option)
+  }
+  levelSelect.value = selectedName && visible.includes(selectedName) ? selectedName : ''
+}
+async function refreshLevelList(selectName?: string) {
+  const selectedName = selectName ?? levelSelect.value
+  const { levels } = await api<{ levels: string[] }>('/__level-editor/api/levels')
+  availableLevelNames = [...new Set(levels)].sort((left, right) => left.localeCompare(right))
+  renderLevelOptions(selectedName)
+  return availableLevelNames
+}
+async function refreshLevelsFromRepository() {
+  try {
+    const levels = await refreshLevelList(activeLevelName)
+    if (!activeLevelName) levelSelect.value = ''
+    setStatus(`Список уровней обновлён · ${levels.length} ${levels.length === 1 ? 'уровень' : 'уровней'}`)
+  } catch (error) { setStatus(error instanceof Error ? error.message : 'Не удалось обновить список уровней', true) }
 }
 async function refreshModelList(selectName?: string) {
   const { models } = await api<{ models: string[] }>('/__level-editor/api/models')
@@ -3642,6 +3667,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tool-mo
 })
 document.querySelector<HTMLButtonElement>('#exit-workbench')!.addEventListener('click', exitWorkbench)
 levelSelect.addEventListener('change', () => { void loadLevel(levelSelect.value) })
+levelSearch.addEventListener('input', () => renderLevelOptions(levelSelect.value))
+refreshLevelsButton.addEventListener('click', () => { void refreshLevelsFromRepository() })
 levelName.addEventListener('input', scheduleEditorRecoverySave)
 assetSearch.addEventListener('input', scheduleEditorRecoverySave)
 assetCategory.addEventListener('change', scheduleEditorRecoverySave)

@@ -64,6 +64,7 @@ try {
   const duplicateResponse = await fetch(`${api}/duplicate-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: duplicateLevel.name, document: duplicateLevel }) })
   assert.equal(duplicateResponse.status, 201, 'duplicating a level creates a new repository document')
   assert.deepEqual(await duplicateResponse.json(), { created: duplicateLevel.name, path: 'levels/editor/assembly-playtest-copy.json' })
+  assert.ok((await fetch(`${api}/levels`).then((response) => response.json()) as { levels: string[] }).levels.includes(duplicateLevel.name), 'the level list exposes a newly created copy')
   assert.deepEqual(JSON.parse(await readFile(join(root, 'levels/editor/assembly-playtest-copy.json'), 'utf8')), duplicateLevel)
   const duplicateOverwrite = { ...duplicateLevel, spawn: [99, 0, 0] }
   const duplicateConflict = await fetch(`${api}/duplicate-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: duplicateLevel.name, document: duplicateOverwrite }) })
@@ -90,6 +91,8 @@ try {
   assert.deepEqual(JSON.parse(await readFile(join(root, 'levels/editor/assembly-playtest.json.bak'), 'utf8')), changedLevel, 'a failed rename also preserves the source backup')
   const renamedResponse = await fetch(`${api}/rename-level`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oldName: level.name, newName: renamedLevel.name, document: renamedLevel }) })
   assert.deepEqual(await renamedResponse.json(), { renamed: renamedLevel.name, path: 'levels/editor/assembly-playtest-renamed.json', backup: 'levels/editor/assembly-playtest-renamed.json.bak' })
+  const namesAfterRename = (await fetch(`${api}/levels`).then((response) => response.json()) as { levels: string[] }).levels
+  assert.ok(namesAfterRename.includes(renamedLevel.name) && !namesAfterRename.includes(level.name), 'refreshing the repository list shows the rename and removes the old name')
   assert.equal((await fetch(`${api}/level?name=assembly-playtest`)).status, 404, 'the old level name is no longer listed as a loadable document')
   assert.deepEqual((await fetch(`${api}/level?name=assembly-playtest-renamed`).then((response) => response.json()) as { document: typeof level }).document, renamedLevel)
   const renamedBackup = { ...changedLevel, name: renamedLevel.name }
