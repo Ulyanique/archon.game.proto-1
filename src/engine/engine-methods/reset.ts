@@ -80,8 +80,11 @@ export function EngineReset(
   P.lean = 0
   resetJumpAssist(P)
   P.grounded = false
-  resetBuggy()
-  resetBoat()
+  // Багги и лодка стоят в открытом мире; в авторской сцене есть только то, что поставил автор.
+  if (!this.sceneRuntime) {
+    resetBuggy()
+    resetBoat()
+  }
   if (G().companion.active) spawnCompanion()
   this.startPos.set(p.x, p.y, p.z)
   this.events = new WorldEvents()

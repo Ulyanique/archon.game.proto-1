@@ -18,6 +18,7 @@ export function EngineFrame(this: Engine, t: number): void {
   const s = G()
   if (!this.running || s.screen !== 'game') {
     audio.vehicleEngine(null, true)
+    if (this.embedded) return
     // Не рисуем невидимую WebGL-сцену под загруженной непрозрачной иллюстрацией.
     if (s.screen === 'title' && this.titleArtVisible) return
     if (s.screen === 'title' && this.titleBg) {

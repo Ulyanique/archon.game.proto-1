@@ -109,7 +109,7 @@ export async function loadRuntimeModelPreview(id: string): Promise<LoadedRuntime
     }
     if (key === 'terminal') {
       const { terminalMesh } = await import('../src/engine/models/props/terminal')
-      return { root: terminalMesh() }
+      return { root: terminalMesh().g }
     }
     if (key === 'lift-gate') {
       const { liftGateMesh } = await import('../src/engine/models/props/lift-gate')

@@ -13,12 +13,17 @@ import { isGameRecoveryActive, setGameRecoveryActive } from './engine/saves/sess
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
 import { LoadingOverlay } from './ui/LoadingOverlay'
+import { connectStudioPlay, isStudioPlay } from './project/play-session'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
 
 let started = false
+const studioPlay = isStudioPlay()
+/** Студия показывает настоящее меню: кадр не открывает редактор внутри себя и не продолжает прошлую игру. */
+const menuPreview = window.parent !== window && new URLSearchParams(window.location.search).has('menuPreview')
 const EDITOR_OPEN_KEY = 'archon.editor.open.v1'
 
 function readEditorOpenState(): boolean {
+  if (studioPlay || menuPreview) return false
   try { return localStorage.getItem(EDITOR_OPEN_KEY) === 'true' } catch { return false }
 }
 function writeEditorOpenState(open: boolean) {
@@ -87,9 +92,10 @@ export default function App() {
     void (async () => {
       try {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        engine.embedded = studioPlay
         await engine.init(ref.current!)
-        const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview')
-        if (!isEditorPreview && !readEditorOpenState() && isGameRecoveryActive()) {
+        const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview') || studioPlay
+        if (!isEditorPreview && !menuPreview && !readEditorOpenState() && isGameRecoveryActive()) {
           try {
             reportLoading(94, 'Проверка checkpoint игровой сессии')
             const checkpoint = await readSave('recovery')
@@ -136,6 +142,11 @@ export default function App() {
         finishLoading()
       }
     })()
+  }, [ready])
+  useEffect(() => {
+    if (!ready || !studioPlay) return
+    finishLoading()
+    return connectStudioPlay()
   }, [ready])
   useEffect(() => {
     const suspendGameAudio = (suspend: boolean) => {
@@ -221,7 +232,7 @@ export default function App() {
         {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && <PauseUI />}
         {game && gameOver && <DeathUI />}
         {game && <PlayGate />}
-        <Title ready={ready} />
+        {!studioPlay && <Title ready={ready} />}
         {swUpdate && (
           <div
             role="status"
@@ -245,7 +256,7 @@ export default function App() {
       </ErrorBoundary>
       {editorOpen && (
         <section className="fixed inset-0 z-[90] bg-[#0d1116]" aria-label="Редактор ARCHON">
-          <iframe title="Редактор ARCHON" src="/tools/level-editor.html" allow="fullscreen; gamepad" className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]" />
+          <iframe title="Редактор ARCHON" src="/tools/studio.html" allow="fullscreen; gamepad" className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]" />
         </section>
       )}
       {loading.visible && <LoadingOverlay progress={loading.progress} label={loading.label} leaving={loading.leaving} />}

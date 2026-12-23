@@ -38,6 +38,9 @@ export { QUALITY } from './engine-config'
 import * as THREE from 'three'
 import { type Character } from '../game/rules'
 import { standardCharacter } from '../game/creation/default-character'
+import { SceneRuntime } from './scene/runtime'
+import type { SceneDocument } from './scene/types'
+import type { ModelLoader } from './scene/view'
 import type { LevelDocument } from './level-editor/document'
 import { buildLevelScene, disposeLevelScene, registerLevelQuests, spawnLevelBehaviors, stepLevelTriggers, type EditorLevelTrigger } from './level-editor/build-level'
 import { applyLevelEnvironment } from './level-editor/environment'
@@ -58,6 +61,8 @@ export class Engine {
   running = false
   onLoadingProgress?: (progress: number, label: string) => void
   editorLevelDocument: LevelDocument | null = null
+  /** Сцена универсального редактора; null — обычный мир игры. */
+  sceneRuntime: SceneRuntime | null = null
   private editorLevelCleanup: (() => void) | null = null
   private editorLevelTriggers: EditorLevelTrigger[] = []
   last = 0
@@ -93,7 +98,10 @@ export class Engine {
   /** Фон титульного экрана: отдельная сцена, живёт только на экране заголовка. */
   titleArtVisible = false
   titleBg?: TitleBackdrop
+  /** Игра внутри студии: титульного экрана нет, между запусками ничего не рисуется и не строится. */
+  embedded = false
   async startTitleBackdrop() {
+    if (this.embedded) return
     return EngineStartTitleBackdrop.call(this)
   }
   stopTitleBackdrop() {
@@ -148,6 +156,16 @@ export class Engine {
     this.newGame(standardCharacter())
   }
 
+  /** Запускает любую сцену редактора. Прежняя сцена освобождается до создания новой. */
+  async startScene(document: SceneDocument, loadModel: ModelLoader) {
+    this.running = false
+    this.clearEditorLevelPreview()
+    const runtime = new SceneRuntime(document, loadModel)
+    await runtime.prepare()
+    this.sceneRuntime = runtime
+    this.newGame(standardCharacter())
+  }
+
   clearEditorLevelScene() {
     this.editorLevelCleanup?.()
     this.editorLevelCleanup = null
@@ -157,6 +175,8 @@ export class Engine {
   clearEditorLevelPreview() {
     this.clearEditorLevelScene()
     this.editorLevelDocument = null
+    this.sceneRuntime?.dispose()
+    this.sceneRuntime = null
   }
 
   buildEditorLevelPreview(document: LevelDocument) {

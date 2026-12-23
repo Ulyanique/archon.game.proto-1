@@ -1,5 +1,6 @@
 import { HARBORS } from '../../engine/harbor/layout'
 import { useEffect, useRef } from 'react'
+import { engine } from '../../engine/engine'
 import { siteAt } from '../../engine/terrain'
 import { questMarkers } from '../../game/logic'
 import { useGame } from '../../game/store'
@@ -40,7 +41,7 @@ export function Minimap() {
       sy = Math.sin(pose.yaw)
     const toS = (dx: number, dz: number) => ({ x: R + (dx * cy - dz * sy) * sc, y: R - (-dx * sy - dz * cy) * sc })
     // периметр сайта
-    const site = siteAt(pose.x, pose.z)
+    const site = engine.sceneRuntime ? null : siteAt(pose.x, pose.z)
     if (site) {
       const p = toS(site.x - pose.x, site.z - pose.z)
       g.strokeStyle = 'rgba(217,150,43,.35)'

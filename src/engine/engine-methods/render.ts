@@ -83,9 +83,16 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   cam.rotateZ(shake.roll)
   cam.position.add(cameraShakeOffset.set(shake.x, shake.y, 0).applyQuaternion(cam.quaternion))
   if (s.flags.editor_level_preview === true) {
-    X.atmo.storm = 0
-    X.atmo.update(cam.position, s.time, 0, dt)
-    setLevelEnvironmentOverrides(this.editorLevelDocument?.environment)
+    if (this.sceneRuntime) {
+      this.sceneRuntime.render(dt, ui)
+      updateFx(dt)
+      this.updateDust(dt)
+      ;(this.dust.material as THREE.PointsMaterial).opacity = 0.45 * this.sceneRuntime.document.look.dust
+    } else {
+      X.atmo.storm = 0
+      X.atmo.update(cam.position, s.time, 0, dt)
+      setLevelEnvironmentOverrides(this.editorLevelDocument?.environment)
+    }
     for (const actor of X.actors) actor.render(alpha, dt)
     renderProps(alpha)
     updateViewModel(dt)

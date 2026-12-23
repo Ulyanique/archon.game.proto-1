@@ -14,6 +14,7 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   if (G().flags.editor_level_preview === true) {
     updateDoors(dt)
     updateLifts(dt)
+    this.sceneRuntime?.step(dt)
     stepPlayer(dt)
     this.stepEditorLevelTriggers()
     rebuildActorSpatialIndex(X.actors)

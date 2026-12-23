@@ -10,3 +10,9 @@ coverage/
 
 # локальные снимки стенда
 preview/
+
+# Служебные файлы атомарной записи студии
+levels/**/*.bak
+levels/**/*.tmp
+assets/studio/*.bak
+assets/studio/*.tmp
