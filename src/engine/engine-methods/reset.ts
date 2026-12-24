@@ -14,6 +14,7 @@ import type { Engine } from '../engine'
 import { WorldEvents } from '../events'
 import { navReset } from '../navgrid'
 import { heightAt } from '../terrain'
+import { resetLight } from '../light/state'
 import { resetJumpAssist } from '../player/movement/jump-assist'
 export function EngineReset(
   this: Engine,
@@ -32,6 +33,8 @@ export function EngineReset(
   X.actors = []
   clearActorSpatialIndex()
   X.interactables = []
+  this.lanterns.reset()
+  resetLight()
   for (const prop of [...X.props]) removeProp(prop)
   X.projectiles.forEach((q) => X.scene.remove(q.mesh))
   X.projectiles = []

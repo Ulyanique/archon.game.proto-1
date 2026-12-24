@@ -1,6 +1,7 @@
 import { skillValue } from '../../../game/rules'
 import { G } from '../../../game/store'
 import { X } from '../../ctx'
+import { playerLight, sightInLight } from '../../light/state'
 import { stormCover } from '../../weather/state'
 import type { Actor } from '../actor'
 import { _a, _b, _c } from '../actor-resources'
@@ -13,7 +14,7 @@ export function ActorPerceive(this: Actor, dt: number): void {
   const pe = _b.set(P.pos.x, P.pos.y + (P.crouch ? 0.15 : 0.6), P.pos.z)
   this.dist = this.pos.distanceTo(P.pos)
   const g = G()
-  let range = 44 * (1 - X.atmo.night * 0.28)
+  let range = 44 * sightInLight(playerLight.level, X.atmo.night)
   if (P.crouch) range *= g.character.perks.includes('ghost') ? 0.33 : 0.55
   if (P.sprint) range *= 1.35
   if (P.flash) range *= 1.4

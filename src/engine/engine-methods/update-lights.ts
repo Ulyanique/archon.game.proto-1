@@ -5,6 +5,7 @@ import { updateMineLampMaterial } from '../subsurface/materials'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
+import { updatePlayerLight } from '../light/exposure'
 import { lampColor, lampEnabled, lampIntensity, lampMats, lampPriority } from '../world'
 export function EngineUpdateLights(this: Engine, dt: number): void {
   const s = G()
@@ -30,6 +31,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     const near = lamps.map((l) => ({ ...l, score: lampPriority(l, indoor) })).sort((a, b) => a.score - b.score)
     this.assigned = near.filter((l) => lampEnabled(l, power, circuits))
   }
+  this.lanterns.update(dt)
   X.lightBudget?.update(dt, X.camera.position, this.lightShare)
   let next = 0
   for (let i = 0; i < this.lamps.length; i++) {
@@ -46,5 +48,6 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     L.intensity += (I - L.intensity) * Math.min(1, dt * 8)
     L.distance = a.distance ?? (a.kind === 'amber' ? 30 : 26)
   }
+  updatePlayerLight(dt, this.lamps, () => this.isIndoor())
   this.flash.intensity = X.player.flash && !isBuggyDriving() ? 120 : 0
 }

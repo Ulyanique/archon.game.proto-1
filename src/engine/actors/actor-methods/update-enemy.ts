@@ -3,6 +3,7 @@ import { type EnemyDef } from '../../../game/data'
 import { G } from '../../../game/store'
 import { audio } from '../../audio'
 import { X } from '../../ctx'
+import { holdAtLight } from '../../light/shy'
 import type { Actor } from '../actor'
 import { NPC_WEAPON } from '../shared'
 import { enemyEngage } from './enemy/engage'
@@ -56,6 +57,7 @@ export function ActorUpdateEnemy(this: Actor, dt: number): void {
   const toLast = this.lastKnown
   const context = { P, g, def, weapon, fly, hostile, speed, toLast }
   if (this.state !== 'engage' && this.meleeWindup > 0) this.meleeWindup = 0
+  if (hostile && holdAtLight(this, dt, speed)) return
   switch (this.state) {
     case 'idle':
     case 'patrol':

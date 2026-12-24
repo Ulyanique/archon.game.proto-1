@@ -9,7 +9,7 @@ import { CACHE_CELL, cacheInCell, recentFronts, type StormCache } from './front'
 
 const NEAR = 90, FORGET = 130
 const LOOT: readonly [string, number][][] = [
-  [['d_water', 2], ['m_stim', 1]], [['c_scrap', 6], ['e_battery', 1]], [['a_9mm', 24], ['f_ration', 1]], [['m_radaway', 1], ['e_battery', 2]],
+  [['d_water', 2], ['m_stim', 1]], [['c_scrap', 6], ['e_battery', 1]], [['a_9mm', 24], ['f_ration', 1]], [['m_radaway', 1], ['e_battery', 2]], [['t_lantern', 1], ['e_battery', 1]],
 ]
 /** Тайник не должен висеть над обрывом, стоять в воде или посреди посёлка. */
 export function placeable({ x, z }: { x: number; z: number }) {

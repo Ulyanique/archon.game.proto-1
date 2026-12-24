@@ -49,6 +49,7 @@ import { despawnChunk } from './interact'
 import { X } from './ctx'
 import { type TabId } from '../game/store'
 import { WorldEvents } from './events'
+import { LanternField } from './light/lanterns'
 import { StormRuntime } from './weather/runtime'
 import { PerfMonitor } from './perf/monitor'
 import { WorldRenderPipeline } from './render-pipeline'
@@ -278,6 +279,7 @@ export class Engine {
   startPos = new THREE.Vector3(0, 0, 58)
   events = new WorldEvents()
   readonly storm = new StormRuntime()
+  readonly lanterns = new LanternField()
   isIndoor() {
     return EngineIsIndoor.call(this)
   }

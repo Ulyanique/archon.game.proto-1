@@ -1,4 +1,5 @@
 import { ITEMS } from '../../../game/data'
+import { LANTERN_ITEM } from '../../../game/lanterns'
 import { assignQuick } from '../../../game/logic'
 import type { InventoryViewState } from './useInventoryController'
 export function QuickSlots({ ctx }: { ctx: InventoryViewState }) {
@@ -13,7 +14,7 @@ export function QuickSlots({ ctx }: { ctx: InventoryViewState }) {
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               const id = e.dataTransfer.getData('item')
-              if (id && (ITEMS[id].cat === 'weapon' || ITEMS[id].cat === 'medicine' || ITEMS[id].use)) assignQuick(i, id)
+              if (id && (ITEMS[id].cat === 'weapon' || ITEMS[id].cat === 'medicine' || ITEMS[id].use || id === LANTERN_ITEM)) assignQuick(i, id)
             }}
             onClick={() => qq && assignQuick(i, null)}
             title="Клик — очистить"

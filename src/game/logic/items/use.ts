@@ -1,4 +1,5 @@
 import { ITEMS } from '../../data'
+import { LANTERN_ITEM } from '../../lanterns'
 import { derived } from '../../rules'
 import { G, useGame } from '../../store'
 import { bus } from '../bus'
@@ -28,6 +29,11 @@ export function useItem(id: string) {
   }
   if (it.cat === 'document' && id === 'doc_recipe_ammo') {
     s.note('Рецепты боеприпасов изучены (чертежи остаются в инвентаре)')
+    return
+  }
+  if (id === LANTERN_ITEM) {
+    // Место ищет движок; предмет спишется, только если фонарь встал.
+    bus.emit('placeLantern')
     return
   }
   const u = it.use
