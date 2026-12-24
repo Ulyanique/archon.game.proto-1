@@ -51,11 +51,15 @@ function archonSwVersionPlugin(): Plugin {
 function soundWorkerFactoryPlugin(useInline: boolean): Plugin {
   const bankPath = path.resolve(__dirname, 'src/engine/audio/bank/bank.ts').replace(/\\/g, '/')
   const inlinePath = path.resolve(__dirname, 'src/engine/audio/bank/worker-factory-inline.ts')
+  const volumeInlinePath = path.resolve(__dirname, 'src/engine/volume/mesh-worker-factory-inline.ts')
   return {
     name: 'archon-sound-worker-factory',
     enforce: 'pre',
     resolveId(source, importer) {
       if (useInline && source === './worker-factory' && importer?.replace(/\\/g, '/').endsWith(bankPath)) return inlinePath
+      // Воркер мешинга объёмной геометрии: тот же приём, что и для звука.
+      // Имя модуля уникально, поэтому не важно, как его импортируют: относительно или через алиас '@'.
+      if (useInline && /(^|\/)mesh-worker-factory$/.test(source)) return volumeInlinePath
       return null
     },
   }
