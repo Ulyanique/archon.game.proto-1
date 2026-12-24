@@ -128,7 +128,7 @@
     "shot:progression-quests": "node tools/progression-quests-qa.mjs",
     "test:time": "tsx --tsconfig tsconfig.test.json tests/time-runtime.ts",
     "shot:time": "node tools/time-qa.mjs",
-    "test:volume": "tsx --tsconfig tsconfig.test.json tests/surface-nets.ts && tsx --tsconfig tsconfig.test.json tests/volume-mesh-queue.ts && tsx --tsconfig tsconfig.test.json tests/volume-mesh-worker.ts && tsx --tsconfig tsconfig.test.json tests/volume-mesh-worker-thread.ts && tsx --tsconfig tsconfig.test.json tests/volume-collision.ts",
+    "test:volume": "tsx --tsconfig tsconfig.test.json tests/surface-nets.ts && tsx --tsconfig tsconfig.test.json tests/volume-mesh-queue.ts && tsx --tsconfig tsconfig.test.json tests/volume-mesh-worker.ts && tsx --tsconfig tsconfig.test.json tests/volume-mesh-worker-thread.ts && tsx --tsconfig tsconfig.test.json tests/volume-collision.ts && tsx --tsconfig tsconfig.test.json tests/volume-cave-field.ts",
     "test:fx-pool": "tsx --tsconfig tsconfig.test.json tests/fx-pool.ts",
     "test:subsurface": "tsx --tsconfig tsconfig.test.json tests/subsurface.ts && tsx --tsconfig tsconfig.test.json tests/mine-survey.ts && tsx --tsconfig tsconfig.test.json tests/mine-reader-ui.tsx",
     "shot:subsurface": "node --import tsx tools/subsurface-qa.mjs",
