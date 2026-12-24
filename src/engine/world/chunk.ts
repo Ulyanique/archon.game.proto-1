@@ -24,6 +24,8 @@ export class Chunk {
   terrainColors: Float32Array | null = null
   terrainNormals: Float32Array | null = null
   terrainUv: Float32Array | null = null
+  /** Доли поверхностей ландшафта для шейдера земли. */
+  terrainLand: Float32Array | null = null
   active: any[] = []
   geos: THREE.BufferGeometry[] = []
   materials: THREE.Material[] = []

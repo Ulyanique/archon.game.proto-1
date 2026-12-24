@@ -2,6 +2,7 @@ import { createMineTerrainCut, type MineTerrainCut } from '../../subsurface/terr
 import * as THREE from 'three'
 import { createTunnelTerrainClip } from '../../roads/terrain-cut'
 import { hubGroundMaterial } from '../../ground-surfaces'
+import { landSurface, landSurfaceFor } from '../../lands'
 import { mat } from '../../materials'
 import { groundColor, heightAt } from '../../terrain'
 import { Chunk } from '../chunk'
@@ -13,6 +14,7 @@ type TerrainBuildState = {
   hs: Float32Array
   colors: Float32Array
   uv: Float32Array
+  land: Float32Array
   vertices: Float32Array
   normals: Float32Array
   nextHeightRow: number
@@ -41,6 +43,7 @@ function createState(): TerrainBuildState {
     hs: new Float32Array((n1 + 2) * (n1 + 2)),
     colors: new Float32Array(n1 * n1 * 3),
     uv: new Float32Array(n1 * n1 * 2),
+    land: new Float32Array(n1 * n1 * 4),
     vertices: new Float32Array(n1 * n1 * 3),
     normals: new Float32Array(n1 * n1 * 3),
     nextHeightRow: -1,
@@ -81,6 +84,7 @@ function buildVertexRow(state: TerrainBuildState, row: number, ox: number, oz: n
     state.colors[v * 3] = rgb[0]
     state.colors[v * 3 + 1] = rgb[1]
     state.colors[v * 3 + 2] = rgb[2]
+    landSurface(wx, wz, state.land, v * 4)
     state.uv[v * 2] = wx / 9
     state.uv[v * 2 + 1] = wz / 9
   }
@@ -112,6 +116,7 @@ function publishTerrain(c: Chunk, state: TerrainBuildState, cut: MineTerrainCut 
   c.terrainUv = cut?.uv ?? state.uv
   // Вырезка шахты добавляет свои грани: их нормали считаются по треугольникам.
   c.terrainNormals = cut ? null : state.normals
+  c.terrainLand = cut ? null : state.land
   builds.delete(c)
 }
 
@@ -183,6 +188,7 @@ function addTerrainMesh(c: Chunk, ox: number, oz: number) {
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('color', new THREE.BufferAttribute(c.terrainColors!, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(c.terrainUv!, 2))
+  geometry.setAttribute('land', new THREE.BufferAttribute(c.terrainLand ?? landSurfaceFor(c.verts!), 4))
   geometry.setIndex(new THREE.BufferAttribute(c.idx!, 1))
   if (c.terrainNormals) geometry.setAttribute('normal', new THREE.BufferAttribute(c.terrainNormals, 3))
   else geometry.computeVertexNormals()

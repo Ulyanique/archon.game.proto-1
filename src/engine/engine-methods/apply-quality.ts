@@ -1,3 +1,4 @@
+import { COVER_RADIUS } from '../world/ground-cover/cover'
 import { G } from '../../game/store'
 import { adaptivePixelRatio } from '../adaptive-quality'
 import { X } from '../ctx'
@@ -11,6 +12,7 @@ export function EngineApplyQuality(this: Engine): void {
   X.atmo.setShadow(sh ? q.shadow : 0)
   X.world.setQuality(q.view, sh)
   X.world.physR = q.phys
+  X.cover?.setRadius(COVER_RADIUS[G().settings.quality])
   this.maxLights = q.lights
   X.lightBudget?.setActive(q.lights)
   X.camera.fov = G().settings.fov

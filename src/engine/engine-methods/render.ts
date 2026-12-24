@@ -89,6 +89,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   if (s.flags.editor_level_preview === true) {
     hideSea()
     X.far?.hide()
+    X.cover?.hide()
     if (this.sceneRuntime) {
       this.sceneRuntime.render(dt, ui)
       updateFx(dt)
@@ -130,8 +131,13 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   waterView(X.atmo, cam.position)
   subsurfaceView(X.atmo, cam.position)
   // Замкнутые места (стартовый бункер) сами ограничивают мир: горизонта у них нет.
-  if (X.world.streamingLimit === null) X.far?.update(P.pos.x, P.pos.z, X.world.viewR)
-  else X.far?.hide()
+  if (X.world.streamingLimit === null) {
+    X.far?.update(P.pos.x, P.pos.z, X.world.viewR)
+    X.cover?.update(P.pos.x, P.pos.y - 0.9, P.pos.z, X.now, 0.3 + X.atmo.storm * 0.7)
+  } else {
+    X.far?.hide()
+    X.cover?.hide()
+  }
   X.mega.update(P.pos.x, P.pos.z, X.atmo.fogCol, X.atmo.night)
   this.updateDust(dt)
   this.updateLights(dt)

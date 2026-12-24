@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { landAt } from '../../lands'
+import { mulberry } from '../../noise'
 import { heightAt } from '../../terrain'
 import { _e, _m, _p, _q, _s2 } from '../streaming-resources'
 import type { StaticBuildContext } from './context'
@@ -46,6 +48,22 @@ function softNormals(geometry: THREE.BufferGeometry, soft: number) {
   }
 }
 
+/** Валун из той же породы, что земля вокруг: красный у столов, закопчённый на воронках. */
+function rockMaterial(x: number, z: number) {
+  if (!Number.isFinite(x + z)) return 'rock'
+  const land = landAt(x, z)
+  return land === 'mesa' ? 'rockRed' : land === 'craters' ? 'rockAsh' : land === 'salt' ? 'rockPale' : 'rock'
+}
+
+/** Плоскости скола: валун получает грани и рёбра, а не форму картофелины. */
+function facets(seed: number) {
+  const random = mulberry(Math.floor(seed * 1e9) || 1)
+  return Array.from({ length: 6 }, () => {
+    const turn = random() * Math.PI * 2, y = random() * 1.1 - 0.25, flat = Math.sqrt(Math.max(0, 1 - y * y))
+    return { x: Math.cos(turn) * flat, y, z: Math.sin(turn) * flat, d: 0.56 + random() * 0.26 }
+  })
+}
+
 export function buildRock(ctx: StaticBuildContext) {
   const { s, lx, lz, push } = ctx
 
@@ -53,7 +71,7 @@ export function buildRock(ctx: StaticBuildContext) {
 
   const p = gg.attributes.position as THREE.BufferAttribute
   const uvs = new Float32Array(p.count * 2)
-  const beds = new Float32Array(p.count)
+  const beds = new Float32Array(p.count), cuts = facets(s.seed)
   const root = 1 + Math.min(3, rockGap(s.x, s.y, s.z, s.r) / Math.max(0.05, s.r * s.sq * 0.55))
 
   for (let i = 0; i < p.count; i++) {
@@ -65,7 +83,9 @@ export function buildRock(ctx: StaticBuildContext) {
     const f = 0.8 + macro + micro + rockBedOffset(x, y, z, s.seed)
     // Слои считаем до вытягивания подножия, иначе рисунок на склоне растянется.
     beds[i] = y * f * (y < 0 ? 0.85 : 1)
-    p.setXYZ(i, x * f, y * f * (y < 0 ? 0.85 * root : 1), z * f)
+    let px = x * f, py = y * f, pz = z * f
+    for (const cut of cuts) { const over = (px * cut.x + py * cut.y + pz * cut.z - cut.d) * 0.82; if (over > 0) { px -= cut.x * over; py -= cut.y * over; pz -= cut.z * over } }
+    p.setXYZ(i, px, py * (y < 0 ? 0.85 * root : 1), pz)
   }
 
   // Cylindrical UVs keep bedding horizontal. Split each triangle's seam locally
@@ -96,5 +116,5 @@ export function buildRock(ctx: StaticBuildContext) {
   gg.applyMatrix4(_m)
   softNormals(gg, 0.75)
   gg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
-  push('rock', gg)
+  push(rockMaterial(s.x, s.z), gg)
 }

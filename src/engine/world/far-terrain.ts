@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { landSurface } from '../lands'
 import { mat } from '../materials'
 import { groundColor, heightAt } from '../terrain'
 import { CHUNK } from '../terrain/config'
+import { LOAD_MARGIN } from './streaming-methods/update-plan'
 
 const SECTORS = 160, RINGS = 46
 /** Дальняя граница: дальше остаётся меньше процента цвета земли, остальное — воздух. */
@@ -17,6 +19,17 @@ interface Task { x: number; z: number; inner: number; next: number; heights: Flo
 export const ringRadius = (ring: number, inner: number) => inner * (FAR_EDGE / inner) ** (ring / (RINGS - 1))
 
 /**
+ * Расстояние от середины чанка игрока до ближайшего незагруженного чанка. Круг загрузки составлен
+ * из квадратов, и край у него ступенчатый: сетка, начатая дальше этой точки, оставит сквозную щель.
+ */
+export function loadedRadius(view: number) {
+  let nearest = Infinity
+  for (let j = 0; j <= view + 1; j++) for (let i = 0; i <= view + 1; i++)
+    if (Math.hypot(i, j) > view + LOAD_MARGIN) nearest = Math.min(nearest, Math.hypot(Math.max(0, i - 0.5), Math.max(0, j - 0.5)))
+  return nearest * CHUNK
+}
+
+/**
  * Рельеф за краем загруженных чанков: та же высота и тот же цвет земли, что вблизи, на одной
  * кольцевой сетке. Холмы видны за километры и остаются на месте, когда до них доезжаешь.
  */
@@ -26,7 +39,7 @@ export class FarTerrain {
   private built: { x: number; z: number; inner: number } | null = null
   constructor(private readonly root: THREE.Object3D) {
     const count = SECTORS * RINGS, geometry = new THREE.BufferGeometry(), index = new Uint32Array(SECTORS * (RINGS - 1) * 6)
-    for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]] as const)
+    for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2], ['land', 4]] as const)
       geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size))
     let at = 0
     for (let ring = 0; ring < RINGS - 1; ring++) for (let sector = 0; sector < SECTORS; sector++) {
@@ -45,14 +58,13 @@ export class FarTerrain {
   }
   get ready() { return !!this.built }
 
-  /** `view` — радиус загруженных чанков. Сетка обновляется, когда игрок ушёл на чанк от её середины. */
+  /** `view` — радиус загруженных чанков. Сетка обновляется, когда игрок перешёл в соседний чанк. */
   update(px: number, pz: number, view: number, budget = BUDGET_MS) {
-    // Круг чанков неровный: внутренний радиус берётся по самому узкому его месту.
-    const inner = Math.max(CHUNK * 1.5, (view - 0.6) * CHUNK)
-    const x = Math.round(px / CHUNK) * CHUNK, z = Math.round(pz / CHUNK) * CHUNK
+    const inner = loadedRadius(view)
+    const x = (Math.floor(px / CHUNK) + 0.5) * CHUNK, z = (Math.floor(pz / CHUNK) + 0.5) * CHUNK
     const { built, task } = this
     this.mesh.visible = !!built
-    const stale = !built || built.inner !== inner || Math.abs(built.x - px) > CHUNK * 0.75 || Math.abs(built.z - pz) > CHUNK * 0.75
+    const stale = !built || built.inner !== inner || built.x !== x || built.z !== z
     if (stale && !task) this.task = { x, z, inner, next: 0, heights: new Float32Array(SECTORS * RINGS) }
     if (!this.task) return
     // После переноса далеко в сторону недостроенная сетка уже не о том месте.
@@ -74,7 +86,7 @@ export class FarTerrain {
   private publish({ x, z, inner, heights }: Task) {
     const { geometry } = this.mesh, rgb: [number, number, number] = [0, 0, 0], normal = new THREE.Vector3()
     const position = geometry.getAttribute('position') as THREE.BufferAttribute, normals = geometry.getAttribute('normal') as THREE.BufferAttribute
-    const colors = geometry.getAttribute('color') as THREE.BufferAttribute, uv = geometry.getAttribute('uv') as THREE.BufferAttribute
+    const colors = geometry.getAttribute('color') as THREE.BufferAttribute, uv = geometry.getAttribute('uv') as THREE.BufferAttribute, land = geometry.getAttribute('land') as THREE.BufferAttribute
     const height = (ring: number, sector: number) => heights[Math.max(0, Math.min(RINGS - 1, ring)) * SECTORS + ((sector + SECTORS) % SECTORS)]!
     for (let ring = 0; ring < RINGS; ring++) {
       const r = ringRadius(ring, inner), tuck = TUCK * Math.max(0, 1 - (r - inner) / (CHUNK * 1.4))
@@ -89,9 +101,10 @@ export class FarTerrain {
         groundColor(wx, wz, h, Math.hypot(slopeR, slopeA) / 2, rgb)
         colors.setXYZ(at, rgb[0], rgb[1], rgb[2])
         uv.setXY(at, wx / 9, wz / 9)
+        landSurface(wx, wz, land.array as Float32Array, at * 4)
       }
     }
-    for (const attribute of [position, normals, colors, uv]) attribute.needsUpdate = true
+    for (const attribute of [position, normals, colors, uv, land]) attribute.needsUpdate = true
     this.mesh.position.set(x, 0, z)
     this.built = { x, z, inner }
     this.mesh.visible = true

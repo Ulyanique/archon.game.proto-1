@@ -4,6 +4,7 @@ import { spawnMineWorksite } from '../subsurface/worksite'
 import * as THREE from 'three'
 import { softPoints } from '../shaders/soft-points'
 import { FarTerrain } from '../world/far-terrain'
+import { GroundCover } from '../world/ground-cover/cover'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import { clearActorSpatialIndex } from '../actors/spatial-index'
@@ -93,6 +94,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
   X.far = new FarTerrain(scene)
+  X.cover = new GroundCover(scene)
   this.chunkActivations.clear()
   X.world.onActivate = (c) => this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
   X.world.onDeactivate = (c) => {

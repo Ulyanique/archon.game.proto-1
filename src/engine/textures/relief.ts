@@ -7,7 +7,7 @@ import { tileCells, tileFbm } from './lattice'
  * цветом красить высокое и низкое, поэтому один камень годится для земли, склона и валуна.
  */
 export const RELIEF_SIZE = 512
-export type Relief = 'soil' | 'clay' | 'rock' | 'plaster'
+export type Relief = 'soil' | 'clay' | 'rock' | 'plaster' | 'bark' | 'weave' | 'worn'
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 
@@ -65,7 +65,46 @@ function plaster(size: number): Heights {
   }
   return { height, mask, steep: 5 }
 }
-const MAKERS: Record<Relief, (size: number) => Heights> = { soil, clay, rock, plaster }
+/** Кора: продольные борозды, разорванные на пластины. */
+function bark(size: number): Heights {
+  const broad = tileFbm(size, 6, 612, 4), grain = tileFbm(size, 40, 633, 3, 0.6), height = new Float32Array(size * size), mask = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    // Сжатие по ширине в целое число раз сохраняет плитку бесшовной и вытягивает рисунок вдоль ствола.
+    const i = y * size + x, wave = broad[y * size + ((x * 5) % size)]!, bend = broad[i]!, ridge = 1 - Math.abs(((wave * 5.5 + bend * 1.2) % 1) * 2 - 1)
+    const split = smooth(0.44, 0.38, grain[((y * 2) % size) * size + x]!) * 0.35
+    height[i] = smooth(0.05, 0.75, ridge) * 0.62 + grain[i]! * 0.22 - split
+    mask[i] = clamp((1 - smooth(0, 0.28, ridge)) * 0.85 + split)
+  }
+  return { height, mask, steep: 10 }
+}
+/** Грубая ткань: нити основы и утка через одну, складки и затяжки. */
+function weave(size: number): Heights {
+  const fold = tileFbm(size, 5, 711, 4), fuzz = tileFbm(size, 90, 733, 2, 0.7), THREADS = 64, height = new Float32Array(size * size), mask = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, u = (x / size) * THREADS, v = (y / size) * THREADS, over = (Math.floor(u) + Math.floor(v)) % 2 === 0
+    const along = over ? v - Math.floor(v) : u - Math.floor(u), thread = Math.sin(Math.PI * (over ? u - Math.floor(u) : v - Math.floor(v))), arch = Math.sin(Math.PI * along)
+    height[i] = fold[i]! * 1.5 + thread * 0.11 + arch * 0.05 + fuzz[i]! * 0.1
+    mask[i] = clamp((1 - thread * arch) * 0.55 - 0.1)
+  }
+  return { height, mask, steep: 6 }
+}
+/** Металл под краской: царапины, забоины и сколы до основы. A — где краски нет. */
+function worn(size: number): Heights {
+  const broad = tileFbm(size, 5, 811, 7, 0.62), fleck = tileFbm(size, 26, 819, 5, 0.68), grain = tileFbm(size, 70, 833, 2, 0.7), dents = tileCells(size, 9, 845), height = new Float32Array(size * size), mask = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, scratchA = tileLine(size, x, y, 7, 1), scratchB = tileLine(size, x, y, 11, -2), chip = smooth(0.63, 0.69, broad[i]! * 0.55 + fleck[i]! * 0.62 + (grain[i]! - 0.5) * 0.1 - 0.02)
+    const scratch = Math.max(scratchA, scratchB) * smooth(0.45, 0.6, broad[(i + size * 97) % (size * size)]!), dent = dents.id[i]! > 0.75 ? 1 - smooth(0.05, 0.3, dents.first[i]!) : 0
+    height[i] = 0.5 + broad[i]! * 0.12 + grain[i]! * 0.04 - chip * 0.09 - scratch * 0.07 - dent * 0.16
+    mask[i] = Math.max(chip, scratch * 0.8)
+  }
+  return { height, mask, steep: 6 }
+}
+/** Редкие прямые царапины под целым наклоном: линия замыкается сама в себя на краю плитки. */
+function tileLine(size: number, x: number, y: number, count: number, slope: number) {
+  const t = (((y + (x * slope)) / size) * count) % 1, d = Math.abs((t < 0 ? t + 1 : t) - 0.5) * (size / count)
+  return d < 1.1 ? 1 : 0
+}
+const MAKERS: Record<Relief, (size: number) => Heights> = { soil, clay, rock, plaster, bark, weave, worn }
 
 export function reliefPixels(kind: Relief, size = RELIEF_SIZE) {
   const { height, mask, steep } = MAKERS[kind](size), data = new Uint8Array(size * size * 4)
