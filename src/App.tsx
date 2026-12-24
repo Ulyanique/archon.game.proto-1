@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { engine } from './engine/engine'
 import { watchReducedMotion } from './engine/motion-prefs'
+import { usePhoto } from './engine/photo/state'
 import { useGame } from './game/store'
 import { registerServiceWorker, type SwUpdateHandle } from './sw-client'
 import { Hud } from './ui/Hud'
@@ -15,6 +16,7 @@ import { PlayGate } from './ui/PlayGate'
 import { LoadingOverlay } from './ui/LoadingOverlay'
 import { connectStudioPlay, isStudioPlay } from './project/play-session'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
+import { PhotoUI } from './ui/Overlays/photo'
 
 let started = false
 const studioPlay = isStudioPlay()
@@ -203,6 +205,7 @@ export default function App() {
     }
   }, [uiScale])
   const game = screen === 'game'
+  const shooting = usePhoto((state) => state.on)
   const filter = colorblind === 'none' ? undefined : `url(#cb-${colorblind})`
   return (
     <div className="fixed inset-0" style={filter ? { filter } : undefined}>
@@ -221,15 +224,15 @@ export default function App() {
       </svg>
       <canvas id="game" ref={ref} />
       <ErrorBoundary>
-        {game && <div className="vignette" />}
-        {game && <Hud />}
+        {game && !shooting && <div className="vignette" />}
+        {game && !shooting && <Hud />}
         {game && menu && <Menu />}
         {game && dialogue && <DialogueUI />}
         {game && shop && <ShopUI />}
         {game && terminal && <TerminalUI />}
         {game && jobsOpen && <JobsUI />}
         {game && homeUi && <HomeUI />}
-        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && <PauseUI />}
+        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && (shooting ? <PhotoUI /> : <PauseUI />)}
         {game && gameOver && <DeathUI />}
         {game && <PlayGate />}
         {!studioPlay && <Title ready={ready} />}

@@ -13,6 +13,8 @@ import { derived } from '../../game/rules'
 import { G } from '../../game/store'
 import { audio, type AudioState } from '../audio'
 import { homeRoomAt } from '../../game/home'
+import { suggestHeadphones } from '../hints/headphones'
+import { mineSectionAt } from '../subsurface/layout'
 import { updateHomeFixtureEffects } from '../home/fixtures'
 import { X, updateFx } from '../ctx'
 import { cameraTrauma } from '../camera-trauma'
@@ -20,6 +22,7 @@ import type { Engine } from '../engine'
 import { GAME_RECOVERY_SLOT } from '../saves/session-recovery'
 import { renderProps, updateTerminalsGlow } from '../interact'
 import { mat } from '../materials'
+import { photo } from '../photo/state'
 import { currentWeapon, eyeOffset, updateViewModel } from '../player'
 import { down, Input } from '../player/input'
 import { advanceLean, LEAN_MAX_OFFSET, leanInput, resolveLeanPose } from '../player/lean'
@@ -81,6 +84,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   vehicleCamera(cam, alpha)
   cam.rotateZ(shake.roll)
   cam.position.add(cameraShakeOffset.set(shake.x, shake.y, 0).applyQuaternion(cam.quaternion))
+  this.photo.place(cam, dt)
   if (s.flags.editor_level_preview === true) {
     hideSea()
     if (this.sceneRuntime) {
@@ -99,9 +103,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     this.interact(dt)
     updateTerminalsGlow(X.now)
     this.hud(dt)
-    if (this.worldPipeline) this.worldPipeline.render(dt)
-    else X.renderer.render(X.scene, cam)
-    this.renderViewModel()
+    drawFrame(this, dt)
     return
   }
   // игровые объекты
@@ -158,6 +160,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     } : {}),
   }
   audio.update(dt, as)
+  if (!ui) suggestHeadphones(() => as.zone === 'archon' || !!mineSectionAt(P.pos.x, P.pos.y, P.pos.z))
   audio.vehicleEngine(boatEngineSound(currentBoat()) ?? buggyEngineSound(currentBuggy()))
   // Внутренний session checkpoint не зависит от пользовательской настройки автосохранения.
   this.gameRecoverySaveT += dt
@@ -171,7 +174,15 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     this.saveT = 0
     this.saveGame('auto')
   }
-  if (this.worldPipeline) this.worldPipeline.render(dt)
-  else X.renderer.render(X.scene, cam)
-  this.renderViewModel()
+  drawFrame(this, dt)
+}
+
+/** Последний шаг обоих миров, открытого и авторского: кадр, оружие поверх него и снимок фоторежима. */
+function drawFrame(engine: Engine, dt: number) {
+  const { on, focus, blur } = photo()
+  engine.worldPipeline?.setFocus(focus, on ? blur : 0)
+  if (engine.worldPipeline) engine.worldPipeline.render(dt)
+  else X.renderer.render(X.scene, X.camera)
+  if (on) engine.photo.finish(X.renderer.domElement)
+  else engine.renderViewModel()
 }

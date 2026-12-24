@@ -12,6 +12,7 @@ export type TabId =
   | 'factions'
   | 'companion'
   | 'archive'
+  | 'guide'
   | 'system'
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
@@ -58,6 +59,8 @@ export interface Settings {
   uiScale: number
   /** отключить покачивание и тряску камеры */
   noShake: boolean
+  /** решения на время ждут сколько нужно */
+  noRush: boolean
 }
 
 export interface DialogueState {

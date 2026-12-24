@@ -4,10 +4,12 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import type { Quality } from '../../game/store'
 import { CONTACT_AO, ContactAOPass } from './contact-ao'
+import { FocusPass } from './focus'
 
 export class WorldRenderPipeline {
   composer?: EffectComposer
   ao?: ContactAOPass
+  private focus?: FocusPass
   status: 'active' | 'low' | 'unsupported' | 'disposed' = 'low'
   private quality?: Quality
   private width = 1
@@ -56,12 +58,34 @@ export class WorldRenderPipeline {
     this.composer.setSize(this.width, this.height)
   }
 
+  /** Глубина резкости. Проход живёт, только пока размытие включено: обычный кадр за него не платит. */
+  setFocus(distance: number, blur: number) {
+    const { composer, ao } = this
+    if (!composer || !ao || blur <= 0) {
+      this.dropFocus()
+      return
+    }
+    if (!this.focus) {
+      this.focus = new FocusPass(this.camera, ao.depthTexture)
+      // Перед OutputPass: размываем линейный свет, а не готовую картинку.
+      composer.insertPass(this.focus, composer.passes.length - 1)
+    }
+    this.focus.set(distance, blur)
+  }
+  private dropFocus() {
+    if (!this.focus) return
+    this.composer?.removePass(this.focus)
+    this.focus.dispose()
+    this.focus = undefined
+  }
+
   render(dt: number) {
     if (this.composer) this.composer.render(dt)
     else this.renderer.render(this.scene, this.camera)
   }
 
   private release() {
+    this.dropFocus()
     if (this.composer) {
       this.composer.passes.forEach((pass) => pass.dispose())
       this.composer.dispose()

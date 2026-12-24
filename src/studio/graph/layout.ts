@@ -1,4 +1,5 @@
 import type { Graph, GraphNode, NodeDef, NodeRegistry, PinDef } from '../../engine/graph/types'
+import { connect } from '../../engine/graph/edit'
 
 export const NODE_WIDTH = 204, HEAD = 26, ROW = 24, PAD = 6
 export type NodeRow = { kind: 'out' | 'in'; pin: PinDef } | { kind: 'field'; field: NonNullable<NodeDef['fields']>[number] } | { kind: 'exec'; input: PinDef | null; output: PinDef | null }
@@ -31,6 +32,26 @@ export const nodeHeight = (definition: NodeDef | undefined) => HEAD + PAD + (def
 export function pinPoint(graph: Graph, registry: NodeRegistry, node: string, side: 'in' | 'out', pin: string): { x: number; y: number } | null {
   const item = graph.nodes.find((entry) => entry.id === node), definition = item && registry.get(item.type), at = definition && layout(definition).pins.get(`${side}:${pin}`)
   return item && at ? { x: item.x + at.x, y: item.y + at.y } : null
+}
+export interface PinTarget { node: string; side: 'in' | 'out'; pin: string; x: number; y: number }
+/** Ближайший разъём, к которому провод действительно можно подключить. Радиус — в координатах графа. */
+export function nearestPin(graph: Graph, registry: NodeRegistry, from: { node: string; side: 'in' | 'out'; pin: string }, at: { x: number; y: number }, radius: number): PinTarget | null {
+  const side = from.side === 'out' ? 'in' : 'out'
+  let best: PinTarget | null = null, reach = radius
+  for (const node of graph.nodes) {
+    const definition = registry.get(node.type)
+    if (!definition || node.id === from.node || at.x < node.x - radius || at.x > node.x + NODE_WIDTH + radius) continue
+    for (const [key, spot] of layout(definition).pins) {
+      if (!key.startsWith(`${side}:`)) continue
+      const x = node.x + spot.x, y = node.y + spot.y, far = Math.hypot(x - at.x, y - at.y), pin = key.slice(side.length + 1)
+      if (far >= reach) continue
+      // Та же проверка, что при соединении: типы, лишние связи и циклы по данным.
+      if (connect(graph, registry, side === 'in' ? { from: from.node, out: from.pin, to: node.id, in: pin } : { from: node.id, out: pin, to: from.node, in: from.pin }).error) continue
+      reach = far
+      best = { node: node.id, side, pin, x, y }
+    }
+  }
+  return best
 }
 export const wirePath = (a: { x: number; y: number }, b: { x: number; y: number }) => { const bend = Math.max(36, Math.min(160, Math.abs(b.x - a.x) * 0.5)); return `M${a.x} ${a.y}C${a.x + bend} ${a.y} ${b.x - bend} ${b.y} ${b.x} ${b.y}` }
 export function graphBounds(nodes: readonly GraphNode[], registry: NodeRegistry) {

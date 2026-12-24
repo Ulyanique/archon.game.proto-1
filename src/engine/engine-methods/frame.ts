@@ -53,6 +53,7 @@ export function EngineFrame(this: Engine, t: number): void {
       steps++
     }
     if (steps === 6) this.acc = 0
+    this.rescue.track(dt)
     if (s.flags.editor_level_preview !== true) {
       this.survAcc += dt * X.ts
       this.timeAcc += dt
@@ -82,10 +83,12 @@ export function EngineFrame(this: Engine, t: number): void {
     if (s.settings.showFps || usePerf.getState().progress !== null) useGame.setState({ fps })
     const adaptive = this.adaptiveQuality.observe(fps)
     if (adaptive.scale !== undefined) this.applyAdaptiveResolution()
-    if (adaptive.reduceView && X.world.viewR > 3) {
+    // В авторской сцене нет подгрузки мира: там помогает только разрешение.
+    const open = !this.sceneRuntime
+    if (open && adaptive.reduceView && X.world.viewR > 3) {
       X.world.viewR--
       s.note('Адаптивная графика: дальность прорисовки снижена', 'warn')
     }
-    if (adaptive.restoreView) X.world.viewR = Math.min(QUALITY[s.settings.quality].view, X.world.viewR + 1)
+    if (open && adaptive.restoreView) X.world.viewR = Math.min(QUALITY[s.settings.quality].view, X.world.viewR + 1)
   }
 }

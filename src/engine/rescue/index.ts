@@ -32,7 +32,7 @@ export class Rescue {
     this.wake.clear()
     this.wait = 0
   }
-  /** Раз в полсекунды, из шага физики. */
+  /** Раз в полсекунды, из цикла кадра: на паузе путь не пишется. */
   track(dt: number) {
     this.wait -= dt
     if (this.wait > 0 || !X.player || X.player.dead) return

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { addNode, connect, duplicateNodes, removeNodes } from '../src/engine/graph/edit'
+import { nearestPin, pinPoint } from '../src/studio/graph/layout'
 import { hasGraphErrors, isGraphShape, pinsCompatible, validateGraph } from '../src/engine/graph/validate'
 import { defaultGeometryGraph, evaluateGeometryGraph } from '../src/engine/geometry-graph/evaluate'
 import { GEOMETRY_NODES, GEOMETRY_REGISTRY } from '../src/engine/geometry-graph/nodes'
@@ -22,6 +23,16 @@ assert.equal(linked.error, null)
 assert.match(connect(linked.graph, LOGIC_REGISTRY, { from: b.id, out: 'value', to: a.id, in: 'a' }).error!, /цикл/, 'цикл по данным отклоняется при соединении')
 linked = connect(linked.graph, LOGIC_REGISTRY, { from: a.id, out: 'value', to: b.id, in: 'a' })
 assert.equal(linked.graph.links.length, 1, 'повторное соединение вытесняет прежнее')
+// ── притяжение провода ──
+const near = (dx: number, dy: number, radius = 22) => {
+  const spot = pinPoint(linked.graph, LOGIC_REGISTRY, b.id, 'in', 'b')!
+  return nearestPin(linked.graph, LOGIC_REGISTRY, { node: a.id, side: 'out', pin: 'value' }, { x: spot.x + dx, y: spot.y + dy }, radius)
+}
+assert.equal(near(9, 5)?.pin, 'b', 'промах на несколько пикселей не страшен')
+assert.equal(near(-60, 0), null, 'далёкий разъём не тянет')
+assert.ok(near(-60, 0, 80), 'на мелком масштабе радиус в графе больше')
+const back = pinPoint(linked.graph, LOGIC_REGISTRY, a.id, 'in', 'b')!
+assert.equal(nearestPin(linked.graph, LOGIC_REGISTRY, { node: b.id, side: 'out', pin: 'value' }, back, 12), null, 'к разъёму, где получится цикл, не тянет')
 const copied = duplicateNodes(linked.graph, new Set([a.id, b.id]), LOGIC_REGISTRY)
 assert.equal(copied.graph.nodes.length, 4)
 assert.equal(copied.graph.links.length, 2, 'внутренняя связь копируется')

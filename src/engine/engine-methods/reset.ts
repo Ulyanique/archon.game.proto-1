@@ -35,6 +35,7 @@ export function EngineReset(
   X.interactables = []
   this.lanterns.reset()
   this.rescue.reset()
+  this.photo.stop()
   resetLight()
   for (const prop of [...X.props]) removeProp(prop)
   X.projectiles.forEach((q) => X.scene.remove(q.mesh))

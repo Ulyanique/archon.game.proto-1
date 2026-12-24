@@ -1,5 +1,6 @@
 import { engine } from '../../engine/engine'
-import { TUTORIAL_TOTAL, restartedTutorial, skippedTutorial, tutorialProgress } from '../../game/tutorial'
+import { TUTORIAL_TOTAL, tutorialProgress } from '../../game/tutorial'
+import { restartedTutorial, skippedTutorial } from '../../game/tutorial/progress'
 import { G, useGame } from '../../game/store'
 
 /** Помощь в паузе: выбраться из ловушки, пропустить обучение или вернуться к нему. */
@@ -15,6 +16,9 @@ export function PauseHelp() {
     <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-stone-400" role="group" aria-label="Помощь">
       <button className="btn" onClick={free} title="Вернуться на несколько шагов назад. Машину поставит на колёса">
         Я застрял
+      </button>
+      <button className="btn" onClick={() => engine.photo.start()} title="Свободная камера, угол обзора и глубина резкости">
+        Фоторежим
       </button>
       {taught &&
         (flags.tut_done ? (

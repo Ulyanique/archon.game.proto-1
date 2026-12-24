@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { audio } from '../../engine/audio'
 import { engine } from '../../engine/engine'
-import { setFlag } from '../../game/logic'
 import { airLine, cutLine, lineSeconds, openShift, pendingLine, settleCalls, stormReport, type CallResult, type Shift } from '../../game/radio'
 import { fmtTime } from '../../game/rules'
 import { useGame } from '../../game/store'
@@ -32,7 +31,7 @@ function Summary({ news, trust }: { news: CallResult[]; trust: number }) {
 
 /** Ночная смена: реплика слышна ведущему раньше, чем слушателям, и её ещё можно вырезать. */
 export function RadioDialog() {
-  const time = useGame((s) => s.time), calm = useGame((s) => s.flags['air:calm'] === true)
+  const time = useGame((s) => s.time), calm = useGame((s) => s.settings.noRush)
   const [shift, setShift] = useState(openShift), [news, setNews] = useState<CallResult[]>([])
   const card = useRef<HTMLDivElement>(null), report = useRef(stormReport(time)).current
   useFocusTrap(card, true)
@@ -86,7 +85,7 @@ export function RadioDialog() {
               <div><div className="panel-t mb-1">Справка редактора</div><p className="text-stone-300">{call.brief}</p></div>
               <div><div className="panel-t mb-1">Приёмник</div><p className="text-stone-300">{report}</p></div>
               <div><div className="panel-t mb-1">Слушатели</div><p className="text-stone-300">{trustName(shift.trust)}</p></div>
-              <label className="flex items-center gap-2 text-stone-400 mt-auto cursor-pointer"><input type="checkbox" checked={calm} onChange={(event) => setFlag('air:calm', event.target.checked)} /> Без спешки</label>
+              <label className="flex items-center gap-2 text-stone-400 mt-auto cursor-pointer"><input type="checkbox" checked={calm} onChange={(event) => { const { set, settings } = useGame.getState(); set({ settings: { ...settings, noRush: event.target.checked } }) }} /> Без спешки</label>
             </div>
           </div>
         )}

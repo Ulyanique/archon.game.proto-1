@@ -10,7 +10,7 @@ import { graphOf, setGraph } from '../state/commands'
 import { edit, objectById, setStudio, settle, studio, toast, useStudio, type GraphTarget } from '../state/store'
 import { IconButton, TextField } from '../ui/fields'
 import { Thumb } from '../ui/Thumb'
-import { arrange, graphBounds, nodeHeight, NODE_WIDTH, pinPoint, wirePath } from './layout'
+import { arrange, graphBounds, nodeHeight, NODE_WIDTH, nearestPin, pinPoint, wirePath } from './layout'
 import { matchingPin, NodeSearch, type SearchRequest } from './NodeSearch'
 import { NodeView, PIN_COLORS, type NodeEvents } from './NodeView'
 
@@ -76,10 +76,12 @@ export function GraphEditor({ target }: { target: GraphTarget }) {
     const result = connect(graph, registry, link)
     if (result.error) toast(result.error, 'error'); else write(result.graph, 'Соединить')
   }
+  /** Радиус притяжения одинаков на экране при любом масштабе. */
+  const magnet = (from: Wire, at: { x: number; y: number }) => graph && nearestPin(graph, registry, { node: from.node, side: from.side, pin: from.pin.id }, at, 22 / view.zoom)
   const move = (event: React.PointerEvent) => {
     const state = drag.current
     if (!state || !graph) return
-    if (state.kind === 'pan') { setView({ ...view, x: view.x + event.clientX - state.x, y: view.y + event.clientY - state.y }); drag.current = { kind: 'pan', x: event.clientX, y: event.clientY } } else if (state.kind === 'wire') { const at = world(event); setWire((value) => value && { ...value, ...at }) } else if (state.kind === 'nodes') {
+    if (state.kind === 'pan') { setView({ ...view, x: view.x + event.clientX - state.x, y: view.y + event.clientY - state.y }); drag.current = { kind: 'pan', x: event.clientX, y: event.clientY } } else if (state.kind === 'wire') { const at = world(event), pin = wire && magnet(wire, at); setWire((value) => value && { ...value, x: pin?.x ?? at.x, y: pin?.y ?? at.y }) } else if (state.kind === 'nodes') {
       const dx = (event.clientX - state.x) / view.zoom, dy = (event.clientY - state.y) / view.zoom
       if (!state.moved && Math.hypot(dx, dy) < 3) return
       state.moved = true
@@ -99,6 +101,8 @@ export function GraphEditor({ target }: { target: GraphTarget }) {
     setWire(null)
     const under = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.st-pin')
     if (under) return join(wire, under.dataset.node!, under.dataset.side!, under.dataset.pin!)
+    const close = magnet(wire, world(event))
+    if (close) return join(wire, close.node, close.side, close.pin)
     const area = box.current!.getBoundingClientRect()
     if (Math.hypot(wire.x - (pinPoint(graph!, registry, wire.node, wire.side, wire.pin.id)?.x ?? 0), wire.y - (pinPoint(graph!, registry, wire.node, wire.side, wire.pin.id)?.y ?? 0)) > 24) setSearch({ x: event.clientX - area.left, y: event.clientY - area.top, world: world(event), from: wire })
   }

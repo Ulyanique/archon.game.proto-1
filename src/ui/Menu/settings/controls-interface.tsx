@@ -86,6 +86,8 @@ export function ControlsInterface({ ctx }: { ctx: SettingsControllerState }) {
         Убирает покачивание и крен камеры при ходьбе и беге. Системная настройка «уменьшить движение» действует
         независимо от этого переключателя.
       </div>
+      <Toggle label="Без спешки" value={st.noRush} onChange={(v) => upd({ noRush: v })} />
+      <div className="text-[11px] text-stone-500">Решения на время, например в ночном эфире, ждут вас сколько нужно.</div>
     </div>
   )
 }
