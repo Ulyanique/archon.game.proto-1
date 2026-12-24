@@ -1,6 +1,6 @@
 // Surface Nets (engine/volume): закрытость, ориентация нормалей, объём и пещера в породе.
 import assert from 'node:assert/strict'
-import { meshVolume, sampleSdf, surfaceNets, type SdfGrid } from '../src/engine/volume/surface-nets'
+import { meshVolume, sampleSdf, surfaceNets, surfaceNetsChunked, type SdfGrid } from '../src/engine/volume/surface-nets'
 
 function makeGrid(n: number, cell: number, origin: [number, number, number], f: (x: number, y: number, z: number) => number): SdfGrid {
   const values = new Float32Array(n * n * n)
@@ -105,6 +105,40 @@ function assertWindingMatchesNormals(mesh: ReturnType<typeof surfaceNets>) {
   assert.deepEqual(a.positions, b.positions)
 }
 
+// 5. Куски 32³ (и неровные по размеру) склеиваются без щелей и дают тот же результат, что целое поле.
+{
+  const sphere = makeGrid(70, 0.25, [-8.75, -8.75, -8.75], (x, y, z) => Math.hypot(x, y, z) - 6)
+  const cave = makeGrid(64, 0.25, [-8, -8, -8], (x, y, z) => {
+    const box = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) - 6
+    return Math.max(box, -(Math.hypot(x - 1, y + 0.5, z) - 3))
+  })
+  for (const [name, g] of [['сфера', sphere], ['пещера', cave]] as const) {
+    const whole = surfaceNets(g)
+    for (const chunk of [8, 13, 32]) {
+      const merged = surfaceNetsChunked(g, chunk)
+      assert.equal(merged.indices.length, whole.indices.length, `${name}, кусок ${chunk}: число треугольников`)
+      assert.equal(merged.positions.length, whole.positions.length, `${name}, кусок ${chunk}: число вершин`)
+      assertClosed(merged.indices)
+      assertNormalsOutward(merged, g)
+      const vw = meshVolume(whole), vm = meshVolume(merged)
+      assert.ok(Math.abs(vm - vw) / Math.abs(vw) < 1e-6, `${name}, кусок ${chunk}: объём ${vm} ≠ ${vw}`)
+    }
+  }
+}
+
+// 6. Вершины на общей границе кусков совпадают точно: их не надо сдвигать или сглаживать.
+{
+  const g = makeGrid(40, 0.5, [-10, -10, -10], (x, y, z) => Math.hypot(x, y, z) - 7)
+  const merged = surfaceNetsChunked(g, 16)
+  const whole = surfaceNets(g)
+  const sortedKeys = (m: typeof whole) => {
+    const out: string[] = []
+    for (let v = 0; v < m.positions.length / 3; v++) out.push(`${m.positions[v * 3]},${m.positions[v * 3 + 1]},${m.positions[v * 3 + 2]}`)
+    return out.sort()
+  }
+  assert.deepEqual(sortedKeys(merged), sortedKeys(whole), 'набор вершин совпадает с целым полем')
+}
+
 // Грубое измерение скорости, без жёсткого порога: 64³ выборок.
 {
   const g = makeGrid(64, 0.25, [-8, -8, -8], (x, y, z) => Math.hypot(x, y, z) - 6)
@@ -112,6 +146,9 @@ function assertWindingMatchesNormals(mesh: ReturnType<typeof surfaceNets>) {
   const mesh = surfaceNets(g)
   const ms = performance.now() - t0
   console.log(`surface-nets 64³: ${ms.toFixed(1)} мс, ${mesh.indices.length / 3} треугольников`)
+  const t1 = performance.now()
+  const chunkedMesh = surfaceNetsChunked(g, 32)
+  console.log(`surface-nets 64³ кусками 32: ${(performance.now() - t1).toFixed(1)} мс, ${chunkedMesh.indices.length / 3} треугольников`)
 }
 
 console.log('surface-nets: ok')
