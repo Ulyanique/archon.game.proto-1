@@ -1,5 +1,6 @@
 import { mat } from '../../materials'
 import { enamel } from '../resources'
+import { windowGlowGeometry, windowGlowMats } from '../../world/window-glow'
 import type { KitMeshContext } from './context'
 export function buildWindow(ctx: KitMeshContext) {
   const { p } = ctx
@@ -13,4 +14,7 @@ export function buildWindow(ctx: KitMeshContext) {
 
   // Прозрачное стекло в настоящем проёме; его тонкая коллизия задана в kit-contract.
   p.box('glazing', mat('glass'), [1.34, 1.13, 0.012], [0, 0, -0.01])
+  // Занавеска со светом; какому окну гореть, решает сборка чанка по его месту.
+  // Перед стеклом: оно пишет глубину и закрыло бы плоскость за собой.
+  p.add('window-glow', windowGlowGeometry(), windowGlowMats[0]!, [1, 1, 1], [0, 0, 0.004])
 }

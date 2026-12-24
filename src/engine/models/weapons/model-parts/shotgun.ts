@@ -1,26 +1,27 @@
-import * as THREE from 'three'
 import { bx } from '../../primitives'
-import { bevelBox } from '../bevel-box'
+import { barProfile, pin, sideProfile, turned } from '../profile'
 import type { WeaponModelContext } from './context'
+import { gripAndTrigger, stock } from './long-gun'
 
+/** Помповое ружьё: толстый ствол с планкой, трубчатый магазин и рифлёное цевьё на нём. */
 export function buildShotgun(ctx: WeaponModelContext) {
   const { add, body, steel, wood, dark, muzzle } = ctx
-
-  // Ствольная коробка и ствол
-  add(bevelBox(body, 0.062, 0.08, 0.34, 0, 0.01, -0.06))
-  const barrel = add(new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.018, 0.48, 12), steel))
-  barrel.rotation.x = Math.PI / 2
-  barrel.position.set(0, 0.022, -0.4)
-  // Магазин-трубка
-  const tube = add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 10), steel))
-  tube.rotation.x = Math.PI / 2
-  tube.position.set(0, -0.022, -0.36)
-  // Цевьё с насечками
-  add(bevelBox(wood, 0.058, 0.062, 0.23, 0, -0.043, -0.46))
-  // Приклад и затыльник
-  add(bevelBox(wood, 0.06, 0.11, 0.26, 0, -0.05, 0.18))
-  add(bevelBox(dark, 0.062, 0.115, 0.022, 0, -0.052, 0.31))
-  // Мушка
-  add(bx(dark, 0.01, 0.016, 0.012, 0, 0.046, -0.61))
-  muzzle.position.set(0, 0.022, -0.64)
+  add(sideProfile(body, [[-0.105, 0.03, 0.012], [-0.115, -0.02, 0.012], [-0.09, -0.043, 0.008], [0.2, -0.043, 0.006], [0.214, -0.03, 0.006], [0.214, 0.045, 0.004], [-0.06, 0.047, 0.03]], 0.052, { bevel: 0.005 }))
+  // Окно выброса справа, загрузочное окно снизу, предохранитель и винты.
+  add(bx(dark, 0.002, 0.021, 0.082, 0.0254, 0.02, -0.105))
+  add(turned(steel, [[-0.066, 0], [-0.066, 0.0105], [-0.144, 0.0105], [-0.144, 0]], 0.02, 0.0165, 12))
+  add(bx(dark, 0.028, 0.002, 0.078, 0, -0.0432, -0.14))
+  add(pin(steel, 0.0045, 0.059, -0.032, 0.022))
+  for (const [y, z] of [[-0.03, -0.075], [-0.026, -0.18], [0.03, -0.19]] as const) add(pin(steel, 0.0034, 0.0535, y, z))
+  add(turned(steel, [[-0.205, 0.0185], [-0.62, 0.0168], [-0.638, 0.0175], [-0.64, 0.0165], [-0.64, 0.0132], [-0.6, 0.0125]], 0.024, 0, 20))
+  add(turned(steel, [[-0.205, 0.0145], [-0.575, 0.0145], [-0.577, 0.0168], [-0.6, 0.0168], [-0.605, 0.012], [-0.605, 0]], -0.0165, 0, 16))
+  add(barProfile(steel, [[-0.004, 0.04], [0.004, 0.04], [0.0045, 0.0475], [-0.0045, 0.0475]], -0.2, -0.625, 0.0006))
+  add(barProfile(steel, [[-0.0195, -0.02, 0.012], [0.0195, -0.02, 0.012], [0.0205, 0.028, 0.014], [-0.0205, 0.028, 0.014]], -0.552, -0.568, 0.0018))
+  // Цевьё: рифление под пальцы.
+  add(barProfile(wood, [[-0.0235, -0.045, 0.012], [0.0235, -0.045, 0.012], [0.0295, -0.02, 0.012], [0.0265, 0.008, 0.006], [-0.0265, 0.008, 0.006], [-0.0295, -0.02, 0.012]], -0.325, -0.525, 0.005))
+  for (let i = 0; i < 11; i++) add(bx(dark, 0.0605, 0.024, 0.0022, 0, -0.019, -0.347 - i * 0.0155))
+  add(sideProfile(steel, [[0.6, 0.0465], [0.612, 0.0465], [0.609, 0.057, 0.002], [0.602, 0.057, 0.002]], 0.005, { bevel: 0.0008 }))
+  gripAndTrigger(ctx, wood)
+  stock(ctx, wood, { from: 0.1, end: 0.4, top: 0.026, drop: 0.036, heel: 0.13, width: 0.046 })
+  muzzle.position.set(0, 0.024, -0.64)
 }

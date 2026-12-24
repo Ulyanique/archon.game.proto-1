@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { levelEditorApiPlugin } from './tools/level-editor-api'
+import { studioApiPlugin } from './tools/studio-api'
 import wasm from 'vite-plugin-wasm'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -54,6 +55,7 @@ export default defineConfig(({ command }) => ({
     react(),
     tailwindcss(),
     levelEditorApiPlugin(__dirname),
+    studioApiPlugin(__dirname),
     // Rapier грузит .wasm отдельным файлом — нужен плагин (только в сборке, dev справляется сам)
     ...(command === 'build' ? [wasm()] : []),
     ...(command === 'build' && single ? [viteSingleFile()] : []),
@@ -72,10 +74,41 @@ export default defineConfig(({ command }) => ({
     strictPort: true,
     // превью-прокси Arena приходит на чужой Host — разрешаем любые хосты
     allowedHosts: true,
+    // Сохранение сцены — данные, а не код: оно не должно перезагружать открытую студию.
+    watch: { ignored: ['**/levels/scenes/**', '**/levels/project.json*', '**/assets/studio/**'] },
   },
   preview: {
     host: '0.0.0.0',
     allowedHosts: true,
+  },
+  // Загрузчики форматов подключаются по требованию. Без этого списка первый импорт модели
+  // заставлял dev-сервер пересобрать зависимости и перезагрузить студию посреди работы.
+  optimizeDeps: {
+    include: [
+      'three/examples/jsm/controls/TransformControls.js',
+      'three/examples/jsm/environments/RoomEnvironment.js',
+      'three/examples/jsm/exporters/GLTFExporter.js',
+      'three/examples/jsm/geometries/RoundedBoxGeometry.js',
+      'three/examples/jsm/libs/meshopt_decoder.module.js',
+      'three/examples/jsm/loaders/3MFLoader.js',
+      'three/examples/jsm/loaders/ColladaLoader.js',
+      'three/examples/jsm/loaders/DRACOLoader.js',
+      'three/examples/jsm/loaders/FBXLoader.js',
+      'three/examples/jsm/loaders/GLTFLoader.js',
+      'three/examples/jsm/loaders/MTLLoader.js',
+      'three/examples/jsm/loaders/OBJLoader.js',
+      'three/examples/jsm/loaders/PLYLoader.js',
+      'three/examples/jsm/loaders/STLLoader.js',
+      'three/examples/jsm/loaders/TDSLoader.js',
+      'three/examples/jsm/loaders/USDLoader.js',
+      'three/examples/jsm/loaders/VRMLLoader.js',
+      'three/examples/jsm/postprocessing/EffectComposer.js',
+      'three/examples/jsm/postprocessing/GTAOPass.js',
+      'three/examples/jsm/postprocessing/OutputPass.js',
+      'three/examples/jsm/postprocessing/RenderPass.js',
+      'three/examples/jsm/utils/BufferGeometryUtils.js',
+      'three/examples/jsm/utils/SkeletonUtils.js',
+    ],
   },
   // относительные пути к ассетам: сборка работает и из подкаталога
   base: './',
@@ -89,6 +122,7 @@ export default defineConfig(({ command }) => ({
           input: {
             index: path.resolve(__dirname, 'index.html'),
             'tools/level-editor': path.resolve(__dirname, 'tools/level-editor.html'),
+            'tools/studio': path.resolve(__dirname, 'tools/studio.html'),
           },
           output: {
             // вендоры отдельно от игрового кода: правки геймплея не сбрасывают кеш three/react

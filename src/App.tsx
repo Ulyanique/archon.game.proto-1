@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { engine } from './engine/engine'
 import { watchReducedMotion } from './engine/motion-prefs'
+import { usePhoto } from './engine/photo/state'
 import { useGame } from './game/store'
 import { registerServiceWorker, type SwUpdateHandle } from './sw-client'
 import { Hud } from './ui/Hud'
@@ -13,12 +14,18 @@ import { isGameRecoveryActive, setGameRecoveryActive } from './engine/saves/sess
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
 import { LoadingOverlay } from './ui/LoadingOverlay'
+import { connectStudioPlay, isStudioPlay } from './project/play-session'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
+import { PhotoUI } from './ui/Overlays/photo'
 
 let started = false
+const studioPlay = isStudioPlay()
+/** Студия показывает настоящее меню: кадр не открывает редактор внутри себя и не продолжает прошлую игру. */
+const menuPreview = window.parent !== window && new URLSearchParams(window.location.search).has('menuPreview')
 const EDITOR_OPEN_KEY = 'archon.editor.open.v1'
 
 function readEditorOpenState(): boolean {
+  if (studioPlay || menuPreview) return false
   try { return localStorage.getItem(EDITOR_OPEN_KEY) === 'true' } catch { return false }
 }
 function writeEditorOpenState(open: boolean) {
@@ -87,9 +94,10 @@ export default function App() {
     void (async () => {
       try {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        engine.embedded = studioPlay
         await engine.init(ref.current!)
-        const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview')
-        if (!isEditorPreview && !readEditorOpenState() && isGameRecoveryActive()) {
+        const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview') || studioPlay
+        if (!isEditorPreview && !menuPreview && !readEditorOpenState() && isGameRecoveryActive()) {
           try {
             reportLoading(94, 'Проверка checkpoint игровой сессии')
             const checkpoint = await readSave('recovery')
@@ -136,6 +144,11 @@ export default function App() {
         finishLoading()
       }
     })()
+  }, [ready])
+  useEffect(() => {
+    if (!ready || !studioPlay) return
+    finishLoading()
+    return connectStudioPlay()
   }, [ready])
   useEffect(() => {
     const suspendGameAudio = (suspend: boolean) => {
@@ -192,6 +205,7 @@ export default function App() {
     }
   }, [uiScale])
   const game = screen === 'game'
+  const shooting = usePhoto((state) => state.on)
   const filter = colorblind === 'none' ? undefined : `url(#cb-${colorblind})`
   return (
     <div className="fixed inset-0" style={filter ? { filter } : undefined}>
@@ -210,18 +224,18 @@ export default function App() {
       </svg>
       <canvas id="game" ref={ref} />
       <ErrorBoundary>
-        {game && <div className="vignette" />}
-        {game && <Hud />}
+        {game && !shooting && <div className="vignette" />}
+        {game && !shooting && <Hud />}
         {game && menu && <Menu />}
         {game && dialogue && <DialogueUI />}
         {game && shop && <ShopUI />}
         {game && terminal && <TerminalUI />}
         {game && jobsOpen && <JobsUI />}
         {game && homeUi && <HomeUI />}
-        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && <PauseUI />}
+        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && (shooting ? <PhotoUI /> : <PauseUI />)}
         {game && gameOver && <DeathUI />}
         {game && <PlayGate />}
-        <Title ready={ready} />
+        {!studioPlay && <Title ready={ready} />}
         {swUpdate && (
           <div
             role="status"
@@ -245,7 +259,7 @@ export default function App() {
       </ErrorBoundary>
       {editorOpen && (
         <section className="fixed inset-0 z-[90] bg-[#0d1116]" aria-label="Редактор ARCHON">
-          <iframe title="Редактор ARCHON" src="/tools/level-editor.html" allow="fullscreen; gamepad" className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]" />
+          <iframe title="Редактор ARCHON" src="/tools/studio.html" allow="fullscreen; gamepad" className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]" />
         </section>
       )}
       {loading.visible && <LoadingOverlay progress={loading.progress} label={loading.label} leaving={loading.leaving} />}

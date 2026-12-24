@@ -14,7 +14,7 @@ export function ActorDie(this: Actor, dir: THREE.Vector3, momentum: number, by: 
   if (this.kind === 'enemy' && this.def!.machine) {
     sparks(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), new THREE.Vector3(0, 1, 0), 0xffa030, 14, 6)
     flashLight(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xff9a40, 8, 0.3)
-    audio.impact(this.pos, 'stone')
+    audio.impact(this.pos, 'metal')
   }
   onKill(this, by)
   X.phys.removeBody(this.body)

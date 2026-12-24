@@ -10,3 +10,16 @@ export function tutorialStep(flags: Record<string, any>): TutorialStep | null {
   const i = tutorialProgress(flags)
   return i < TUTORIAL_TOTAL ? TUTORIAL[i] : null
 }
+
+/** Пропуск только прячет подсказки: сделанные шаги остаются сделанными. */
+export function skippedTutorial<T extends Record<string, any>>(flags: T): T {
+  return { ...flags, tut_done: true }
+}
+
+/** Обучение с первого шага. Остальные флаги игры не трогаем. */
+export function restartedTutorial<T extends Record<string, any>>(flags: T): T {
+  const next: Record<string, any> = { ...flags }
+  for (const { flag } of TUTORIAL) delete next[flag]
+  delete next.tut_done
+  return next as T
+}

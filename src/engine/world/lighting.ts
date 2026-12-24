@@ -32,6 +32,14 @@ export const indoorHubMat = lampMats.hub.clone()
 
 indoorHubMat.name = 'indoor-hub'
 
+/**
+ * Комнатная лампа: накаливание, а не янтарный фонарь двора в 60 единиц и на 30 метров.
+ * У точечных ламп нет теней, поэтому сильная лампа этажом ниже красила бы потолок этажом выше.
+ */
+export const HOME_LAMP: Pick<LampInfo, 'color' | 'intensity' | 'distance'> = { color: 0xffe6cb, intensity: 13, distance: 11 }
+/** Вид ламп отдельной цепи. */
+export const circuitLook: Record<string, Pick<LampInfo, 'color' | 'intensity' | 'distance'>> = { 'home:lights': HOME_LAMP }
+
 export function lampEnabled(
   l: Pick<LampInfo, 'kind' | 'indoor' | 'circuit'>,
   power: number,
@@ -49,7 +57,7 @@ export function lampIntensity(
 ): number {
   if (l.intensity !== undefined)
     return l.intensity * (l.source === 'fire' ? 0.9 + Math.sin(time * 11) * 0.07 + Math.sin(time * 23.7) * 0.03 : 1)
-  if (l.kind === 'hub') return l.indoor ? 55 : 70 * power * flick
+  if (l.kind === 'hub') return l.indoor ? 55 : 130 * power * flick
   if (l.kind === 'white') return 42
   if (l.kind === 'amber') return 60
   if (l.kind === 'red') return 18 + 18 * Math.max(0, Math.sin(time * 3))
@@ -59,5 +67,7 @@ export function lampIntensity(
 /** В помещении рабочая лампа получает слот раньше далёкого уличного фонаря.
  *  Это приоритет ограниченного пула, не замена окклюзии/теней. */
 export function lampPriority(l: LampInfo & { d: number }, indoor: boolean): number {
+  // С улицы комнатную лампу видно только через окно, а стен у ячейки пула нет: фонари важнее.
+  if (!indoor && l.indoor) return l.d + 40
   return l.d - (indoor && l.indoor ? 4 : 0) - (l.source === 'task' ? 10 : 0) + (indoor && !l.indoor ? 16 : 0)
 }

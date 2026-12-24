@@ -3,6 +3,7 @@ import { X } from '../../ctx'
 import { saveVehicleMotion, restoreVehicleMotion } from '../motion'
 import { BOAT } from './config'
 import { boatModel } from './model'
+import { waterSurfaceAt } from '../../water/column'
 import { boatPhysics } from './physics'
 import type { BoatSave } from './save'
 
@@ -30,7 +31,7 @@ export class Boat {
   suspended = false
 
   constructor(s: BoatSave) {
-    this.physics = boatPhysics(X.phys, ...s.pos)
+    this.physics = boatPhysics(X.phys, ...s.pos, 0, waterSurfaceAt)
     this.physics.body.setRotation({ x: s.rotation[0], y: s.rotation[1], z: s.rotation[2], w: s.rotation[3] }, true)
     restoreVehicleMotion(this.physics.body, s)
     this.current.fromArray(s.pos)

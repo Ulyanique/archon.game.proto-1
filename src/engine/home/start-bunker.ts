@@ -75,6 +75,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
 
   X.scene.add(shell)
   O.meshes.push(shell)
+  X.lightBudget?.adopt(shell)
   registerBunkerInteractions(key)
   updateBunkerLighting(X.now, Number(G().flags.power ?? 0.35), G().flags.bunker_lights_off === true)
 }

@@ -3,6 +3,8 @@ import { G } from '../../../game/store'
 import { NPCS } from '../../../game/story'
 import { X } from '../../ctx'
 import { humanoid } from '../../models'
+import { NPC_LOOKS } from '../../models/actors/looks'
+import { lookOf } from '../../models/actors/stock'
 import type { Spec } from '../../sites'
 import { Actor } from '../actor'
 
@@ -19,7 +21,7 @@ export function spawnNpc(spec: Spec, chunk: string): Actor | null {
   if (npcId === 'kira' && G().companion.active) return null
   const actorScale = spec.scale ?? base.scale ?? 1
   const def = { ...base, ...spec.npcProfile, ...(spec.npcLoot ? { loot: spec.npcLoot } : {}), scale: actorScale, hp: spec.hp ?? base.hp }
-  const model = humanoid({ color: def.color, accent: shade(def.color), skin: def.skin, scale: actorScale, robot: def.robot })
+  const model = humanoid({ color: def.color, accent: shade(def.color), skin: def.skin, scale: actorScale, robot: def.robot, ...(spec.generic ? { who: `${npcId}:${lookOf(spec.id, 6)}`, look: { woman: NPC_LOOKS[npcId]?.woman } } : { who: npcId, look: NPC_LOOKS[npcId] }) })
   const a = makeActor('npc', spec.id, spec.name || def.name, model, actorScale, spec.x, spec.y + 0.15, spec.z, def.hp)
   a.npc = def
   a.npcId = npcId

@@ -49,7 +49,7 @@ export function ControlsInterface({ ctx }: { ctx: SettingsControllerState }) {
       <Toggle label="Компас" value={st.showCompass} onChange={(v) => upd({ showCompass: v })} />
       <Toggle label="Маркеры заданий" value={st.showMarkers} onChange={(v) => upd({ showMarkers: v })} />
       <Toggle label="Индикатор угроз" value={st.showThreat} onChange={(v) => upd({ showThreat: v })} />
-      <Toggle label="Показать FPS" value={st.showFps} onChange={(v) => upd({ showFps: v })} />
+      <Toggle label="Показать FPS и время кадра" value={st.showFps} onChange={(v) => upd({ showFps: v })} />
       <Toggle label="Автосохранение" value={st.autosave} onChange={(v) => upd({ autosave: v })} />
       <Toggle label="Касса торговцев" value={st.traderCash} onChange={(v) => upd({ traderCash: v })} />
       <div className="text-[11px] text-stone-500">
@@ -86,6 +86,8 @@ export function ControlsInterface({ ctx }: { ctx: SettingsControllerState }) {
         Убирает покачивание и крен камеры при ходьбе и беге. Системная настройка «уменьшить движение» действует
         независимо от этого переключателя.
       </div>
+      <Toggle label="Без спешки" value={st.noRush} onChange={(v) => upd({ noRush: v })} />
+      <div className="text-[11px] text-stone-500">Решения на время, например в ночном эфире, ждут вас сколько нужно.</div>
     </div>
   )
 }
