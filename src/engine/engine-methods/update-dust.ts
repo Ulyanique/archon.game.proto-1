@@ -29,6 +29,9 @@ export function EngineUpdateDust(this: Engine, dt: number): void {
   }
   p.needsUpdate = true
   const m = this.dust.material as THREE.PointsMaterial
-  m.opacity = 0.25 + X.atmo.storm * 0.4
-  m.size = 0.06 + X.atmo.storm * 0.06
+  // Пылинки видны против света; ночью они белели бы на чёрном небе, как снег.
+  const light = 0.12 + 0.88 * Math.max(0, 1 - X.atmo.night)
+  m.color.setRGB(0.84, 0.8, 0.72).multiplyScalar(light)
+  m.opacity = (0.3 + X.atmo.storm * 0.4) * (0.35 + 0.65 * light)
+  m.size = 0.045 + X.atmo.storm * 0.06
 }

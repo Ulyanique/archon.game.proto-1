@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { SceneLook } from '../scene/types'
+import { clearFog } from '../world/air-density'
 
 /** Минимум атмосферы, нужный настройкам вида: игра и редактор передают один и тот же класс. */
 export interface LookTarget {
@@ -11,6 +12,8 @@ export interface LookTarget {
   uniforms: { top: { value: THREE.Color }; hor: { value: THREE.Color } }
   clouds: THREE.Mesh
   storm: number
+  /** Дымка на метр: множитель тумана сцены действует и на неё. */
+  haze: number
 }
 const tint = new THREE.Color()
 
@@ -29,6 +32,7 @@ export function applyLook(target: LookTarget, look: SceneLook, renderer?: { tone
   tint.set(look.skyColor).multiplyScalar(look.sky)
   target.uniforms.top.value.multiply(tint)
   target.uniforms.hor.value.multiply(tint)
-  target.fog.density = (0.0032 + look.storm * 0.0035) * look.fog
+  target.fog.density = clearFog(look.storm) * look.fog
+  target.haze *= look.fog
   if (renderer) renderer.toneMappingExposure = look.exposure
 }

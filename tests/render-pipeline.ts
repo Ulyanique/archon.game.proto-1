@@ -2,6 +2,7 @@ import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { WorldRenderPipeline, ContactAOPass, CONTACT_AO, contributesContactAO } from '../src/engine/render-pipeline'
+import type { FinishPass } from '../src/engine/render-pipeline/finish'
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { shadowAnchor } from '../src/engine/shadow-anchor'
 import { Atmosphere } from '../src/engine/world'
@@ -22,7 +23,7 @@ for (const quality of ['medium', 'high', 'ultra'] as const) {
   pipeline.configure(quality)
   const composer: EffectComposer = pipeline.composer!, ao: ContactAOPass = pipeline.ao!, profile = CONTACT_AO[quality]
   assert.equal(pipeline.status, 'active')
-  assert.deepEqual(composer.passes.map((p) => p.constructor.name), ['RenderPass', 'ContactAOPass', 'OutputPass'])
+  assert.deepEqual(composer.passes.map((p) => p.constructor.name), ['RenderPass', 'ContactAOPass', 'FinishPass'])
   assert.equal(composer.renderTarget1.texture.type, THREE.HalfFloatType)
   assert.equal(composer.renderTarget1.texture.colorSpace, THREE.NoColorSpace)
   assert.equal(composer.renderTarget1.samples, 2, 'MSAA ограничен возможностями устройства')
@@ -39,10 +40,11 @@ for (const quality of ['medium', 'high', 'ultra'] as const) {
   pipeline.resize(1024, 640, 1)
   const resources = [composer.renderTarget1, composer.renderTarget2, ao.gtaoRenderTarget, ao.pdRenderTarget,
     ao.gtaoNoiseTexture, ao.pdNoiseTexture, ao.normalMaterial, ao.gtaoMaterial, ao.blendMaterial,
-    ao.copyMaterial, ao.depthRenderMaterial, ao.pdMaterial]
+    ao.copyMaterial, ao.depthRenderMaterial, ao.pdMaterial,
+    ...(composer.passes[2] as FinishPass).glow.resources, (composer.passes[2] as FinishPass).material]
   let freed = 0
   resources.forEach((r) => r.addEventListener('dispose', () => freed++))
-  pipeline.configure('low'); assert.equal(freed, resources.length, 'при понижении качества освобождаются также материалы GTAO')
+  pipeline.configure('low'); assert.equal(freed, resources.length, 'при понижении качества освобождаются также материалы GTAO и цепочка свечения')
   assert.equal(pipeline.ao, undefined); assert.equal(pipeline.composer, undefined)
 }
 pipeline.dispose(); pipeline.dispose(); pipeline.configure('medium'); assert.equal(pipeline.status, 'active'); pipeline.dispose()

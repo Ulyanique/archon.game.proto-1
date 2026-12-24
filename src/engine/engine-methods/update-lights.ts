@@ -7,6 +7,7 @@ import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { updatePlayerLight } from '../light/exposure'
 import { lampColor, lampEnabled, lampIntensity, lampMats, lampPriority } from '../world'
+import { updateWindowGlow } from '../world/window-glow'
 export function EngineUpdateLights(this: Engine, dt: number): void {
   const s = G()
   const P = X.player
@@ -19,6 +20,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
   lampMats.hub.emissiveIntensity = 0.15 + 2.2 * power * flick
   lampMats.red.emissiveIntensity = Math.max(0.1, 0.8 + Math.sin(X.now * 3) * 0.9)
   lampMats.amber.emissiveIntensity = 1.8 + Math.sin(X.now * 9) * 0.15
+  updateWindowGlow(X.atmo?.night ?? 0, power, flick)
   this.lightT -= dt
   if (this.lightT <= 0) {
     this.lightT = 0.25

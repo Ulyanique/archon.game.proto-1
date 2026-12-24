@@ -2,6 +2,8 @@ import * as THREE from 'three'
 
 /** Слой, которого не видит ни одна камера: светят не сами светильники, а ячейки пула. */
 const HIDDEN_LAYER = 5
+/** Дальше по высоте — уже другой этаж. */
+const OTHER_FLOOR = 6.5
 interface Slot { light: THREE.PointLight; source: THREE.PointLight | null; level: number }
 interface Entry { light: THREE.PointLight; missing: number }
 
@@ -66,6 +68,8 @@ export class LightBudget {
       if (!this.lit(entry.light)) continue
       const distance = entry.light.getWorldPosition(this.at).distanceTo(camera)
       if (distance > entry.light.distance + 26) continue
+      // Через перекрытие лампа не светит: иначе бункер под ногами отбирал ячейки у уличных фонарей.
+      if (Math.abs(this.at.y - camera.y) > OTHER_FLOOR) continue
       const held = this.slots.some((slot) => slot.source === entry.light)
       // Разница высот почти всегда означает перекрытие между лампой и глазом.
       const score = distance + Math.abs(this.at.y - camera.y) * 1.5 - Math.min(6, entry.light.intensity * 0.3) - (held ? 1.5 : 0)

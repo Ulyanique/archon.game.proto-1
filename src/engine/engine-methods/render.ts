@@ -12,6 +12,7 @@ import { markScouted } from '../../game/jobs'
 import { derived } from '../../game/rules'
 import { G } from '../../game/store'
 import { audio, type AudioState } from '../audio'
+import { updateEye } from '../light/eye'
 import { homeRoomAt } from '../../game/home'
 import { suggestHeadphones } from '../hints/headphones'
 import { mineSectionAt } from '../subsurface/layout'
@@ -87,6 +88,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   this.photo.place(cam, dt)
   if (s.flags.editor_level_preview === true) {
     hideSea()
+    X.far?.hide()
     if (this.sceneRuntime) {
       this.sceneRuntime.render(dt, ui)
       updateFx(dt)
@@ -127,9 +129,13 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   updateSea(X.scene, cam.position, s.settings.quality)
   waterView(X.atmo, cam.position)
   subsurfaceView(X.atmo, cam.position)
+  // Замкнутые места (стартовый бункер) сами ограничивают мир: горизонта у них нет.
+  if (X.world.streamingLimit === null) X.far?.update(P.pos.x, P.pos.z, X.world.viewR)
+  else X.far?.hide()
   X.mega.update(P.pos.x, P.pos.z, X.atmo.fogCol, X.atmo.night)
   this.updateDust(dt)
   this.updateLights(dt)
+  if (!ui) updateEye(X.renderer, dt)
   mat('bio')
   ;(mat('bio') as THREE.MeshStandardMaterial).emissiveIntensity = s.flags.archive_dead ? 0.03 : 0.45 + Math.sin(X.now * 1.5) * 0.1
   this.interact(dt)

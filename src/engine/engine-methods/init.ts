@@ -2,6 +2,8 @@ import { spawnHarborSigns } from '../harbor/signs'
 import { spawnHomeFixtures } from '../home/fixtures'
 import { spawnMineWorksite } from '../subsurface/worksite'
 import * as THREE from 'three'
+import { softPoints } from '../shaders/soft-points'
+import { FarTerrain } from '../world/far-terrain'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import { clearActorSpatialIndex } from '../actors/spatial-index'
@@ -90,6 +92,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.atmo = new Atmosphere(scene, 1024)
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
+  X.far = new FarTerrain(scene)
   this.chunkActivations.clear()
   X.world.onActivate = (c) => this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
   X.world.onDeactivate = (c) => {
@@ -121,7 +124,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   dg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   this.dust = new THREE.Points(
     dg,
-    new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false }),
+    softPoints(new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false }), 2.4),
   )
   this.dust.frustumCulled = false
   scene.add(this.dust)

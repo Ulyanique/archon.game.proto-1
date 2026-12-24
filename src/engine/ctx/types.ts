@@ -1,5 +1,6 @@
 import type { Collider, KinematicCharacterController, RigidBody } from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
+import type { FarTerrain } from '../world/far-terrain'
 import type { Actor } from '../actors'
 import type { Physics } from '../physics'
 import type { Atmosphere, MegaManager, World } from '../world'
@@ -111,6 +112,8 @@ export interface Ctx {
   world: World
   atmo: Atmosphere
   mega: MegaManager
+  /** Рельеф за краем загруженных чанков. */
+  far?: FarTerrain
   props: Prop[]
   actors: Actor[]
   interactables: Interactable[]

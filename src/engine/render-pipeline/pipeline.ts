@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import type { Quality } from '../../game/store'
 import { CONTACT_AO, ContactAOPass } from './contact-ao'
+import { FinishPass, GLOW_LEVELS } from './finish'
 import { FocusPass } from './focus'
 
 export class WorldRenderPipeline {
@@ -44,7 +44,7 @@ export class WorldRenderPipeline {
     const ao = (this.ao = new ContactAOPass(this.scene, this.camera, profile.scale))
     ao.updateGtaoMaterial({ samples: profile.samples })
     composer.addPass(ao)
-    composer.addPass(new OutputPass())
+    composer.addPass(new FinishPass(GLOW_LEVELS[quality]))
     this.status = 'active'
     this.resize(this.width, this.height, this.pixelRatio)
   }
@@ -67,7 +67,7 @@ export class WorldRenderPipeline {
     }
     if (!this.focus) {
       this.focus = new FocusPass(this.camera, ao.depthTexture)
-      // Перед OutputPass: размываем линейный свет, а не готовую картинку.
+      // Перед FinishPass: размываем линейный свет, а не готовую картинку.
       composer.insertPass(this.focus, composer.passes.length - 1)
     }
     this.focus.set(distance, blur)

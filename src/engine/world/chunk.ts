@@ -22,6 +22,7 @@ export class Chunk {
   phys = false
   rendered = false
   terrainColors: Float32Array | null = null
+  terrainNormals: Float32Array | null = null
   terrainUv: Float32Array | null = null
   active: any[] = []
   geos: THREE.BufferGeometry[] = []

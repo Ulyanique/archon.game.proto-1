@@ -6,6 +6,12 @@ import { buildAtmosphereLighting } from './atmosphere-build/lighting'
 import { buildAtmosphereStars } from './atmosphere-build/stars'
 import { AtmosphereUpdate } from './atmosphere-methods/update'
 import { AtmosphereRuntime } from './atmosphere-state'
+import { installAir, syncAir } from '../shaders/air'
+import { noiseMap } from '../textures/noise-map'
+import { clearHaze } from './air-density'
+
+// До первой сборки любого шейдера: туман всех материалов становится общим воздухом.
+installAir()
 
 // ───────────────────────── Атмосфера ─────────────────────────
 
@@ -24,7 +30,24 @@ export class Atmosphere {
     sunCol: { value: new THREE.Color() },
     /** Тот же объект цвета, что у тумана: небо у горизонта и туман не расходятся. */
     haze: { value: this.fog.color },
+    moonDir: { value: new THREE.Vector3(0, 1, 0) },
+    /** Видимость луны и дальних хребтов, 0–1. */
+    moon: { value: 0 },
+    ridges: { value: 1 },
+    noiseMap: { value: noiseMap() },
   }
+  /** Облака: свет и воздух те же, что у купола, ветер и затянутость свои. */
+  sky = {
+    sunDir: this.uniforms.sunDir,
+    sunCol: this.uniforms.sunCol,
+    haze: this.uniforms.haze,
+    drift: { value: new THREE.Vector2(0.37, 0.12) },
+    cover: { value: 0.3 },
+  }
+  /** Дымка на метр у земли, высота её основания и доля цвета неба в тумане. */
+  haze = clearHaze()
+  hazeBase = 0
+  skyFog = 1
   night = 0
   envMap?: THREE.Texture
   elev = 1
@@ -37,6 +60,8 @@ export class Atmosphere {
     shadowSize: number,
   ) {
     scene.fog = this.fog
+    // Сцен с атмосферой бывает две — титул и мир: значения воздуха берёт та, что рисуется.
+    scene.onBeforeRender = () => syncAir(this)
     buildAtmosphereDome.call(this, scene)
     buildAtmosphereStars.call(this, scene)
     buildAtmosphereClouds.call(this, scene)
