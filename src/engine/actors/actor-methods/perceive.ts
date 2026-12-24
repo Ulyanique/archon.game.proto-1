@@ -1,6 +1,7 @@
 import { skillValue } from '../../../game/rules'
 import { G } from '../../../game/store'
 import { X } from '../../ctx'
+import { stormCover } from '../../weather/state'
 import type { Actor } from '../actor'
 import { _a, _b, _c } from '../actor-resources'
 export function ActorPerceive(this: Actor, dt: number): void {
@@ -16,6 +17,9 @@ export function ActorPerceive(this: Actor, dt: number): void {
   if (P.crouch) range *= g.character.perks.includes('ghost') ? 0.33 : 0.55
   if (P.sprint) range *= 1.35
   if (P.flash) range *= 1.4
+  // В бурю противники видят и слышат хуже: можно пройти мимо.
+  const cover = stormCover()
+  range *= 1 - cover * 0.62
   range *= 1 - skillValue(g.character, 'stealth') / 320
   if (this.def?.kind === 'drone' || this.def?.kind === 'turret') range *= 1.15
   const fwd = _c.set(Math.sin(this.yaw), 0, Math.cos(this.yaw))
@@ -32,7 +36,7 @@ export function ActorPerceive(this: Actor, dt: number): void {
   for (const n of X.noises) {
     if (n.t <= this.lastNoise) continue
     const d = n.pos.distanceTo(this.pos)
-    if (d < n.radius * (P.crouch ? 0.6 : 1)) {
+    if (d < n.radius * (P.crouch ? 0.6 : 1) * (1 - cover * 0.5)) {
       this.lastNoise = n.t
       if (this.state === 'idle' || this.state === 'patrol') {
         this.state = 'investigate'

@@ -5,6 +5,7 @@ import { materials } from '../materials'
 import { prewarmScene, warmGroup } from '../render-pipeline/prewarm'
 import { currentBuggy } from '../vehicles/buggy'
 import { warmWaterMaterials } from '../water/render'
+import { stormWallMaterial } from '../weather/wall'
 import { lampMats } from '../world'
 
 const target = (engine: Engine) => engine.worldPipeline?.composer?.renderTarget1 ?? null
@@ -27,7 +28,7 @@ const extras = [
   new THREE.MeshStandardMaterial({ flatShading: true }),
 ]
 const warmCommon = async (engine: Engine) => {
-  const warm = warmGroup([...Object.values(materials()), ...Object.values(lampMats), ...warmWaterMaterials(), ...extras])
+  const warm = warmGroup([...Object.values(materials()), ...Object.values(lampMats), ...warmWaterMaterials(), stormWallMaterial(), ...extras])
   await prewarmScene(X.renderer, warm.group, X.camera, X.scene, target(engine))
   warm.dispose()
 }

@@ -12,9 +12,11 @@ const duration: Record<string, number> = {
   hit: 0.1,
   hurt: 0.3,
   level: 0.7,
+  murmur: 1.4,
   ok: 0.3,
   pickup: 0.13,
   reload: 0.8,
+  splice: 0.5,
   term: 0.1,
   use: 0.17,
 }

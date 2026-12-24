@@ -2,6 +2,7 @@ import { mineSectionAt } from '../subsurface/layout'
 import { waterAt } from '../water/column'
 import * as THREE from 'three'
 import { X } from '../ctx'
+import { weather } from '../weather/state'
 import type { Engine } from '../engine'
 export function EngineUpdateDust(this: Engine, dt: number): void {
   const p = this.dust.geometry.attributes.position as THREE.BufferAttribute
@@ -9,12 +10,15 @@ export function EngineUpdateDust(this: Engine, dt: number): void {
   const water = waterAt(c.x, c.z)
   this.dust.visible = !mineSectionAt(c.x, c.y, c.z) && !(water && (c.y < water.level || water.kind !== 'river'))
   if (!this.dust.visible) return
-  const wind = X.atmo.storm * 6 + 0.6
+  // Под крышей и за стеной ветер слабее, под открытым небом песок несёт по ходу бури.
+  const gust = weather.exposure
+  const wind = (X.atmo.storm * 6 + 0.6 + gust * 9) * dt * 1.2
+  const driftX = wind * weather.dirX, driftZ = wind * weather.dirZ
   this.dust.position.set(0, 0, 0)
   for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i) + wind * dt * 1.2,
+    let x = p.getX(i) + driftX,
       y = p.getY(i) - 0.15 * dt,
-      z = p.getZ(i) + Math.sin(i + X.now * 0.3) * dt * 0.3
+      z = p.getZ(i) + driftZ + Math.sin(i + X.now * 0.3) * dt * 0.3
     if (x - c.x > 30) x -= 60
     if (x - c.x < -30) x += 60
     if (y - c.y > 15) y -= 30

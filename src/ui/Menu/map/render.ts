@@ -5,6 +5,7 @@ import type { GameState } from '../../../game/store'
 import { drawPlayer } from './layers/player'
 import { drawQuests } from './layers/quests'
 import { drawSites } from './layers/sites'
+import { drawStorm } from './layers/storm'
 import { drawRoads } from './layers/roads'
 import { drawTerrain } from './layers/terrain'
 import type { MapKind } from './model'
@@ -40,6 +41,7 @@ export function renderMap(c: HTMLCanvasElement, view: MapView, s: GameState, kin
   drawSites(ctx)
   drawSubsurface(ctx)
   drawHarbors(ctx)
+  drawStorm(ctx)
   drawQuests(ctx)
   drawPlayer(ctx)
 }

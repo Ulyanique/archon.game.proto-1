@@ -49,6 +49,7 @@ import { despawnChunk } from './interact'
 import { X } from './ctx'
 import { type TabId } from '../game/store'
 import { WorldEvents } from './events'
+import { StormRuntime } from './weather/runtime'
 import { PerfMonitor } from './perf/monitor'
 import { WorldRenderPipeline } from './render-pipeline'
 import { TitleBackdrop } from './titlebg'
@@ -276,6 +277,7 @@ export class Engine {
   combat = false
   startPos = new THREE.Vector3(0, 0, 58)
   events = new WorldEvents()
+  readonly storm = new StormRuntime()
   isIndoor() {
     return EngineIsIndoor.call(this)
   }

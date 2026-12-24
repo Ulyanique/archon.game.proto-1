@@ -20,7 +20,6 @@ import type { Engine } from '../engine'
 import { GAME_RECOVERY_SLOT } from '../saves/session-recovery'
 import { renderProps, updateTerminalsGlow } from '../interact'
 import { mat } from '../materials'
-import { noise2, smooth } from '../noise'
 import { currentWeapon, eyeOffset, updateViewModel } from '../player'
 import { down, Input } from '../player/input'
 import { advanceLean, LEAN_MAX_OFFSET, leanInput, resolveLeanPose } from '../player/lean'
@@ -116,10 +115,12 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   this.chunkActivations.update(ui ? 0 : 1)
   updateHomeFixtureEffects(dt)
   X.world.updateFires(dt)
-  X.atmo.storm = smooth(0.2, 0.55, noise2(s.time * 0.05, 3.3)) * 0.8
+  X.atmo.storm = this.storm.update(dt, s.time, () => this.isIndoor(), ui)
   const rad = radAt(P.pos.x, P.pos.z)
   restoreSubsurfaceView(X.atmo)
+  this.storm.before()
   X.atmo.update(cam.position, s.time, rad, dt)
+  this.storm.draw(s.time)
   animateWater(X.now, X.atmo)
   updateSea(X.scene, cam.position, s.settings.quality)
   waterView(X.atmo, cam.position)

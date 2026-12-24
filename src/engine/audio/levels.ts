@@ -31,13 +31,15 @@ export function ambienceLevels(st: AudioState): {
 } {
   const inSet = st.zone === 'settlement',
     inArch = st.zone === 'archon'
+  // Лёгкий ветер уже есть в основе; буря слышна и через стены.
+  const gale = Math.max(0, (st.storm ?? 0) - 0.3)
   const crowd = inSet && !st.indoor ? (st.night > 0.5 ? 0.012 : 0.045) * (st.combat ? 0.3 : 1) : 0
   return {
     drone: st.combat ? 0.22 : 0.035 + st.threat * 0.1 + (inArch ? 0.05 : 0),
     pad: inSet && !st.combat ? 0.07 * (1 - st.night * 0.4) : 0,
     arch: inArch ? 0.05 + st.threat * 0.05 : 0,
     sub: Math.max(st.threat * 0.5, st.combat ? 0.5 : 0, st.hp < 0.3 ? 0.35 : 0),
-    wind: st.indoor ? 0.01 : 0.07 + st.night * 0.03 + st.rad * 0.04,
+    wind: (st.indoor ? 0.01 : 0.07 + st.night * 0.03 + st.rad * 0.04) + gale * (st.indoor ? 0.035 : 0.2),
     hum: st.indoor ? 0.05 : inSet ? 0.012 : 0.004,
     voices: crowd,
     metal: inSet && !st.combat ? 0.012 : 0,

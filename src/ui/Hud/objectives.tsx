@@ -2,6 +2,7 @@ import { usePerf } from '../../engine/perf/store'
 import { QUESTS } from '../../game/story'
 import { Minimap } from './minimap'
 import { PerfLine } from './perf-line'
+import { StormLine } from './storm-line'
 import type { HudViewState } from './useHudState'
 export function Objectives({ ctx }: { ctx: HudViewState }) {
   const measuring = usePerf((s) => s.progress !== null)
@@ -18,6 +19,7 @@ export function Objectives({ ctx }: { ctx: HudViewState }) {
             <div className="text-[11px] text-stone-200">{nearEvent.name}</div>
           </div>
         )}
+        <StormLine />
         {(settings.showFps || measuring) && <PerfLine fps={fps} />}
         {settings.showMarkers &&
           quest.slice(0, 3).map(([id, q]) => (

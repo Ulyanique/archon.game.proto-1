@@ -3,6 +3,7 @@ import { G } from '../../../game/store'
 import { X } from '../../ctx'
 import { CROUCH_H, STAND_H } from '../body'
 import { Input, down } from '../input'
+import { weather, windPace } from '../../weather/state'
 
 import { canStand } from './gates'
 import { Carry } from './state'
@@ -44,5 +45,9 @@ export function movementIntent(
   speed *= d.speed * P.speedMul
   const weightRatio = Carry.ratio
   if (weightRatio > 1) speed *= Math.max(0.4, 1.6 - weightRatio * 0.6)
+  if (!swimming && weather.exposure > 0.05 && len > 0) {
+    const sin = Math.sin(P.yaw), cos = Math.cos(P.yaw)
+    speed *= windPace(-sin * fw + cos * st, -cos * fw - sin * st)
+  }
   return { fw, st, speed, blocked, pad }
 }

@@ -22,6 +22,7 @@ export function EngineReset(
 ): void {
   audio.vehicleEngine(null, true)
   cameraTrauma.reset()
+  this.storm.reset()
   clearBoat()
   clearBuggy()
   // очистка мира

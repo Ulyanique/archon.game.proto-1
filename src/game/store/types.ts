@@ -76,7 +76,7 @@ export interface ShopState {
   npcName: string
 }
 
-export type HomeUi = 'sleep' | 'stash' | null
+export type HomeUi = 'sleep' | 'stash' | 'radio' | null
 
 export interface GameState {
   screen: 'title' | 'create' | 'game'
