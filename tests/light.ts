@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import type { Actor } from '../src/engine/actors/actor'
 import { X } from '../src/engine/ctx'
-import { lampGain, skyLight } from '../src/engine/light/exposure'
+import { lampGain, skyLight, updatePlayerLight } from '../src/engine/light/exposure'
 import { LanternField } from '../src/engine/light/lanterns'
 import { holdAtLight } from '../src/engine/light/shy'
 import { litLanterns, playerLight, resetLight, SAFE_RADIUS, sightInLight, visibilityOf } from '../src/engine/light/state'
@@ -81,6 +81,21 @@ assert.equal(count(LANTERN_ITEM), 1)
 assert.equal(X.interactables.length, 0)
 field.place()
 X.phys.world.removeCollider(wall, false)
+
+// ── заметность по настоящим лампам ──
+updatePlayerLight(1, [], () => false)
+assert.equal(playerLight.level, null, 'без атмосферы расчёт молчит и не падает')
+X.atmo = { night: 1 } as typeof X.atmo
+const lamp = new THREE.PointLight(0xffffff, 13, 15, 1.6)
+lamp.position.set(0, 2.2, 3)
+const settle = (lamps: THREE.PointLight[]) => { for (let i = 0; i < 20; i++) updatePlayerLight(1, lamps, () => false); return playerLight.level! }
+X.phys.world.step()
+const dark = settle([]), lit = settle([lamp])
+assert.ok(dark < 0.2 && lit > 0.6, `под лампой заметнее: ${dark.toFixed(2)} → ${lit.toFixed(2)}`)
+const screen = X.phys.staticBox(0, 1.5, 1.4, 3, 2, 0.1, 0, { kind: 'static' })
+X.phys.world.step()
+assert.ok(settle([lamp]) < lit - 0.25, 'за стеной лампа почти не выдаёт')
+X.phys.world.removeCollider(screen, false)
 
 // ── звери ──
 const walked: [number, number][] = []

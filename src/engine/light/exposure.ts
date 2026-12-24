@@ -18,6 +18,8 @@ export const skyLight = (night: number, roof: boolean, buried: boolean) => (buri
 let wait = 0
 /** Считает по лампам, которые действительно светят в кадре: игрок и противники видят одно и то же. */
 export function updatePlayerLight(dt: number, lamps: readonly THREE.PointLight[], indoor: () => boolean) {
+  // Пока мир не собран, судить о свете не по чему: действует общее правило ночи.
+  if (!X.atmo) return
   wait -= dt
   if (wait > 0) return
   wait = 0.25
