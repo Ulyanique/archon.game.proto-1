@@ -13,8 +13,9 @@ import { Chunk } from './chunk'
 import { type LampInfo } from './lighting'
 
 const PATH_PRIORITY_THRESHOLD = -0.15
+const PATH_TERRAIN_ROW_BUDGET = 32
 const PATH_ROAD_GEOMETRY_OPERATION_BUDGET = 22
-const PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS = 3
+const PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS = 8
 
 export class World {
   chunks = new Map<string, Chunk>()
@@ -190,7 +191,7 @@ export class World {
       WorldBuildPhysicsData.call(
         this,
         c,
-        16,
+        pathFocused ? PATH_TERRAIN_ROW_BUDGET : 16,
         16,
         pathFocused ? PATH_ROAD_GEOMETRY_OPERATION_BUDGET : 1,
         pathFocused ? PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS : COLLIDER_ACTIVATION_SOFT_BUDGET_MS,

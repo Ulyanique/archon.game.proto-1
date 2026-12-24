@@ -3,7 +3,7 @@ import type { SceneDocument } from '../engine/scene/types'
 import { database } from './database'
 import { DEFAULT_PROJECT, projectProblem, type ProjectDocument } from './types'
 
-const API = '/__studio/api/'
+const API = typeof window !== 'undefined' ? new URL('./__studio/api/', window.location.href).href : '/__studio/api/'
 const bundle = () => import('./bundled').then((module) => module.bundled)
 export type StorageMode = 'repository' | 'browser'
 export interface Draft { document: SceneDocument; savedAt: number }

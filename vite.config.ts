@@ -47,13 +47,40 @@ function archonSwVersionPlugin(): Plugin {
   }
 }
 
+/** В однофайловой офлайн-сборке воркер звуков вшивается в HTML без внешнего файла. */
+function soundWorkerFactoryPlugin(useInline: boolean): Plugin {
+  const bankPath = path.resolve(__dirname, 'src/engine/audio/bank/bank.ts').replace(/\\/g, '/')
+  const inlinePath = path.resolve(__dirname, 'src/engine/audio/bank/worker-factory-inline.ts')
+  return {
+    name: 'archon-sound-worker-factory',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (useInline && source === './worker-factory' && importer?.replace(/\\/g, '/').endsWith(bankPath)) return inlinePath
+      return null
+    },
+  }
+}
+function dracoSingleDecoderPlugin(): Plugin {
+  return {
+    name: 'archon-draco-single-decoder',
+    apply: 'build',
+    transform(code, id) {
+      if (!id.replace(/\\/g, '/').includes('three/examples/jsm/loaders/DRACOLoader.js')) return null
+      return code.replace(/new URL\(\s*['"]\.\.\/libs\/draco\/[^'"]+['"]\s*,\s*import\.meta\.url\s*\)\.toString\(\)/g, "''")
+    },
+  }
+}
+
 export default defineConfig(({ command }) => ({
   define: {
     __ARCHON_EDITOR_AVAILABLE__: JSON.stringify(command !== 'build' || !single),
+    __ARCHON_SINGLE_BUILD__: JSON.stringify(command === 'build' && single),
   },
   plugins: [
     react(),
     tailwindcss(),
+    soundWorkerFactoryPlugin(command === 'build' && single),
+    dracoSingleDecoderPlugin(),
     levelEditorApiPlugin(__dirname),
     studioApiPlugin(__dirname),
     // Rapier грузит .wasm отдельным файлом — нужен плагин (только в сборке, dev справляется сам)
@@ -66,6 +93,10 @@ export default defineConfig(({ command }) => ({
       '@': path.resolve(__dirname, 'src'),
       // в сборке берём лёгкий пакет: .wasm отдельным файлом (в node-тестах остаётся -compat)
       ...(command === 'build' ? { '@dimforge/rapier3d-compat': '@dimforge/rapier3d' } : {}),
+      // в однофайловой офлайн-сборке воркер звуков вшивается в HTML без внешнего файла
+      ...(command === 'build' && single
+        ? { [path.resolve(__dirname, 'src/engine/audio/bank/worker-factory.ts')]: path.resolve(__dirname, 'src/engine/audio/bank/worker-factory-inline.ts') }
+        : {}),
     },
   },
   server: {

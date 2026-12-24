@@ -21,6 +21,19 @@ export function clearBuggy() {
   buggy.dispose()
   buggy = null
 }
+export function prepareBuggyPhysicsPath(b: Buggy) {
+  if (b.dormant || !X.world?.preparePhysicsPath) return
+  const v = b.physics.body.linvel()
+  X.world.preparePhysicsPath(
+    BUGGY.id,
+    b.current.x,
+    b.current.z,
+    b.current.x + v.x * 1.5,
+    b.current.z + v.z * 1.5,
+    1,
+    -0.5,
+  )
+}
 export function resetBuggy(save?: unknown) {
   clearBuggy()
   const restored = validBuggySave(save) ? save : undefined
@@ -28,6 +41,7 @@ export function resetBuggy(save?: unknown) {
   buggy = new Buggy(restored)
   registerBuggy(buggy)
   if (restored?.occupied) restoreBuggySeat(buggy)
+  if (buggy.occupied || !buggy.physics.body.isSleeping()) prepareBuggyPhysicsPath(buggy)
 }
 export const saveBuggy = () => buggy?.save()
 export const useBuggy = () => (buggy?.occupied ? (exitBuggy(buggy), true) : false)
@@ -51,15 +65,7 @@ export function stepBuggy(dt: number) {
   }
   b.dormant = false
   const v = body.linvel()
-  X.world.preparePhysicsPath(
-    BUGGY.id,
-    b.current.x,
-    b.current.z,
-    b.current.x + v.x * 1.5,
-    b.current.z + v.z * 1.5,
-    1,
-    -0.5,
-  )
+  prepareBuggyPhysicsPath(b)
   const ready = b.coverage.ready(X.world, b.current.x, b.current.z, 2, v.x * dt, v.z * dt)
   if (b.suspended !== !ready || body.isEnabled() !== ready) {
     b.suspended = !ready
@@ -100,6 +106,7 @@ export function syncBuggy() {
   if (!b || b.dormant) return
   b.current.copy(b.physics.body.translation())
   b.currentQ.copy(b.physics.body.rotation())
+  if (b.occupied || !b.physics.body.isSleeping()) prepareBuggyPhysicsPath(b)
   if (b.occupied) {
     const p = X.player,
       newHeading = b.yaw(),

@@ -2,6 +2,7 @@ import { RATE, seeded } from '../synth/dsp'
 import { SPACES, type Space } from '../synth/space'
 import { SOUND_RECIPES } from './recipes'
 import type { SoundReply, SoundRequest } from './worker'
+import { createSoundWorker } from './worker-factory'
 
 export interface SoundSource { request(request: SoundRequest, done: (reply: SoundReply) => void): void; dispose(): void }
 
@@ -9,7 +10,7 @@ export interface SoundSource { request(request: SoundRequest, done: (reply: Soun
 export function workerSource(): SoundSource | null {
   if (typeof Worker === 'undefined') return null
   let worker: Worker
-  try { worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) } catch { return null }
+  try { worker = createSoundWorker() } catch { return null }
   const waiting: ((reply: SoundReply) => void)[] = []
   worker.onmessage = ({ data }: MessageEvent<SoundReply>) => waiting.shift()?.(data)
   worker.onerror = (event) => { console.warn('[audio] просчёт звуков недоступен, играют простые варианты', event.message); worker.terminate() }
