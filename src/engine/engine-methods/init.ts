@@ -1,3 +1,4 @@
+import { audio } from '../audio'
 import { spawnHarborSigns } from '../harbor/signs'
 import { spawnHomeFixtures } from '../home/fixtures'
 import { spawnMineWorksite } from '../subsurface/worksite'
@@ -138,7 +139,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   this.perf.attach(renderer)
   this.applyQuality()
   this.bindEvents()
-  ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G }
+  ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G, audio }
   this.resize()
   report(88, 'Загрузка стартовой сцены')
   await yieldToFrame()

@@ -1,4 +1,6 @@
+import type { Land } from '../lands'
 import type { StormBearing } from './ambience/storm-roar'
+import type { Space } from './synth/space'
 
 export interface AudioState {
   threat: number
@@ -10,6 +12,10 @@ export interface AudioState {
   /** Откуда слышна буря открытого мира; null — её нет или она слишком далеко. */
   stormBearing?: StormBearing | null
   indoor: boolean
+  /** Ландшафт под игроком; без него звуков местности нет. */
+  land?: Land
+  /** Что вокруг: от этого зависит отзвук. Без него — комната или открытое место. */
+  space?: Space
   /** A room-specific acoustic cue for the player's apartment. */
   homeRoom?: 'bedroom' | 'bathroom'
   homeShower?: boolean

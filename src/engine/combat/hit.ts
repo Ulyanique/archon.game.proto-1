@@ -4,6 +4,7 @@ import { calcDamage, derived, type BodyPart } from '../../game/rules'
 import { G } from '../../game/store'
 import type { Actor } from '../actors'
 import { audio } from '../audio'
+import { impactKind } from '../surfaces/contact'
 import type { Projectile, Prop } from '../ctx'
 import { X, flashLight, sparks } from '../ctx'
 import { damagePlayer } from './damage'
@@ -47,7 +48,7 @@ export function resolveHit(p: Projectile, hit: NonNullable<ReturnType<typeof X.p
     const final = calcDamage(dmg, part, dr, crit)
     a.hit(final, part, hit.point, dir, p.owner, crit, p.mass * p.vel.length())
     if (p.owner === 'player') bus.emit('hitmarker', a.dead, crit, final)
-    audio.impact(hit.point, 'flesh')
+    audio.impact(hit.point, impactKind(o))
     sparks(hit.point, hit.normal, a.def?.machine ? 0xffb050 : 0xaa2020, 4, 3)
   } else if (o?.kind === 'player') {
     damagePlayer(p.dmg, p.pos)
@@ -59,12 +60,12 @@ export function resolveHit(p: Projectile, hit: NonNullable<ReturnType<typeof X.p
     const broken = damagePropHealth(pr, p.dmg)
     if (broken) breakProp(pr, hit.point, hit.normal)
     else {
-      audio.impact(hit.point, 'wood')
+      audio.impact(hit.point, impactKind(o))
       sparks(hit.point, hit.normal, 0xffd080, 4, 3)
     }
   } else {
     sparks(hit.point, hit.normal, 0xffc880, 6, 4)
-    audio.impact(hit.point, 'stone')
+    audio.impact(hit.point, impactKind(o))
     if (p.kind === 'bolt')
       flashLight(
         hit.point,

@@ -16,6 +16,7 @@ import { updateEye } from '../light/eye'
 import { homeRoomAt } from '../../game/home'
 import { suggestHeadphones } from '../hints/headphones'
 import { mineSectionAt } from '../subsurface/layout'
+import { surroundings } from './surroundings'
 import { updateHomeFixtureEffects } from '../home/fixtures'
 import { X, updateFx } from '../ctx'
 import { cameraTrauma } from '../camera-trauma'
@@ -152,6 +153,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   const site = siteAt(P.pos.x, P.pos.z)
   const inSite = site && Math.hypot(P.pos.x - site.x, P.pos.z - site.z) < site.r + 10
   if (inSite && site.type !== 'hub') markScouted(site.type)
+  const indoor = this.isIndoor()
   const as: AudioState = {
     threat: this.threatSmooth,
     combat: this.combat,
@@ -159,7 +161,8 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     rad,
     storm: X.atmo.storm,
     stormBearing: this.storm.bearing(s.time),
-    indoor: this.isIndoor(),
+    indoor,
+    ...surroundings(indoor),
     homeRoom: homeRoomAt(P.pos.x, P.pos.z) ?? undefined,
     homeShower: s.flags.home_shower_on === true,
     zone: inSite ? (site!.type === 'hub' || site!.type === 'hamlet' ? 'settlement' : site!.type === 'archive' ? 'archon' : 'wild') : 'wild',

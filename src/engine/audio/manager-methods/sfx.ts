@@ -21,6 +21,9 @@ const duration: Record<string, number> = {
   use: 0.17,
 }
 
+/** Звуки, у которых есть просчитанная замена. */
+const RENDERED: Record<string, { key: string; gain: number }> = { reload: { key: 'gun:reload', gain: 0.55 }, dry: { key: 'gun:dry', gain: 0.5 } }
+
 export function AudioManagerSfx(this: AudioManager, name: string): void {
   if (!this.ready) return
   const recipe = sfxRecipes.get(name)
@@ -34,5 +37,7 @@ export function AudioManagerSfx(this: AudioManager, name: string): void {
     discardAudioRandomness((noiseSources[name] ?? 0) * 2)
     return
   }
+  const ready = RENDERED[name]
+  if (ready && this.play(ready.key, { gain: ready.gain, wet: 0.35 })) return
   recipe.call(this, this.sfxBus)
 }
