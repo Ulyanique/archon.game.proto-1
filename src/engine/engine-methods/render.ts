@@ -4,7 +4,7 @@ import { boatEngineSound } from '../vehicles/boat/sound'
 import { currentBuggy } from '../vehicles/buggy'
 import { buggyEngineSound } from '../vehicles/buggy/sound'
 import { restoreSubsurfaceView, subsurfaceView } from '../subsurface/view'
-import { animateWater } from '../water/render'
+import { animateWater, hideSea, updateSea } from '../water/render'
 import { waterView } from '../water/view'
 import * as THREE from 'three'
 import { renderVehicles, vehicleCamera } from '../vehicles'
@@ -83,6 +83,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   cam.rotateZ(shake.roll)
   cam.position.add(cameraShakeOffset.set(shake.x, shake.y, 0).applyQuaternion(cam.quaternion))
   if (s.flags.editor_level_preview === true) {
+    hideSea()
     if (this.sceneRuntime) {
       this.sceneRuntime.render(dt, ui)
       updateFx(dt)
@@ -119,7 +120,8 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   const rad = radAt(P.pos.x, P.pos.z)
   restoreSubsurfaceView(X.atmo)
   X.atmo.update(cam.position, s.time, rad, dt)
-  animateWater(X.now)
+  animateWater(X.now, X.atmo)
+  updateSea(X.scene, cam.position, s.settings.quality)
   waterView(X.atmo, cam.position)
   subsurfaceView(X.atmo, cam.position)
   X.mega.update(P.pos.x, P.pos.z, X.atmo.fogCol, X.atmo.night)

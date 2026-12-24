@@ -80,5 +80,7 @@ export async function EngineLoadGame(this: Engine, slot: string): Promise<boolea
   if (r.restoredFromEmergency) G().note('Восстановлена аварийная копия игровой сессии', 'warn')
   this.lock()
   checkpointGameSession.call(this)
+  this.warmWorld()
+  await this.warmed
   return true
 }

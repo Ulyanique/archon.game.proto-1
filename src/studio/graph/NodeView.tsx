@@ -10,7 +10,7 @@ export interface NodeEvents {
   pin(event: React.PointerEvent, id: string, side: 'in' | 'out', pin: PinDef): void
   value(id: string, key: string, value: GraphValue): void
 }
-interface Props { node: GraphNode; definition: NodeDef | undefined; selected: boolean; connected: string; issue: string | undefined; objects: readonly (readonly [string, string])[]; events: NodeEvents }
+interface Props { node: GraphNode; definition: NodeDef | undefined; selected: boolean; connected: string; issue: string | undefined; /** Сколько раз узел сработал в последнем запуске. */ runs?: number; objects: readonly (readonly [string, string])[]; events: NodeEvents }
 
 function Value({ kind, value, min, max, step, options, objects, label, onChange }: { kind: PinType | FieldDef['kind']; value: GraphValue | undefined; min?: number; max?: number; step?: number; options?: FieldDef['options']; objects: Props['objects']; label: string; onChange(value: GraphValue): void }) {
   if (kind === 'number') return <NumberField label={label} value={typeof value === 'number' ? value : 0} min={min} max={max} step={step ?? 0.05} onChange={onChange} />
@@ -24,13 +24,13 @@ function Value({ kind, value, min, max, step, options, objects, label, onChange 
   return null
 }
 
-export const NodeView = memo(function NodeView({ node, definition, selected, connected, issue, objects, events }: Props) {
+export const NodeView = memo(function NodeView({ node, definition, selected, connected, issue, runs, objects, events }: Props) {
   if (!definition) return <div className="st-node" data-issue style={{ transform: `translate(${node.x}px,${node.y}px)`, width: NODE_WIDTH }} onPointerDown={(event) => events.grab(event, node.id)}><header>Неизвестный узел</header><p>{node.type}</p></div>
   const links = new Set(connected.split('|')), set = (key: string) => (value: GraphValue) => events.value(node.id, key, value)
   const pin = (side: 'in' | 'out', item: PinDef) => <button type="button" className="st-pin" data-side={side} data-exec={item.type === 'exec'} data-linked={links.has(`${side}:${item.id}`)} data-node={node.id} data-pin={item.id} aria-label={`${side === 'in' ? 'Вход' : 'Выход'} ${item.label || definition.label}`} style={{ '--pin': PIN_COLORS[item.type] } as React.CSSProperties} onPointerDown={(event) => events.pin(event, node.id, side, item)} />
   return (
-    <div className="st-node" data-node-id={node.id} data-selected={selected} data-issue={issue ? true : undefined} title={issue ?? definition.hint} style={{ transform: `translate(${node.x}px,${node.y}px)`, width: NODE_WIDTH }} onPointerDown={(event) => events.grab(event, node.id)}>
-      <header data-category={definition.category}>{definition.label}</header>
+    <div className="st-node" data-node-id={node.id} data-selected={selected} data-issue={issue ? true : undefined} data-pulse={runs ? runs % 2 : undefined} title={issue ?? definition.hint} style={{ transform: `translate(${node.x}px,${node.y}px)`, width: NODE_WIDTH }} onPointerDown={(event) => events.grab(event, node.id)}>
+      <header data-category={definition.category}>{definition.label}{runs ? <b className="st-node-runs" title="Срабатываний за последний запуск">{runs > 999 ? '999+' : runs}</b> : null}</header>
       {layout(definition).rows.map((row, index) => {
         if (row.kind === 'exec') return <div className="st-node-row" key={index}>{row.input && pin('in', row.input)}<span /><span>{row.output?.label}</span>{row.output && pin('out', row.output)}</div>
         if (row.kind === 'out') return <div className="st-node-row" data-out key={index}><span>{row.pin.label}</span>{pin('out', row.pin)}</div>

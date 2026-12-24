@@ -20,6 +20,8 @@ import { collectLamps, placeLamp } from './lamps'
 import { LightPool, type SceneLamp } from './light-pool'
 import { ObjectMotion } from './motion'
 import type { SceneDocument, SceneObject, ScoreMood, Vec3 } from './types'
+import { SceneWaterRuntime } from '../water/scene-water'
+import { setSceneWater } from '../water/state'
 import { SceneView, type ModelLoader, type ObjectView } from './view'
 
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -36,6 +38,7 @@ export class SceneRuntime {
   private readonly moving = new Set<string>()
   private lamps: SceneLamp[] = []
   private lights: LightPool | null = null
+  private water: SceneWaterRuntime | null = null
   private mix: SceneMix | null = null
   private mixReady = false
   private hours: number
@@ -84,6 +87,10 @@ export class SceneRuntime {
     }
     this.lamps = collectLamps(this.view)
     this.lights = new LightPool(this.view.root, this.lamps)
+    const { water } = this.document.look
+    // Без своей воды сцена не должна видеть реку и море открытого мира, которые лежат в тех же координатах.
+    if (water) this.water = new SceneWaterRuntime(X.scene, water, G().settings.quality)
+    else setSceneWater(null)
   }
 
   /** Всё, что `reset()` игры очищает: предметы, персонажи, точки взаимодействия. */
@@ -124,8 +131,19 @@ export class SceneRuntime {
     if (actor.kind === 'enemy' || actor.kind === 'npc') { const spawned = actor.kind === 'enemy' ? spawnEnemy(spec, this.key) : spawnNpc(spec, this.key); if (spawned) spawned.yaw = spawned.prevYaw = ry } else spawnSpec(spec, this.key)
   }
 
+  /** Часы идут тем же шагом, что и логика: замедление и пауза не разводят их. */
+  private stepClock(dt: number) {
+    if (this.timeTrack) { const t = this.timeTrack; t.time += dt; this.hours = t.from + (t.to - t.from) * (t.seconds > 0 ? Math.min(1, t.time / t.seconds) : 1); if (t.time >= t.seconds) this.timeTrack = null }
+    else this.hours += (this.document.look.timeSpeed / 60) * dt
+    this.hours = ((this.hours % 24) + 24) % 24
+    this.clockIn -= dt
+    if (this.clockIn <= 0) { this.clockIn = 0.5; useGame.setState({ time: this.hours }) }
+  }
+
   /** Перед шагом игрока: логика, движение объектов и перенос игрока платформой. */
   step(dt: number) {
+    this.stepClock(dt)
+    this.water?.step(dt)
     this.logic.update(dt)
     if (this.logic.errors.length > this.reported) { for (const error of this.logic.errors.slice(this.reported)) { console.warn('[scene-logic]', error.owner, error.message); G().note(`Логика «${this.view.objects.get(error.owner ?? '')?.source.name ?? 'уровень'}»: ${error.message}`, 'warn') } this.reported = this.logic.errors.length }
     this.findCarrier()
@@ -158,19 +176,13 @@ export class SceneRuntime {
     if (view) this.carrier = { id: id!, matrix: view.root.matrixWorld.clone() }
   }
 
-  /** Время, вид и звук. Вызывается раз в кадр вместо обновления открытого мира. */
+  /** Вид и звук. Вызывается раз в кадр вместо обновления открытого мира. */
   render(dt: number, paused: boolean) {
     const { look } = this.document
-    if (!paused) {
-      if (this.timeTrack) { const t = this.timeTrack; t.time += dt; this.hours = t.from + (t.to - t.from) * (t.seconds > 0 ? Math.min(1, t.time / t.seconds) : 1); if (t.time >= t.seconds) this.timeTrack = null }
-      else this.hours += (look.timeSpeed / 60) * dt
-      this.hours = ((this.hours % 24) + 24) % 24
-      this.clockIn -= dt
-      if (this.clockIn <= 0) { this.clockIn = 0.5; useGame.setState({ time: this.hours }) }
-    }
     X.atmo.storm = look.storm
     X.atmo.update(X.camera.position, this.hours, 0, dt)
     applyLook(X.atmo, look, X.renderer)
+    this.water?.render(X.camera.position, X.atmo)
     this.lights?.update(paused ? 0 : dt, X.camera.position)
     this.sound(dt)
   }
@@ -229,6 +241,8 @@ export class SceneRuntime {
       message: (text) => G().note(text, 'info'),
       sound: (name) => audio.sfx(name),
       setTime: (hour, seconds) => { const to = ((hour % 24) + 24) % 24; this.timeTrack = { from: this.hours, to: to < this.hours ? to + 24 : to, time: 0, seconds } },
+      hour: () => this.hours,
+      setWater: (level, seconds) => this.water?.moveTo(level, seconds),
       quest: (id, stage) => { if (id && stage) advanceQuest(id, stage) },
       mood: (name) => this.mix?.mood(name as ScoreMood),
     }
@@ -239,6 +253,8 @@ export class SceneRuntime {
   dispose() {
     this.mix?.dispose()
     this.lights?.dispose()
+    this.water?.dispose()
+    setSceneWater(undefined)
     for (const prop of X.props.filter((item) => item.chunk === this.key)) removeProp(prop)
     despawnChunk(this.key)
     X.interactables = X.interactables.filter((item) => item.chunk !== this.key)

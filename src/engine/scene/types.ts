@@ -58,6 +58,18 @@ export interface SceneLook {
   skyColor: string
   storm: number
   dust: number
+  /** Нет поля — в сцене нет воды. */
+  water?: SceneWater
+}
+/** Одна водная гладь до горизонта. Берег и дно рисует рельеф сцены. */
+export interface SceneWater {
+  level: number
+  /** Волнение 0–1: 0 — пруд, 0.3 — лёгкая волна, 1 — шторм. */
+  waves: number
+  shallow: string
+  deep: string
+  /** Глубина в метрах, на которой вода перестаёт просвечивать. */
+  clarity: number
 }
 export type ScoreMood = 'none' | 'wasteland' | 'shelter' | 'ruins' | 'threat'
 export interface SceneSound { mood: ScoreMood; music: number; wind: number; room: number }

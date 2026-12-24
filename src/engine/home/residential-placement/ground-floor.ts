@@ -23,6 +23,7 @@ export function placeGroundFloorContent(context: ResidentialPlacementContext) {
     const glow = new THREE.PointLight(0xffd39a, 3.2, 4, 2)
     glow.position.set(x + 0.22, y, z)
     bulkhead.add(glow)
+    X.lightBudget?.adopt(bulkhead)
   }
   addObj(buildLobbyMailboxes(), -19.72, 0, 30.76, Math.PI, 'res:f1:mailboxes')
   addObj(buildWardenNoticeBoard(), -18.23, 0, 26.0, -Math.PI / 2, 'res:f1:notice-board')

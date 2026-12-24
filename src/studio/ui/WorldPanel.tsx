@@ -1,5 +1,6 @@
 import { useStudio, edit } from '../state/store'
-import type { SceneLook, SceneSound, ScoreMood } from '../../engine/scene/types'
+import { DEFAULT_WATER } from '../../engine/scene/factory'
+import type { SceneLook, SceneSound, SceneWater, ScoreMood } from '../../engine/scene/types'
 import { openLogic, createMaterial, removeMaterial } from '../state/commands'
 import { setStudio } from '../state/store'
 import { ColorRow, IconButton, NumberRow, Row, Section, SelectField } from './fields'
@@ -9,6 +10,16 @@ import { Thumb } from './Thumb'
 const TIMES = [['Рассвет', 6.4], ['Утро', 9], ['Полдень', 12.5], ['Вечер', 17.2], ['Закат', 18.1], ['Ночь', 23]] as const
 const MOODS: readonly (readonly [ScoreMood, string])[] = [['wasteland', 'Пустошь'], ['shelter', 'Убежище'], ['ruins', 'Руины'], ['threat', 'Угроза'], ['none', 'Без музыки']]
 const clock = (hours: number) => `${String(Math.floor(hours)).padStart(2, '0')}:${String(Math.floor((hours % 1) * 60)).padStart(2, '0')}`
+
+function WaterRows({ water, change }: { water: SceneWater; change: (value: Partial<SceneWater>, key: string) => void }) {
+  return <>
+    <NumberRow label="Уровень" unit="м" value={water.level} min={-500} max={500} step={0.1} onChange={(level) => change({ level }, 'level')} />
+    <NumberRow label="Волнение" hint="0 — пруд, 1 — шторм" value={water.waves} min={0} max={1} step={0.05} onChange={(waves) => change({ waves }, 'waves')} />
+    <NumberRow label="Прозрачность" unit="м" value={water.clarity} min={0.2} max={60} step={0.5} onChange={(clarity) => change({ clarity }, 'clarity')} />
+    <ColorRow label="Мелководье" value={water.shallow} onChange={(shallow) => change({ shallow }, 'shallow')} />
+    <ColorRow label="Глубина" value={water.deep} onChange={(deep) => change({ deep }, 'deep')} />
+  </>
+}
 
 export function WorldPanel() {
   const look = useStudio((state) => state.document?.look), sound = useStudio((state) => state.document?.sound), materials = useStudio((state) => state.document?.materials), nodes = useStudio((state) => state.document?.logic.nodes.length ?? 0)
@@ -30,6 +41,9 @@ export function WorldPanel() {
       {amount('sky', 'Небо', 4)}<ColorRow label="Цвет неба" value={look.skyColor} onChange={(skyColor) => patch({ skyColor }, 'skyColor')} />
       {amount('fog', 'Туман', 12)}<ColorRow label="Цвет тумана" value={look.fogColor} onChange={(fogColor) => patch({ fogColor }, 'fogColor')} />
       {amount('storm', 'Буря', 1)}{amount('dust', 'Пыль в воздухе', 2)}
+    </Section>
+    <Section title="Вода" action={look.water ? <IconButton icon="close" size={13} label="Убрать воду" onClick={() => patch({ water: undefined }, 'water')} /> : <IconButton icon="plus" size={13} label="Добавить воду" onClick={() => patch({ water: { ...DEFAULT_WATER } }, 'water')} />}>
+      {look.water && <WaterRows water={look.water} change={(value, key) => patch({ water: { ...look.water!, ...value } }, `water:${key}`)} />}
     </Section>
     <Section title="Звук и музыка">
       <Row label="Настроение"><SelectField label="Настроение" value={sound.mood} options={MOODS} onChange={(mood) => patchSound({ mood }, 'mood')} /></Row>

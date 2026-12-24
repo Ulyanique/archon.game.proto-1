@@ -22,6 +22,8 @@ export class Atmosphere {
     hor: { value: new THREE.Color() },
     sunDir: { value: new THREE.Vector3(0, 1, 0) },
     sunCol: { value: new THREE.Color() },
+    /** Тот же объект цвета, что у тумана: небо у горизонта и туман не расходятся. */
+    haze: { value: this.fog.color },
   }
   night = 0
   envMap?: THREE.Texture

@@ -5,17 +5,23 @@ import { G, useGame } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { DAY_SECONDS, QUALITY, STEP } from '../engine-config'
+import { usePerf } from '../perf/store'
 import { Input, lookUpdate, pollGamepad } from '../player'
 export function EngineFrame(this: Engine, t: number): void {
   requestAnimationFrame(this.frame)
   if (!this.ready) return
-  const dt = Math.min(0.1, (t - this.last) / 1000 || 0.016)
+  // Метка кадра бывает раньше performance.now(), которым сбрасывают часы после загрузки. Отрицательный шаг
+  // превратил бы обратный отсчёт в прямой: очередь выстрела становилась положительной, и оружие стреляло само.
+  const dt = Math.max(0, Math.min(0.1, (t - this.last) / 1000 || 0.016))
   this.last = t
   if (this.contextLost) {
     audio.vehicleEngine(null, true)
     return
   }
   const s = G()
+  if (this.warming) return
+  this.perf.frame(Math.max(0, t - this.lastFrame))
+  this.lastFrame = t
   if (!this.running || s.screen !== 'game') {
     audio.vehicleEngine(null, true)
     if (this.embedded) return
@@ -63,7 +69,9 @@ export function EngineFrame(this: Engine, t: number): void {
   const alpha = uiPause ? 1 : Math.min(1, this.acc / STEP) * (X.ts < 0.99 ? 1 : 1)
   if (!uiPause) lookUpdate(dt)
   this.weaponInput(dt, uiPause)
+  this.perf.begin()
   this.render(dt, alpha, uiPause)
+  this.perf.end()
   // fps и адаптивное качество
   this.fpsAcc += dt
   this.fpsN++
@@ -71,7 +79,7 @@ export function EngineFrame(this: Engine, t: number): void {
     const fps = Math.round(this.fpsN / this.fpsAcc)
     this.fpsAcc = 0
     this.fpsN = 0
-    if (s.settings.showFps) useGame.setState({ fps })
+    if (s.settings.showFps || usePerf.getState().progress !== null) useGame.setState({ fps })
     const adaptive = this.adaptiveQuality.observe(fps)
     if (adaptive.scale !== undefined) this.applyAdaptiveResolution()
     if (adaptive.reduceView && X.world.viewR > 3) {

@@ -8,7 +8,7 @@ import { faceNormal } from '../src/engine/mesh/poly-mesh'
 import { boxMesh } from '../src/engine/mesh/primitives'
 import { isClosed, signedVolume } from '../src/engine/mesh/operations'
 import { pushFace } from '../src/engine/mesh/push'
-import { createScene, SCENE_TEMPLATES } from '../src/engine/scene/create'
+import { createScene, DEFAULT_WATER, SCENE_EXAMPLES, SCENE_TEMPLATES } from '../src/engine/scene/create'
 import { tuneLampShadow } from '../src/engine/scene/lamp-shadow'
 import { sceneProblem } from '../src/engine/scene/validate'
 import type { SceneDocument } from '../src/engine/scene/types'
@@ -18,7 +18,7 @@ import { DEFAULT_PROJECT, projectProblem } from '../src/project/types'
 import { evaluateNumber } from '../src/studio/ui/number'
 
 // Шаблоны: проходят границу проверки, выдерживают запись в файл, все графы исправны.
-for (const { id } of SCENE_TEMPLATES) {
+for (const id of [...SCENE_TEMPLATES.map((item) => item.id), ...SCENE_EXAMPLES.map((item) => `example:${item.id}` as const)]) {
   const scene = createScene('test', 'Тест', id)
   assert.equal(sceneProblem(scene), null, id)
   const restored = JSON.parse(JSON.stringify(scene)) as SceneDocument
@@ -27,6 +27,9 @@ for (const { id } of SCENE_TEMPLATES) {
   assert.ok(scene.objects.some((item) => item.kind === 'spawn'))
 }
 
+assert.throws(() => createScene('test', 'Тест', 'example:none'), /Нет примера/)
+assert.equal(new Set(SCENE_EXAMPLES.map((item) => item.id)).size, SCENE_EXAMPLES.length)
+
 // Граница отвергает опасные документы.
 const broken = (change: (scene: SceneDocument) => void) => { const scene = structuredClone(createScene('test', 'Тест', 'room')); change(scene); return sceneProblem(scene) }
 assert.match(broken((scene) => { scene.objects[1].position[0] = NaN })!, /положение/)
@@ -34,6 +37,11 @@ assert.match(broken((scene) => { delete scene.meshes.floor })!, /сетка не
 assert.match(broken((scene) => { scene.objects[1].id = scene.objects[2].id })!, /повторяются/)
 assert.match(broken((scene) => { scene.objects[1].parent = scene.objects[2].id; scene.objects[2].parent = scene.objects[1].id })!, /вложена/)
 assert.match(broken((scene) => { (scene as { version: number }).version = 9 })!, /не поддерживается/)
+
+// Вода необязательна, но если есть — проверяется целиком.
+assert.equal(broken((scene) => { scene.look.water = { ...DEFAULT_WATER } }), null)
+assert.match(broken((scene) => { scene.look.water = { ...DEFAULT_WATER, level: Infinity } })!, /воды/)
+assert.match(broken((scene) => { scene.look.water = { ...DEFAULT_WATER, deep: 'red' } })!, /воды/)
 
 // Стена с проёмами остаётся замкнутой: иначе свет и коллизии проходят насквозь.
 const solid = wallMesh({ length: 4, height: 3, thickness: 0.2, openings: [] })

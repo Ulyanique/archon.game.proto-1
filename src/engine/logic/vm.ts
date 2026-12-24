@@ -1,6 +1,7 @@
 import type { Graph, GraphNode, GraphValue, GraphVec3 } from '../graph/types'
 import { findOutput, hasGraphErrors, nodeValue, validateGraph } from '../graph/validate'
 import { LOGIC_REGISTRY } from './nodes'
+import { LogicTrace } from './trace'
 
 /** Всё, что логика может сделать с миром. Игра и тесты дают разные реализации. */
 export interface LogicHost {
@@ -23,6 +24,10 @@ export interface LogicHost {
   message(text: string): void
   sound(name: string): void
   setTime(hour: number, seconds: number): void
+  /** Час на часах уровня, 0–24. */
+  hour?(): number
+  /** Уровень воды сцены: прилив, затопление. Без воды в сцене ничего не делает. */
+  setWater?(level: number, seconds: number): void
   quest(id: string, stage: string): void
   mood(name: string): void
 }
@@ -33,6 +38,8 @@ export const LOGIC_STEP_BUDGET = 4000
 const MAX_SIGNAL_DEPTH = 64
 const vec = (value: unknown): GraphVec3 => (Array.isArray(value) ? (value as GraphVec3) : [Number(value) || 0, Number(value) || 0, Number(value) || 0])
 const truthy = (value: unknown) => value === true || (typeof value === 'number' && value !== 0) || (typeof value === 'string' && value !== '' && value !== 'false')
+/** Прошли ли часы отметку. Скачок на полсуток и больше — это перевод стрелок, а не ход времени. */
+const passed = (from: number, to: number, mark: number) => { const gone = (to - from + 24) % 24, wait = (mark - from + 48) % 24; return gone > 0 && gone < 12 && wait > 0 && wait <= gone }
 const show = (value: unknown) => (Array.isArray(value) ? value.map((n) => Number(n).toFixed(1)).join(', ') : typeof value === 'number' ? String(Math.round(value * 100) / 100) : typeof value === 'boolean' ? (value ? 'да' : 'нет') : String(value ?? ''))
 
 interface Instance {
@@ -61,6 +68,9 @@ export class LogicRuntime {
   private steps = 0
   private signalDepth = 0
   private started = false
+  private lastHour: number | undefined
+  /** Журнал для студии: включается только при запуске из редактора. */
+  trace: LogicTrace | null = null
   readonly errors: { owner: string | null; node?: string; message: string }[] = []
 
   constructor(private readonly host: LogicHost, private readonly random: () => number = Math.random) {}
@@ -110,7 +120,9 @@ export class LogicRuntime {
       this.pending = this.pending.filter((item) => item.time > this.time)
       for (const item of due) item.run()
     }
-    const player = this.host.playerPosition()
+    const player = this.host.playerPosition(), hour = this.host.hour?.()
+    const lastHour = this.lastHour ?? hour
+    this.lastHour = hour
     for (const instance of this.instances) {
       if (instance.failed) continue
       for (const node of instance.graph.nodes) {
@@ -120,6 +132,8 @@ export class LogicRuntime {
           const elapsed = (instance.state.get(node.id) ?? 0) + dt
           instance.state.set(node.id, elapsed >= period ? elapsed % period : elapsed)
           if (elapsed >= period) this.guard(instance, node, () => this.fire(instance, node.id, 'then'))
+        } else if (node.type === 'event.hour') {
+          if (hour !== undefined && lastHour !== undefined && passed(lastHour, hour, Number(nodeValue(node, LOGIC_REGISTRY.get(node.type)!, 'hour')) || 0)) this.guard(instance, node, () => this.fire(instance, node.id, 'then'))
         } else if (node.type === 'event.enter' || node.type === 'event.exit') {
           const center = instance.owner ? this.host.objectPosition(instance.owner) : null
           if (!center) continue
@@ -154,8 +168,9 @@ export class LogicRuntime {
       this.errors.push({ owner: instance.owner, node: node.id, message: error instanceof Error ? error.message : String(error) })
     }
   }
-  private fire(instance: Instance, nodeId: string, pin: string) {
+  private fire(instance: Instance, nodeId: string, pin: string, resumed = false) {
     const stack: Frame[] = []
+    if (!resumed) this.trace?.run(instance.owner, nodeId)
     this.push(instance, stack, nodeId, pin)
     while (stack.length) this.execute(instance, stack.pop()!, stack)
   }
@@ -165,14 +180,16 @@ export class LogicRuntime {
   }
   private later(instance: Instance, node: GraphNode, seconds: number, pin: string) {
     if (this.pending.length > 2000) throw new Error('Слишком много отложенных действий')
-    this.pending.push({ time: this.time + Math.max(0, seconds), order: this.order++, run: () => this.guard(instance, node, () => this.fire(instance, node.id, pin)) })
+    this.pending.push({ time: this.time + Math.max(0, seconds), order: this.order++, run: () => this.guard(instance, node, () => this.fire(instance, node.id, pin, true)) })
   }
 
   private input(instance: Instance, node: GraphNode, pin: string, depth = 0): GraphValue {
     if (depth > 64) throw new Error('Слишком глубокая цепочка значений')
     const link = instance.data.get(`${node.id}:${pin}`)
     if (!link) return nodeValue(node, LOGIC_REGISTRY.get(node.type)!, pin) ?? 0
-    return this.evaluate(instance, instance.nodes.get(link.from)!, link.out, depth + 1)
+    const value = this.evaluate(instance, instance.nodes.get(link.from)!, link.out, depth + 1)
+    this.trace?.value(instance.owner, `${link.from}:${link.out}`, value)
+    return value
   }
   private evaluate(instance: Instance, node: GraphNode, out: string, depth: number): GraphValue {
     const definition = LOGIC_REGISTRY.get(node.type)!
@@ -211,6 +228,7 @@ export class LogicRuntime {
       stack.push({ node, index: index + 1, count: frame.count })
       return next('body')
     }
+    this.trace?.run(instance.owner, node.id)
     const definition = LOGIC_REGISTRY.get(node.type)!
     const get = (pin: string) => this.input(instance, node, pin)
     const n = (pin: string) => Number(get(pin)) || 0
@@ -242,6 +260,7 @@ export class LogicRuntime {
       case 'world.message': host.message(show(get('text')).slice(0, 400)); break
       case 'world.sound': host.sound(String(field('sound'))); break
       case 'world.time': host.setTime(n('hour'), Math.max(0, n('seconds'))); break
+      case 'world.water': host.setWater?.(n('level'), Math.max(0, n('seconds'))); break
       case 'world.quest': host.quest(show(get('quest')), show(get('stage'))); break
       case 'world.score': host.mood(String(field('mood'))); break
       default: throw new Error(`Узел «${definition.label}» не исполняется`)

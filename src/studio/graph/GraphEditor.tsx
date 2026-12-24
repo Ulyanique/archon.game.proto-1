@@ -5,6 +5,7 @@ import { findOutput, validateGraph } from '../../engine/graph/validate'
 import { GEOMETRY_REGISTRY } from '../../engine/geometry-graph/nodes'
 import { LOGIC_REGISTRY } from '../../engine/logic/nodes'
 import { MATERIAL_REGISTRY } from '../../engine/material-graph/nodes'
+import { traceKey, useTrace } from '../play/trace'
 import { graphOf, setGraph } from '../state/commands'
 import { edit, objectById, setStudio, settle, studio, toast, useStudio, type GraphTarget } from '../state/store'
 import { IconButton, TextField } from '../ui/fields'
@@ -27,6 +28,7 @@ export function GraphEditor({ target }: { target: GraphTarget }) {
   const [view, setView] = useState({ x: 40, y: 40, zoom: 0.85 }), [selected, setSelected] = useState<readonly string[]>([]), [wire, setWire] = useState<Wire | null>(null), [search, setSearch] = useState<SearchRequest | null>(null), [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   const issues = useMemo(() => (graph ? validateGraph(graph, registry) : []), [graph, registry])
   const targetKey = `${target.type}:${target.id}`
+  const live = useTrace((state) => (target.type === 'logic' ? state.graphs[traceKey(target.id)] : undefined))
 
   const write = (next: Graph, label: string, key?: string) => setGraph(target, next, label, key ? `${targetKey}:${key}` : undefined)
   const world = (event: { clientX: number; clientY: number }) => { const area = box.current!.getBoundingClientRect(); return { x: (event.clientX - area.left - view.x) / view.zoom, y: (event.clientY - area.top - view.y) / view.zoom } }
@@ -43,14 +45,14 @@ export function GraphEditor({ target }: { target: GraphTarget }) {
   }, [])
 
   const latest = { graph, view, selected, world, write }
-  const live = useRef(latest)
-  live.current = latest
+  const current = useRef(latest)
+  current.current = latest
   const [events] = useState<NodeEvents>(() => ({
     grab: (event, id) => {
       if (event.button !== 0 || (event.target as Element).closest('input,select,textarea,button,.st-num,.st-color')) { if (event.button === 0) event.stopPropagation(); return }
       event.stopPropagation()
       box.current!.focus({ preventScroll: true })
-      const { graph, selected } = live.current, many = event.shiftKey || event.ctrlKey || event.metaKey
+      const { graph, selected } = current.current, many = event.shiftKey || event.ctrlKey || event.metaKey
       const next = many ? (selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]) : selected.includes(id) ? selected : [id]
       setSelected(next)
       drag.current = { kind: 'nodes', x: event.clientX, y: event.clientY, start: new Map(graph!.nodes.filter((node) => next.includes(node.id)).map((node) => [node.id, { x: node.x, y: node.y }])), moved: false }
@@ -59,14 +61,14 @@ export function GraphEditor({ target }: { target: GraphTarget }) {
     pin: (event, id, side, pin) => {
       if (event.button !== 0) return
       event.stopPropagation()
-      const { graph, world, write } = live.current, at = world(event)
+      const { graph, world, write } = current.current, at = world(event)
       const taken = side === 'in' ? graph!.links.find((link) => link.to === id && link.in === pin.id) : undefined
       // Провод снимается с занятого входа и переносится, как в Unreal.
       if (taken && pin.type !== 'exec') { const node = graph!.nodes.find((item) => item.id === taken.from)!, output = findOutput(REGISTRIES[studio().graph!.type].get(node.type), taken.out); write({ ...graph!, links: graph!.links.filter((link) => link !== taken) }, 'Отсоединить'); if (output) setWire({ node: taken.from, side: 'out', pin: output, ...at }) } else setWire({ node: id, side, pin, ...at })
       drag.current = { kind: 'wire' }
       box.current!.setPointerCapture(event.pointerId)
     },
-    value: (id, key, value) => { const { graph, write } = live.current; write(setNodeValue(graph!, id, key, value), 'Параметр узла', `${id}:${key}`) },
+    value: (id, key, value) => { const { graph, write } = current.current; write(setNodeValue(graph!, id, key, value), 'Параметр узла', `${id}:${key}`) },
   }))
   const join = (from: Wire, node: string, side: string, pin: string) => {
     if (!graph || side === from.side) return
@@ -126,10 +128,11 @@ export function GraphEditor({ target }: { target: GraphTarget }) {
         onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setWire(null); setMarquee(null) }} onContextMenu={(event) => event.preventDefault()} onDoubleClick={(event) => { if (event.target === event.currentTarget || (event.target as Element).tagName === 'svg') openSearch(event) }} onKeyDown={key}>
         <div className="st-graph-world" style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})` }}>
           <svg className="st-wires" aria-hidden="true">
-            {graph.links.map((link) => { const a = pinPoint(graph, registry, link.from, 'out', link.out), b = pinPoint(graph, registry, link.to, 'in', link.in), source = graph.nodes.find((node) => node.id === link.from), type = source && findOutput(registry.get(source.type), link.out)?.type; return a && b && <path key={link.id} d={wirePath(a, b)} stroke={PIN_COLORS[type ?? 'any']} strokeWidth={type === 'exec' ? 2.6 : 1.8} onDoubleClick={(event) => { event.stopPropagation(); write({ ...graph, links: graph.links.filter((item) => item !== link) }, 'Удалить связь') }} /> })}
+            {graph.links.map((link) => { const a = pinPoint(graph, registry, link.from, 'out', link.out), b = pinPoint(graph, registry, link.to, 'in', link.in), source = graph.nodes.find((node) => node.id === link.from), type = source && findOutput(registry.get(source.type), link.out)?.type; return a && b && <path key={link.id} d={wirePath(a, b)} stroke={PIN_COLORS[type ?? 'any']} strokeWidth={type === 'exec' ? 2.6 : 1.8} data-ran={type === 'exec' && !!live?.runs[link.from] && !!live.runs[link.to]} onDoubleClick={(event) => { event.stopPropagation(); write({ ...graph, links: graph.links.filter((item) => item !== link) }, 'Удалить связь') }} /> })}
+            {live && graph.links.map((link) => { const value = live.values[`${link.from}:${link.out}`], a = pinPoint(graph, registry, link.from, 'out', link.out), b = pinPoint(graph, registry, link.to, 'in', link.in); return value !== undefined && a && b && <text key={link.id} x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 5} textAnchor="middle">{value}</text> })}
             {wire && from && <path d={wire.side === 'out' ? wirePath(from, wire) : wirePath(wire, from)} stroke={PIN_COLORS[wire.pin.type]} strokeWidth={2} strokeDasharray="5 4" />}
           </svg>
-          {graph.nodes.map((node) => <NodeView key={node.id} node={node} definition={registry.get(node.type)} selected={selected.includes(node.id)} connected={(connected.get(node.id) ?? []).join('|')} issue={issues.find((issue) => issue.node === node.id)?.message} objects={objects} events={events} />)}
+          {graph.nodes.map((node) => <NodeView key={node.id} node={node} definition={registry.get(node.type)} selected={selected.includes(node.id)} connected={(connected.get(node.id) ?? []).join('|')} issue={live?.errors[node.id] ?? issues.find((issue) => issue.node === node.id)?.message} runs={live?.runs[node.id]} objects={objects} events={events} />)}
           {marquee && <div className="st-marquee" style={{ display: 'block', left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
         </div>
         {target.type === 'material' && <div className="st-graph-preview"><Thumb preview={{ graph }} live /></div>}

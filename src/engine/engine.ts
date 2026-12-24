@@ -31,6 +31,7 @@ import { EngineTutorial } from './engine-methods/tutorial'
 import { EngineUnlock } from './engine-methods/unlock'
 import { EngineUpdateDust } from './engine-methods/update-dust'
 import { EngineUpdateLights } from './engine-methods/update-lights'
+import { EngineWarmMaterials, EngineWarmWorld } from './engine-methods/warmup'
 import { EngineUseAction } from './engine-methods/use-action'
 import { EngineWeaponInput } from './engine-methods/weapon-input'
 export { QUALITY } from './engine-config'
@@ -48,6 +49,7 @@ import { despawnChunk } from './interact'
 import { X } from './ctx'
 import { type TabId } from '../game/store'
 import { WorldEvents } from './events'
+import { PerfMonitor } from './perf/monitor'
 import { WorldRenderPipeline } from './render-pipeline'
 import { TitleBackdrop } from './titlebg'
 import { World } from './world'
@@ -66,11 +68,14 @@ export class Engine {
   private editorLevelCleanup: (() => void) | null = null
   private editorLevelTriggers: EditorLevelTrigger[] = []
   last = 0
+  lastFrame = 0
   acc = 0
   lamps: THREE.PointLight[] = []
   flash!: THREE.SpotLight
   dust!: THREE.Points
   lightT = 0
+  /** Доля пула света для помещений: в здании весь, на улице половина. */
+  lightShare = 1
   hudT = 0
   saveT = 0
   gameRecoverySaveT = 0
@@ -78,6 +83,11 @@ export class Engine {
   fpsAcc = 0
   fpsN = 0
   readonly adaptiveQuality = new AdaptiveQuality()
+  readonly perf = new PerfMonitor()
+  /** Идёт сборка шейдеров нового места: мир не рисуется и не шагает, чтобы первый кадр был уже гладким. */
+  warming = false
+  warmTicket = 0
+  warmed: Promise<void> = Promise.resolve()
   cur: { act: () => void; prompt: string | null } | null = null
   fireQueued = 0
   introRemaining = 0
@@ -106,6 +116,13 @@ export class Engine {
   }
   stopTitleBackdrop() {
     return EngineStopTitleBackdrop.call(this)
+  }
+
+  warmMaterials() {
+    return EngineWarmMaterials.call(this)
+  }
+  warmWorld() {
+    EngineWarmWorld.call(this)
   }
 
   applyQuality() {
@@ -166,6 +183,7 @@ export class Engine {
     this.sceneRuntime = runtime
     this.restartScene = () => this.startScene(document, loadModel)
     this.newGame(standardCharacter())
+    await this.warmed
   }
 
   clearEditorLevelScene() {

@@ -1,8 +1,10 @@
-import { engine } from '../../engine/engine'
+import { usePerf } from '../../engine/perf/store'
 import { QUESTS } from '../../game/story'
 import { Minimap } from './minimap'
+import { PerfLine } from './perf-line'
 import type { HudViewState } from './useHudState'
 export function Objectives({ ctx }: { ctx: HudViewState }) {
+  const measuring = usePerf((s) => s.progress !== null)
   const { settings, nearEvent, fps, quest, threat } = ctx
   return (
     <>
@@ -16,11 +18,7 @@ export function Objectives({ ctx }: { ctx: HudViewState }) {
             <div className="text-[11px] text-stone-200">{nearEvent.name}</div>
           </div>
         )}
-        {settings.showFps && (
-          <div className="text-[10px] text-stone-500">
-            {fps} FPS · {engine.gl2 ? 'WebGL2' : 'WebGL1'}
-          </div>
-        )}
+        {(settings.showFps || measuring) && <PerfLine fps={fps} />}
         {settings.showMarkers &&
           quest.slice(0, 3).map(([id, q]) => (
             <div key={id} className="panel px-2 py-1 w-full text-right">

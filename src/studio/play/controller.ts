@@ -1,5 +1,6 @@
 import { PLAY_CHANNEL, type PlayMessage, type PlayReport } from '../../project/play-protocol'
 import { sceneProblem } from '../../engine/scene/validate'
+import { applyTrace, clearTrace } from './trace'
 import { setStudio, studio, toast, useStudio } from '../state/store'
 
 /** Игра живёт в отдельном кадре и остаётся загруженной: второй запуск почти мгновенный. */
@@ -19,6 +20,7 @@ export async function play() {
   const problem = sceneProblem(document)
   if (problem) return toast(`Сцену нельзя запустить: ${problem}`, 'error')
   warmGame()
+  clearTrace()
   setStudio({ play: 'loading' })
   if (ready) send({ type: 'play', document })
   else pending = true
@@ -34,7 +36,8 @@ export function connectGame(): () => void {
       setStudio({ play: 'playing' })
       frame.focus()
       for (const [, error] of report.stats.errors) toast(error, 'error')
-    } else if (report.type === 'stopped') { setStudio({ play: 'idle' }); window.focus() } else { setStudio({ play: 'idle' }); toast(`Игра не запустилась: ${report.error}`, 'error') }
+    } else if (report.type === 'trace') applyTrace(report)
+    else if (report.type === 'stopped') { setStudio({ play: 'idle' }); window.focus() } else { setStudio({ play: 'idle' }); toast(`Игра не запустилась: ${report.error}`, 'error') }
   }
   window.addEventListener('message', listen)
   return () => window.removeEventListener('message', listen)

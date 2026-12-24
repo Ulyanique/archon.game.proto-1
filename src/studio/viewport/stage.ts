@@ -7,6 +7,7 @@ import { collectLamps } from '../../engine/scene/lamps'
 import { LightPool } from '../../engine/scene/light-pool'
 import type { SceneDocument } from '../../engine/scene/types'
 import { SceneView } from '../../engine/scene/view'
+import { SceneWaterView } from '../../engine/water/scene-water'
 import { Atmosphere } from '../../engine/world/atmosphere'
 import { loadModelAsset } from '../../project/models'
 import { loadActorModel } from '../library/actors'
@@ -29,6 +30,7 @@ export class Stage {
   private readonly atmosphere: Atmosphere
   private readonly pipeline: WorldRenderPipeline
   private lights: LightPool | null = null
+  private water: SceneWaterView | null = null
   private document: SceneDocument | null = null
   private dirty = true
   private frame = 0
@@ -43,7 +45,7 @@ export class Stage {
   paused = false
   onRendered: (info: { triangles: number; calls: number }) => void = () => {}
 
-  constructor(readonly canvas: HTMLCanvasElement, quality: StageQuality) {
+  constructor(readonly canvas: HTMLCanvasElement, private readonly quality: StageQuality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' })
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.shadowMap.enabled = true
@@ -72,6 +74,7 @@ export class Stage {
     this.document = document
     this.view.sync(document)
     if (previous?.objects !== document.objects) this.refreshLights()
+    if (previous?.look.water !== document.look.water) this.refreshWater(document)
     this.invalidate()
   }
   /** Пул пересоздаётся только при смене числа источников: перетаскивание лампы не перекомпилирует шейдеры. */
@@ -81,6 +84,12 @@ export class Stage {
     this.lights?.dispose()
     this.lights = next
     this.invalidate()
+  }
+  private refreshWater(document: SceneDocument) {
+    const { water } = document.look
+    if (!water) { this.water?.dispose(); this.water = null; return }
+    if (this.water) this.water.set(water)
+    else this.water = new SceneWaterView(this.scene, water, this.quality)
   }
   invalidate = () => { this.dirty = true }
 
@@ -109,6 +118,7 @@ export class Stage {
       this.atmosphere.storm = look.storm
       this.atmosphere.update(this.camera.position, look.time, 0, dt)
       applyLook(this.atmosphere, look, this.renderer)
+      this.water?.still(this.camera.position, this.atmosphere)
     }
     this.lights?.update(1, this.camera.position)
     this.grid.position.set(Math.round(this.camera.position.x), 0, Math.round(this.camera.position.z))
@@ -127,6 +137,7 @@ export class Stage {
     cancelAnimationFrame(this.frame)
     this.resizer.disconnect()
     this.lights?.dispose()
+    this.water?.dispose()
     this.view.dispose()
     this.baker.dispose()
     this.pipeline.dispose()

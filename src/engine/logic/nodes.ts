@@ -18,6 +18,7 @@ export const LOGIC_NODES: readonly NodeDef[] = [
   event('event.exit', 'Игрок вышел из зоны', [], [{ id: 'radius', label: 'Радиус, м', kind: 'number', value: 2.5, min: 0.2, max: 200, step: 0.1 }]),
   event('event.use', 'Игрок нажал E', [], [{ id: 'prompt', label: 'Подсказка', kind: 'text', value: 'Использовать' }]),
   event('event.timer', 'Таймер', [], [{ id: 'seconds', label: 'Период, с', kind: 'number', value: 2, min: 0.02, max: 3600, step: 0.1 }]),
+  event('event.hour', 'Наступил час', [], [{ id: 'hour', label: 'Час', kind: 'number', value: 18, min: 0, max: 24, step: 0.25 }], 'Срабатывает каждый раз, когда часы уровня проходят это время'),
   event('event.custom', 'Сигнал', [], [{ id: 'name', label: 'Имя сигнала', kind: 'text', value: 'signal' }], 'Срабатывает, когда любой граф уровня посылает сигнал с этим именем'),
 
   { type: 'flow.branch', label: 'Если', category: 'Поток', keywords: 'branch условие if', inputs: [run, flag('condition', 'Условие', true)], outputs: [{ id: 'true', label: 'Да', type: 'exec' }, { id: 'false', label: 'Нет', type: 'exec' }] },
@@ -63,6 +64,7 @@ export const LOGIC_NODES: readonly NodeDef[] = [
   action('world.message', 'Сообщение', 'Мир', [text('text', 'Текст', 'Событие')], { keywords: 'print текст hud' }),
   action('world.sound', 'Звук события', 'Мир', [], { fields: [{ id: 'sound', label: 'Звук', kind: 'select', value: 'click', options: [['click', 'Щелчок'], ['door', 'Дверь'], ['ok', 'Подтверждение'], ['bad', 'Отказ'], ['alarm', 'Тревога'], ['term', 'Терминал'], ['pickup', 'Подбор'], ['craft', 'Инструмент']] }] }),
   action('world.time', 'Время суток', 'Мир', [num('hour', 'Час', 18), num('seconds', 'За, с', 4)], { keywords: 'день ночь' }),
+  action('world.water', 'Уровень воды', 'Мир', [num('level', 'Уровень, м', 0), num('seconds', 'За, с', 6)], { keywords: 'затопление прилив море', hint: 'Поднимает или опускает воду сцены' }),
   action('world.quest', 'Стадия задания', 'Мир', [text('quest', 'Задание', ''), text('stage', 'Стадия', '')]),
   action('world.score', 'Настроение музыки', 'Мир', [], { fields: [{ id: 'mood', label: 'Настроение', kind: 'select', value: 'wasteland', options: [['wasteland', 'Пустошь'], ['shelter', 'Убежище'], ['ruins', 'Руины'], ['threat', 'Тревога']] }] }),
 ]

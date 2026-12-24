@@ -12,9 +12,7 @@ export function EngineApplyQuality(this: Engine): void {
   X.world.setQuality(q.view, sh)
   X.world.physR = q.phys
   this.maxLights = q.lights
-  this.lamps.forEach((l, i) => {
-    l.visible = i < q.lights
-  })
+  X.lightBudget?.setActive(q.lights)
   X.camera.fov = G().settings.fov
   this.worldPipeline?.configure(G().settings.quality)
   this.resize()

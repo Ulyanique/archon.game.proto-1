@@ -1,6 +1,7 @@
 import { engine } from '../engine/engine'
 import { sceneProblem } from '../engine/scene/validate'
 import type { SceneDocument } from '../engine/scene/types'
+import { LogicTrace } from '../engine/logic/trace'
 import { useGame } from '../game/store'
 import { loadModelAsset } from './models'
 import { PLAY_CHANNEL, type PlayMessage, type PlayReport } from './play-protocol'
@@ -29,10 +30,25 @@ export function connectStudioPlay(): () => void {
         const started = performance.now()
         await startScene(message.document)
         playing = true
+        follow()
         report({ type: 'started', ms: Math.round(performance.now() - started), stats: engine.sceneRuntime!.stats() })
         engine.lock()
       } catch (error) { report({ type: 'failed', error: error instanceof Error ? error.message : String(error) }) }
     })
+  }
+  /** Восемь посылок в секунду: глазу хватает, игре не мешает. */
+  const follow = () => {
+    const { sceneRuntime } = engine
+    if (!sceneRuntime) return
+    const { logic } = sceneRuntime
+    logic.trace = new LogicTrace()
+    let sent = 0
+    const timer = setInterval(() => {
+      if (engine.sceneRuntime !== sceneRuntime) return clearInterval(timer)
+      const graphs = logic.trace!.take(), errors = logic.errors.slice(sent)
+      sent = logic.errors.length
+      if (graphs.length || errors.length) report({ type: 'trace', graphs, errors })
+    }, 125)
   }
   const stop = () => { if (!playing) return; playing = false; report({ type: 'stopped' }) }
   const onKey = (event: KeyboardEvent) => { if (event.code === 'F8') { event.preventDefault(); if (engine.sceneRuntime) engine.quitToTitle() } }

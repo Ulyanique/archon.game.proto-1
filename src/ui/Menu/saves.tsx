@@ -3,6 +3,7 @@ import { engine } from '../../engine/engine'
 import { deleteSave, listSaves, type SaveMeta } from '../../engine/saves'
 import { useGame } from '../../game/store'
 import { Title } from '../kit'
+import { runWithLoadingTransition } from '../loading-transition'
 
 export function SavesPane({ pause }: { pause?: boolean }) {
   const [saves, setSaves] = useState<SaveMeta[]>([])
@@ -23,7 +24,7 @@ export function SavesPane({ pause }: { pause?: boolean }) {
             <div className="text-sm text-amber-200">Выход из стартового бункера</div>
             <div className="text-xs text-stone-400 mt-1">Перейти на поверхность к южным воротам Приёмной-9. Персонаж и инвентарь сохранятся.</div>
           </div>
-          <button className="btn good" onClick={() => engine.exitBunkerToSurface()}>
+          <button className="btn good" onClick={() => void runWithLoadingTransition('Выход на поверхность', () => { engine.exitBunkerToSurface(); return engine.warmed })}>
             Выйти на поверхность
           </button>
         </div>

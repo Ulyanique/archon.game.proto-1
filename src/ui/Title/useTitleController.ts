@@ -27,9 +27,10 @@ function startNewGame(startScene: string | null) {
   }).catch((error) => console.error('Не удалось начать новую игру', error))
 }
 function startStandardGame() {
-  void runWithLoadingTransition('Создание нового мира', () => {
+  void runWithLoadingTransition('Создание нового мира', async () => {
     engine.newGame(standardCharacter())
     engine.lock()
+    await engine.warmed
   }).catch((error) => console.error('Не удалось начать новую игру', error))
 }
 function loadSave(slot: string) {
@@ -39,6 +40,7 @@ function loadBunkerSaveToSurface(slot: string) {
   void runWithLoadingTransition('Выход на поверхность', async () => {
     const loaded = await engine.loadGame(slot)
     if (loaded && useGame.getState().flags.bunker_mode === true) engine.exitBunkerToSurface()
+    await engine.warmed
   }).catch((error) => console.error('Не удалось выйти из бункера', error))
 }
 

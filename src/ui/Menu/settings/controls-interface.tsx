@@ -49,7 +49,7 @@ export function ControlsInterface({ ctx }: { ctx: SettingsControllerState }) {
       <Toggle label="Компас" value={st.showCompass} onChange={(v) => upd({ showCompass: v })} />
       <Toggle label="Маркеры заданий" value={st.showMarkers} onChange={(v) => upd({ showMarkers: v })} />
       <Toggle label="Индикатор угроз" value={st.showThreat} onChange={(v) => upd({ showThreat: v })} />
-      <Toggle label="Показать FPS" value={st.showFps} onChange={(v) => upd({ showFps: v })} />
+      <Toggle label="Показать FPS и время кадра" value={st.showFps} onChange={(v) => upd({ showFps: v })} />
       <Toggle label="Автосохранение" value={st.autosave} onChange={(v) => upd({ autosave: v })} />
       <Toggle label="Касса торговцев" value={st.traderCash} onChange={(v) => upd({ traderCash: v })} />
       <div className="text-[11px] text-stone-500">

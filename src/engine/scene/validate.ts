@@ -62,6 +62,8 @@ export function sceneProblem(value: unknown): string | null {
   if (!Array.isArray(value.assets) || !value.assets.every((item) => record(item) && typeof item.id === 'string' && ID.test(item.id) && text(item.name))) return 'повреждён список моделей'
   const look = value.look
   if (!record(look) || !num(look.time, 0, 24) || !num(look.timeSpeed, 0, 240) || !['exposure', 'sun', 'ambient', 'fog', 'sky', 'storm', 'dust'].every((key) => num(look[key], 0, 20)) || !['sunColor', 'ambientColor', 'fogColor', 'skyColor'].every((key) => COLOR.test(String(look[key])))) return 'неверные настройки мира'
+  const water = look.water
+  if (water !== undefined && !(record(water) && num(water.level, -500, 500) && num(water.waves, 0, 1) && num(water.clarity, 0.2, 60) && COLOR.test(String(water.shallow)) && COLOR.test(String(water.deep)))) return 'неверные настройки воды'
   const sound = value.sound
   if (!record(sound) || !MOODS.has(sound.mood as string) || !['music', 'wind', 'room'].every((key) => num(sound[key], 0, 2))) return 'неверные настройки звука'
   return isGraphShape(value.logic) ? null : 'повреждён граф логики уровня'

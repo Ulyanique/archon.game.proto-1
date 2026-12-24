@@ -7,6 +7,7 @@ import { compileMaterialGraph } from '../src/engine/material-graph/compile'
 import { MATERIAL_NODES, MATERIAL_REGISTRY } from '../src/engine/material-graph/nodes'
 import { buildGraph, defaultMaterialGraph, MATERIAL_PRESETS } from '../src/engine/material-graph/presets'
 import { LOGIC_NODES, LOGIC_REGISTRY } from '../src/engine/logic/nodes'
+import { LogicTrace } from '../src/engine/logic/trace'
 import { LogicRuntime, defaultLogicGraph, type LogicHost } from '../src/engine/logic/vm'
 import { isClosed, signedVolume } from '../src/engine/mesh/operations'
 import type { Graph, GraphVec3, NodeDef } from '../src/engine/graph/types'
@@ -128,3 +129,39 @@ assert.deepEqual([...LogicRuntime.movedObjects(buildGraph({ e: ['event.start', 0
 assert.ok(hasGraphErrors(validateGraph({ version: 1, nodes: [{ id: 'z', type: 'нет', x: 0, y: 0 }], links: [] }, LOGIC_REGISTRY)))
 assert.ok(GEOMETRY_REGISTRY.size + MATERIAL_REGISTRY.size + LOGIC_REGISTRY.size > 80)
 console.log(`STUDIO GRAPHS OK: ${GEOMETRY_REGISTRY.size} узлов геометрии, ${MATERIAL_REGISTRY.size} материалов, ${LOGIC_REGISTRY.size} логики, ${MATERIAL_PRESETS.length} пресетов`)
+
+// Журнал исполнения для студии: сколько раз сработал узел и что шло по проводу.
+{
+  const water: [number, number][] = []
+  const traced = new LogicRuntime({ ...host, setWater: (level, seconds) => { water.push([level, seconds]) } })
+  traced.add({ version: 1, nodes: [
+    { id: 'start', type: 'event.start', x: 0, y: 0 }, { id: 'wait', type: 'flow.delay', x: 1, y: 0, values: { seconds: 0.5 } },
+    { id: 'sum', type: 'math.op', x: 1, y: 1, values: { a: 2, b: 3 } }, { id: 'rise', type: 'world.water', x: 2, y: 0, values: { seconds: 4 } },
+  ], links: [{ id: 'a', from: 'start', out: 'then', to: 'wait', in: 'run' }, { id: 'b', from: 'wait', out: 'then', to: 'rise', in: 'run' }, { id: 'c', from: 'sum', out: 'value', to: 'rise', in: 'level' }] }, 'gate')
+  traced.trace = new LogicTrace()
+  step(traced, 0.2)
+  assert.deepEqual(traced.trace.take(), [{ owner: 'gate', nodes: [['start', 1], ['wait', 1]], values: [] }])
+  step(traced, 0.6)
+  assert.deepEqual(traced.trace.take(), [{ owner: 'gate', nodes: [['rise', 1]], values: [['sum:value', '5']] }], 'пауза не считается сработавшей второй раз')
+  assert.deepEqual(water, [[5, 4]])
+  assert.deepEqual(traced.trace.take(), [], 'посылка не растёт со временем')
+}
+
+// Событие по часам: через полночь, один раз за круг, перевод стрелок не считается.
+{
+  let hour = 23
+  const rung: string[] = []
+  const clock = new LogicRuntime({ ...host, hour: () => hour, message: (text) => { rung.push(text) } })
+  clock.add({ version: 1, nodes: [
+    { id: 'at', type: 'event.hour', x: 0, y: 0, values: { hour: 0.5 } }, { id: 'say', type: 'world.message', x: 1, y: 0, values: { text: 'бой' } },
+  ], links: [{ id: 'a', from: 'at', out: 'then', to: 'say', in: 'run' }] }, 'gate')
+  const to = (next: number) => { hour = next; clock.update(0.016) }
+  to(23); to(23.9); assert.equal(rung.length, 0)
+  to(0.4); assert.equal(rung.length, 0); to(0.5); assert.equal(rung.length, 1, 'час наступил после полуночи')
+  to(0.6); to(0.6); assert.equal(rung.length, 1, 'повтора нет')
+  to(20); assert.equal(rung.length, 1, 'скачок больше полусуток — перевод стрелок')
+  to(6); assert.equal(rung.length, 2, 'ночь прошла через отметку')
+  to(0.2); assert.equal(rung.length, 2, 'стрелки назад')
+  to(0.7); assert.equal(rung.length, 3)
+  assert.deepEqual(clock.errors, [])
+}

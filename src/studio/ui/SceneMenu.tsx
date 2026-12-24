@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SCENE_TEMPLATES } from '../../engine/scene/create'
 import { deleteScene, duplicateScene, importSceneFile, newScene, openScene, revertScene } from '../state/session'
 import { edit, studio, useStudio } from '../state/store'
+import { ExampleGallery } from './ExampleGallery'
 import { TextField, IconButton } from './fields'
 import { Icon } from './icons'
 
@@ -33,6 +34,8 @@ export function SceneMenu() {
         <small>Новая сцена</small>
         <input className="st-text" value={name} placeholder="Название" aria-label="Название новой сцены" onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation(); if (event.key === 'Enter') run(() => newScene(name || 'Новая сцена', 'empty')) }} />
         <div className="st-templates">{SCENE_TEMPLATES.map((item) => <button key={item.id} type="button" onClick={() => run(() => newScene(name || item.name, item.id))}><b>{item.name}</b><span>{item.hint}</span></button>)}</div>
+        <small>Примеры</small>
+        <ExampleGallery onOpen={(id, title) => run(() => newScene(name || title, `example:${id}`))} />
         <small>Файл</small>
         <div className="st-buttons"><button type="button" onClick={() => run(duplicateScene)}>Сохранить как копию</button><button type="button" onClick={() => run(revertScene)}>Вернуть сохранённую</button><button type="button" onClick={() => run(download)}>Скачать</button><button type="button" onClick={() => file.current?.click()}>Открыть файл</button><a href="../tools/level-editor.html">Старый редактор бункера</a></div>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) run(() => importSceneFile(picked)) }} />

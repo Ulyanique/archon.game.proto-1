@@ -1,25 +1,15 @@
-import type { Graph, GraphValue } from '../../graph/types'
 import { buildGraph } from '../../material-graph/presets'
 import { fbm3 } from '../../mesh/noise'
 import { subdivide } from '../../mesh/operations'
 import { mergeMeshes, type Point, type PolyMesh } from '../../mesh/poly-mesh'
 import { boxMesh, cylinderMesh } from '../../mesh/primitives'
-import { addToScene, baseObject, emptyScene, presetMaterial, terrainHeight, terrainMesh } from '../factory'
-import type { ActorShape, LightShape, SceneDocument, SceneObject, SoundShape, Vec3, WallOpening } from '../types'
+import { emptyScene, presetMaterial, terrainHeight, terrainMesh } from '../factory'
+import type { SceneDocument, Vec3, WallOpening } from '../types'
+import { logic, sceneBuilder, translate } from './builder'
 
 const HEIGHT = 9, FLAT = 22
 const place = (x: number, z: number, y = 0): Vec3 => [x, terrainHeight(x, z, HEIGHT, FLAT) + y, z]
 
-type Step = readonly [type: string, x: number, y: number, values?: Record<string, GraphValue>]
-/** Граф логики: узлы по именам и провода «узел.выход > узел.вход». Для исполнения имена пинов можно опустить. */
-function logic(nodes: Record<string, Step>, wires: readonly string[]): Graph {
-  return {
-    version: 1,
-    nodes: Object.entries(nodes).map(([id, [type, x, y, values]]) => ({ id, type, x: 40 + x * 270, y: 40 + y * 170, ...(values ? { values } : {}) })),
-    links: wires.map((wire, index) => { const [[from, out = 'then'], [to, input = 'run']] = wire.split('>').map((side) => side.trim().split('.')); return { id: `l${index + 1}`, from, out, to, in: input } }),
-  }
-}
-const translate = (mesh: PolyMesh, by: Point): PolyMesh => ({ ...mesh, v: mesh.v.map((point) => [point[0] + by[0], point[1] + by[1], point[2] + by[2]]) })
 const rounded = (mesh: PolyMesh): PolyMesh => ({ ...mesh, v: mesh.v.map((point) => point.map((value) => Math.round(value * 1e3) / 1e3 || 0) as Point) })
 
 function boulder(): PolyMesh {
@@ -41,14 +31,8 @@ export function outpostScene(id: string, name: string): SceneDocument {
     out: ['output.surface', 2, 0, { color: '#1a1412', roughness: 0.95, height: ['heat', 'value'], emission: ['tone', 'color'], power: 5, tile: 0.8, depth: 3 }],
   }) })
 
-  const meshes: Record<string, PolyMesh> = {}
-  const put = (key: string, title: string, position: Vec3, extra: Partial<SceneObject> = {}) => addToScene(scene, { ...baseObject(key, title, 'group', position), ...extra })
-  /** Одинаковые предметы делят одну сетку: в игре они рисуются одним вызовом. */
-  const solid = (key: string, title: string, mesh: string, build: () => PolyMesh, position: Vec3, slot: string, extra: Partial<SceneObject> = {}) => { meshes[mesh] ??= build(); put(key, title, position, { kind: 'mesh', mesh, slots: [slot], body: 'static', ...extra }) }
-  const light = (key: string, title: string, position: Vec3, shape: Partial<LightShape>, extra: Partial<SceneObject> = {}) => put(key, title, position, { kind: 'light', light: { type: 'point', color: '#ffcf96', intensity: 12, range: 12, angle: 60, shadow: true, flicker: 0, ...shape }, ...extra })
-  const sound = (key: string, title: string, position: Vec3, shape: Pick<SoundShape, 'type' | 'volume' | 'radius'>, parent?: string) => put(key, title, position, { kind: 'sound', sound: { ...shape, enabled: true }, ...(parent ? { parent } : {}) })
-  const actor = (key: string, title: string, position: Vec3, shape: ActorShape, yaw = 0) => put(key, title, position, { kind: 'actor', actor: shape, rotation: [0, yaw, 0] })
-  const wall = (key: string, title: string, position: Vec3, yaw: number, length: number, openings: Omit<WallOpening, 'id'>[] = [], slot = 'plaster', height = 2.8, parent: string | null = 'house') => put(key, title, position, { kind: 'wall', rotation: [0, yaw, 0], wall: { length, height, thickness: 0.2, openings: openings.map((item, index) => ({ ...item, id: `opening-${index + 1}` })) }, slots: [slot, 'painted-metal', 'glass'], body: 'static', ...(parent ? { parent } : {}) })
+  const { put, solid, light, sound, actor, wall: anyWall, finish } = sceneBuilder(scene)
+  const wall = (key: string, title: string, position: Vec3, yaw: number, length: number, openings: Omit<WallOpening, 'id'>[] = [], slot = 'plaster', height = 2.8, parent: string | null = 'house') => anyWall(key, title, position, yaw, length, openings, slot, height, parent)
 
   put('spawn', 'Старт игрока', [3, 0, 14], { kind: 'spawn', rotation: [0, 14, 0] })
   solid('terrain', 'Рельеф', 'terrain', () => terrainMesh(180, 72, HEIGHT, FLAT), [0, 0, 0], 'sand')
@@ -118,6 +102,5 @@ export function outpostScene(id: string, name: string): SceneDocument {
     ['enter > threat', 'threat > once', 'once > warn', 'leave > calm'],
   ) })
   scene.logic = logic({ start: ['event.start', 0, 0], hint: ['world.message', 1, 0, { text: 'Застава. Дверь, лифт и рубильник генератора открываются клавишей действия' }] }, ['start > hint'])
-  scene.meshes = meshes
-  return scene
+  return finish()
 }

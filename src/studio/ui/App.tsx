@@ -23,13 +23,12 @@ export function App() {
   const { panel, library, graph, play, toasts, ready } = useStudio(useShallow((state) => ({ panel: state.panel, library: state.library, graph: state.graph, play: state.play, toasts: state.toasts, ready: !!state.document })))
   useEffect(() => { let stop: (() => void) | null = null, closed = false; void startSession().then((clean) => { if (closed) clean(); else stop = clean }); return () => { closed = true; stop?.() } }, [])
   return (
-    <div className="st-app" data-playing={play === 'playing'}>
+    <div className="st-app" data-playing={play === 'playing'} data-trace={graph?.type === 'logic'}>
       <TopBar />
       <Outliner />
       <main className="st-center">
-        <div className="st-stage"><Viewport />{panel === 'menu' ? <MenuPreview /> : <Toolbar />}{!ready && <div className="st-fatal"><p>Открываю проект…</p></div>}</div>
+        <div className="st-stage"><Viewport />{panel === 'menu' ? <MenuPreview /> : <Toolbar />}{!ready && <div className="st-fatal"><p>Открываю проект…</p></div>}<GameFrame /></div>
         {graph ? <Drawer><GraphEditor target={graph} /></Drawer> : library ? <Drawer><Library /></Drawer> : null}
-        <GameFrame />
       </main>
       <aside className="st-panel" aria-label="Свойства">{ready && (panel === 'object' ? <ObjectPanel /> : panel === 'world' ? <WorldPanel /> : <MenuPanel />)}</aside>
       <Palette /><Help />

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Actor } from '../actors'
 import type { Physics } from '../physics'
 import type { Atmosphere, MegaManager, World } from '../world'
+import type { LightBudget } from '../world/light-budget'
 
 export interface Prop {
   id: string
@@ -101,6 +102,8 @@ export interface PlayerState {
 }
 
 export interface Ctx {
+  /** Пул светильников помещений. Нет в тестах без рендера. */
+  lightBudget?: LightBudget
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   renderer: THREE.WebGLRenderer

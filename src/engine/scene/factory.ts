@@ -1,9 +1,10 @@
 import { planeMesh } from '../mesh/primitives'
 import type { PolyMesh } from '../mesh/poly-mesh'
 import { MATERIAL_PRESETS } from '../material-graph/presets'
-import type { SceneDocument, SceneLook, SceneMaterial, SceneObject, SceneSound, Vec3 } from './types'
+import type { SceneDocument, SceneLook, SceneMaterial, SceneObject, SceneSound, SceneWater, Vec3 } from './types'
 
 export const DEFAULT_LOOK: SceneLook = { time: 16.4, timeSpeed: 0, exposure: 1.1, sun: 1, sunColor: '#ffffff', ambient: 1, ambientColor: '#ffffff', fog: 1, fogColor: '#ffffff', sky: 1, skyColor: '#ffffff', storm: 0.1, dust: 0.5 }
+export const DEFAULT_WATER: SceneWater = { level: -0.6, waves: 0.15, shallow: '#4f8a7c', deep: '#0d3440', clarity: 4 }
 export const DEFAULT_SOUND: SceneSound = { mood: 'wasteland', music: 0.7, wind: 0.6, room: 0.3 }
 
 export const presetMaterial = (id: string): SceneMaterial => {

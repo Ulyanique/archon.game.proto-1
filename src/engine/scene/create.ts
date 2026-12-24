@@ -1,11 +1,14 @@
 import { boxMesh } from '../mesh/primitives'
 import { addToScene, baseObject, emptyScene, presetMaterial, terrainMesh } from './factory'
+import { SCENE_EXAMPLES } from './templates/examples'
 import { outpostScene } from './templates/outpost'
 import type { SceneDocument, SceneObject, Vec3 } from './types'
 
-export { baseObject, DEFAULT_LOOK, DEFAULT_SOUND, emptyScene, presetMaterial, sceneIds, terrainMesh, uniqueId } from './factory'
+export { baseObject, DEFAULT_LOOK, DEFAULT_SOUND, DEFAULT_WATER, emptyScene, presetMaterial, sceneIds, terrainMesh, uniqueId } from './factory'
 
-export type SceneTemplate = 'empty' | 'terrain' | 'room' | 'outpost'
+export { SCENE_EXAMPLES, type SceneExample } from './templates/examples'
+/** Заготовка или идентификатор примера `example:<id>`. */
+export type SceneTemplate = 'empty' | 'terrain' | 'room' | 'outpost' | `example:${string}`
 export const SCENE_TEMPLATES: readonly { id: SceneTemplate; name: string; hint: string }[] = [
   { id: 'empty', name: 'Пустая площадка', hint: 'Пол 40 × 40 м, солнце и точка старта' },
   { id: 'terrain', name: 'Открытая местность', hint: 'Холмы 160 × 160 м из песка и камня' },
@@ -14,6 +17,11 @@ export const SCENE_TEMPLATES: readonly { id: SceneTemplate; name: string; hint: 
 ]
 export function createScene(id: string, name: string, template: SceneTemplate = 'empty'): SceneDocument {
   if (template === 'outpost') return outpostScene(id, name)
+  if (template.startsWith('example:')) {
+    const example = SCENE_EXAMPLES.find((item) => `example:${item.id}` === template)
+    if (!example) throw new Error(`Нет примера «${template.slice(8)}»`)
+    return example.build(id, name)
+  }
   const document = emptyScene(id, name)
   addToScene(document, { ...baseObject('spawn', 'Старт игрока', 'spawn', [0, 0, template === 'room' ? 1.6 : 6]) })
   if (template === 'empty') {

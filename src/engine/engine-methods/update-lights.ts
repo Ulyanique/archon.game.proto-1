@@ -5,7 +5,6 @@ import { updateMineLampMaterial } from '../subsurface/materials'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
-import { MAX_LIGHTS } from '../engine-config'
 import { lampColor, lampEnabled, lampIntensity, lampMats, lampPriority } from '../world'
 export function EngineUpdateLights(this: Engine, dt: number): void {
   const s = G()
@@ -27,13 +26,17 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     // Приоритет локального рабочего света. Полной окклюзии у пула нет:
     // расстояние и признак помещения лишь снижают влияние внешних фонарей.
     const indoor = this.isIndoor()
+    this.lightShare = indoor ? 1 : 0.5
     const near = lamps.map((l) => ({ ...l, score: lampPriority(l, indoor) })).sort((a, b) => a.score - b.score)
-    this.assigned = near.filter((l) => lampEnabled(l, power, circuits)).slice(0, this.maxLights)
+    this.assigned = near.filter((l) => lampEnabled(l, power, circuits))
   }
-  for (let i = 0; i < MAX_LIGHTS; i++) {
+  X.lightBudget?.update(dt, X.camera.position, this.lightShare)
+  let next = 0
+  for (let i = 0; i < this.lamps.length; i++) {
+    if (X.lightBudget?.holds(i)) continue
     const L = this.lamps[i]
-    const a = this.assigned[i]
-    if (!a || i >= this.maxLights) {
+    const a = i < this.maxLights ? this.assigned[next++] : undefined
+    if (!a) {
       L.intensity += (0 - L.intensity) * Math.min(1, dt * 10)
       continue
     }

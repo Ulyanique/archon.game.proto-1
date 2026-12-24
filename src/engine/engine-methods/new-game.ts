@@ -73,4 +73,5 @@ export function EngineNewGame(this: Engine, ch: Character): void {
     this.introRemaining = 14
   }
   checkpointGameSession.call(this)
+  this.warmWorld()
 }

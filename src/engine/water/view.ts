@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Atmosphere } from '../world/atmosphere'
-import { waterAt } from './column'
+import { waterSurfaceAt } from './column'
 
 const active = new WeakMap<
   Atmosphere,
@@ -17,7 +17,7 @@ const active = new WeakMap<
 const tint = new THREE.Color('#123e47')
 /** Applied after the normal atmosphere; restore exactly on surfacing, no stale underwater fog. */
 export function waterView(atmo: Atmosphere, camera: THREE.Vector3) {
-  const w = waterAt(camera.x, camera.z),
+  const w = waterSurfaceAt(camera.x, camera.z),
     under = !!w && camera.y < w.level - 0.06
   const saved = active.get(atmo)
   if (under) {

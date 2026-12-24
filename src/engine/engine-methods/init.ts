@@ -13,6 +13,7 @@ import { Physics } from '../physics'
 import { VM_TUNE, createPlayer, initViewModel } from '../player'
 import { WorldRenderPipeline } from '../render-pipeline'
 import { Atmosphere, MegaManager, World } from '../world'
+import { LightBudget } from '../world/light-budget'
 function* chunkActivationTasks(c: Chunk) {
   yield () => spawnMineWorksite(c.cx, c.cz, c.key)
   yield () => spawnHarborSigns(c.cx, c.cz, c.key)
@@ -101,6 +102,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
     scene.add(l)
     this.lamps.push(l)
   }
+  X.lightBudget = new LightBudget(scene, this.lamps)
   for (let i = 0; i < 3; i++) {
     const l = new THREE.PointLight(0xffaa55, 0, 28, 1.6)
     scene.add(l)
@@ -128,6 +130,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   createPlayer(0, 3, 58)
   initViewModel()
   this.worldPipeline = new WorldRenderPipeline(renderer, scene, camera)
+  this.perf.attach(renderer)
   this.applyQuality()
   this.bindEvents()
   ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G }
@@ -135,6 +138,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   report(88, 'Загрузка стартовой сцены')
   await yieldToFrame()
   await this.startTitleBackdrop()
+  report(90, 'Подготовка шейдеров')
+  await this.warmMaterials()
   this.ready = true
   report(92, 'Сцена готова')
   requestAnimationFrame(this.frame)

@@ -151,3 +151,25 @@ try {
 } finally { globalThis.requestAnimationFrame=oldRAF;useGame.setState({screen:previousScreen}) }
 console.log('ok   титул: нет скрытого WebGL-прохода под иллюстрацией, резервный фон при её отказе рисуется')
 console.log('\nRENDER PIPELINE OK')
+
+// После загрузки часы кадра сбрасываются через performance.now(), а метка кадра бывает чуть раньше.
+{
+  const raf = globalThis.requestAnimationFrame, state = useGame.getState(), before = { screen: state.screen, paused: state.paused }
+  const steps: number[] = []
+  try {
+    globalThis.requestAnimationFrame = (() => 0) as typeof requestAnimationFrame
+    useGame.setState({ screen: 'game', paused: true })
+    const engine = new Engine()
+    engine.ready = engine.running = true
+    engine.weaponInput = (dt) => { steps.push(dt) }
+    engine.render = () => {}
+    X.renderer = {} as unknown as THREE.WebGLRenderer
+    engine.last = engine.lastFrame = 1000
+    engine.frame(960)
+    engine.frame(976)
+    assert.equal(steps.length, 2)
+    assert.equal(steps[0], 0, 'отрицательный шаг заставлял оружие стрелять само')
+    assert.ok(Math.abs(steps[1] - 0.016) < 1e-9)
+  } finally { globalThis.requestAnimationFrame = raf; useGame.setState(before) }
+  console.log('ok   кадр: метка раньше сброшенных часов не даёт отрицательного шага')
+}
