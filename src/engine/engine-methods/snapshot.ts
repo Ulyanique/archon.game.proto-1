@@ -4,7 +4,7 @@ import { saveBuggy } from '../vehicles/buggy'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
-export function EngineSnapshot(this: Engine): any {
+export function EngineSnapshot(this: Engine, inlineDocument = false): any {
   const s = G()
   const P = X.player
   const keys = [
@@ -47,6 +47,10 @@ export function EngineSnapshot(this: Engine): any {
   o.pos = { x: P.pos.x, y: P.pos.y - 0.9, z: P.pos.z, yaw: P.yaw, pitch: P.pitch }
   o.propMods = mods
   if (P.air < MAX_AIR) o.air = P.air
+  if (this.sceneRuntime) {
+    o.time = this.sceneRuntime.currentHours
+    o.scene = this.sceneRuntime.saveState(inlineDocument)
+  }
   const vehicle = saveBuggy()
   if (vehicle) o.vehicle = vehicle
   o.boat = saveBoat()

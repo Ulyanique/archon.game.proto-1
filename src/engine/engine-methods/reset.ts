@@ -44,7 +44,7 @@ export function EngineReset(
   X.projectiles = []
   X.propMods = { ...propMods }
   navReset()
-  const gy = heightAt(p.x, p.z)
+  const gy = this.sceneRuntime ? p.y : heightAt(p.x, p.z)
   const P = X.player
   P.swimming = false
   P.air = MAX_AIR
@@ -54,8 +54,8 @@ export function EngineReset(
   P.vel.set(0, 0, 0)
   // Snapshot stores feet (centre minus 0.9). A validated underground point must
   // retain its level: a ray from the sky would hit six roofs above the saved floor.
-  const underground = Number.isFinite(p.y) && p.y < gy - 2 && !!mineSectionAt(p.x, p.y + 0.9, p.z)
-  const floorHint = Number.isFinite(p.y) && (p.y !== 0 || Math.abs(gy) < 0.5) ? p.y : gy
+  const underground = !this.sceneRuntime && Number.isFinite(p.y) && p.y < gy - 2 && !!mineSectionAt(p.x, p.y + 0.9, p.z)
+  const floorHint = Number.isFinite(p.y) && (this.sceneRuntime || p.y !== 0 || Math.abs(gy) < 0.5) ? p.y : gy
   P.pos.set(p.x, underground ? p.y + 0.9 : floorHint + 1.2, p.z)
   P.prev.copy(P.pos)
   P.yaw = p.yaw
@@ -66,7 +66,7 @@ export function EngineReset(
   P.invuln = 2
   P.jam = false
   P.reload = 0
-  X.world.setStreamingLimit(G().flags.bunker_mode ? 1 : null)
+  if (!this.sceneRuntime) X.world.setStreamingLimit(G().flags.bunker_mode ? 1 : null)
   const editorPreview = G().flags.editor_level_preview === true
   if (!editorPreview) X.world.warm(p.x, p.z, 1)
   for (let i = 0; i < 256 && this.chunkActivations.size > 0; i++) this.chunkActivations.update(64)
@@ -74,10 +74,10 @@ export function EngineReset(
   // лучом ниже потолка, чтобы луч с неба не выбрасывал игрока на кровлю.
   const rayFilter = (c: { handle: number }) => X.phys.owners.get(c.handle)?.kind !== 'actor'
   const localHit = !underground
-    ? X.phys.raycast(new THREE.Vector3(p.x, floorHint + 1.8, p.z), new THREE.Vector3(0, -1, 0), 2.6, undefined, rayFilter)
+    ? X.phys.raycast(new THREE.Vector3(p.x, floorHint + 1.8, p.z), new THREE.Vector3(0, -1, 0), 3.5, undefined, rayFilter)
     : null
   const hit =
-    localHit ?? X.phys.raycast(new THREE.Vector3(p.x, gy + 60, p.z), new THREE.Vector3(0, -1, 0), 200, undefined, rayFilter)
+    localHit ?? (!this.sceneRuntime ? X.phys.raycast(new THREE.Vector3(p.x, gy + 60, p.z), new THREE.Vector3(0, -1, 0), 200, undefined, rayFilter) : null)
   if (hit && !underground) {
     P.pos.y = hit.point.y + 0.95
     P.prev.copy(P.pos)
@@ -93,7 +93,7 @@ export function EngineReset(
     resetBuggy()
     resetBoat()
   }
-  if (G().companion.active) spawnCompanion()
+  if (!this.sceneRuntime && G().companion.active) spawnCompanion()
   this.startPos.set(p.x, p.y, p.z)
   this.events = new WorldEvents()
   this.running = true

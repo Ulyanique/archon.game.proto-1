@@ -2,9 +2,11 @@ import { useGame } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { resetEye } from '../light/eye'
+import { clearSceneRecoveryActive } from '../scene/save-state'
 import { setGameRecoveryActive } from '../saves/session-recovery'
 export function EngineQuitToTitle(this: Engine): void {
   setGameRecoveryActive(false)
+  clearSceneRecoveryActive()
   this.running = false
   this.perf.cancel()
   this.clearEditorLevelPreview()

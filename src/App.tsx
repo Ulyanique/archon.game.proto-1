@@ -11,6 +11,7 @@ import { Title } from './ui/Title'
 import { isLevelDocument } from './engine/level-editor/document'
 import { readSave } from './engine/saves'
 import { isGameRecoveryActive, setGameRecoveryActive } from './engine/saves/session-recovery'
+import { clearSceneRecoveryActive, getSceneRecoveryActive, sceneRecoverySlotKey } from './engine/scene/save-state'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
 import { LoadingOverlay } from './ui/LoadingOverlay'
@@ -97,13 +98,28 @@ export default function App() {
         engine.embedded = studioPlay
         await engine.init(ref.current!)
         const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview') || studioPlay
-        if (!isEditorPreview && !menuPreview && !readEditorOpenState() && isGameRecoveryActive()) {
+        const sceneMarker = !isEditorPreview && !menuPreview && !readEditorOpenState() ? getSceneRecoveryActive() : null
+        if (sceneMarker) {
+          try {
+            reportLoading(94, 'Проверка checkpoint авторской сцены')
+            const slot = sceneRecoverySlotKey(sceneMarker.sceneId)
+            const checkpoint = await readSave(slot)
+            if (!checkpoint) throw new Error('Целостный checkpoint сцены не найден')
+            reportLoading(97, `Восстановление сцены «${sceneMarker.sceneName ?? sceneMarker.sceneId}»`)
+            const { ensureSceneSessionFactory } = await import('./project/play-session')
+            ensureSceneSessionFactory()
+            if (!await engine.loadGame(slot, { keepRecoveryActive: true })) throw new Error('Не удалось применить checkpoint сцены')
+          } catch (error) {
+            clearSceneRecoveryActive()
+            useGame.getState().note(`Сцену не удалось восстановить автоматически: ${error instanceof Error ? error.message : 'ошибка сохранения'}`, 'bad')
+          }
+        } else if (!isEditorPreview && !menuPreview && !readEditorOpenState() && isGameRecoveryActive()) {
           try {
             reportLoading(94, 'Проверка checkpoint игровой сессии')
             const checkpoint = await readSave('recovery')
             if (!checkpoint) throw new Error('Целостный checkpoint не найден')
             reportLoading(97, 'Восстановление мира, персонажа и транспорта')
-            if (!await engine.loadGame('recovery')) throw new Error('Не удалось применить checkpoint')
+            if (!await engine.loadGame('recovery', { keepRecoveryActive: true })) throw new Error('Не удалось применить checkpoint')
           } catch (error) {
             setGameRecoveryActive(false)
             useGame.getState().note(`Сессию не удалось восстановить автоматически: ${error instanceof Error ? error.message : 'ошибка сохранения'}`, 'bad')
@@ -128,7 +144,9 @@ export default function App() {
     void (async () => {
       try {
         reportLoading(94, 'Проверка документа уровня')
-        const response = await fetch(`/__level-editor/api/level?name=${encodeURIComponent(levelName)}`)
+        const apiUrl = typeof window !== 'undefined' ? new URL('./__level-editor/api/level', window.location.href) : new URL('http://local/__level-editor/api/level')
+        apiUrl.searchParams.set('name', levelName)
+        const response = await fetch(apiUrl.href)
         const payload = await response.json() as { document?: unknown; error?: string }
         if (!response.ok || !isLevelDocument(payload.document)) throw new Error(payload.error ?? 'Некорректный файл уровня')
         reportLoading(97, 'Подготовка физики и геометрии уровня')
@@ -259,7 +277,12 @@ export default function App() {
       </ErrorBoundary>
       {editorOpen && (
         <section className="fixed inset-0 z-[90] bg-[#0d1116]" aria-label="Редактор ARCHON">
-          <iframe title="Редактор ARCHON" src="/tools/studio.html" allow="fullscreen; gamepad" className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]" />
+          <iframe
+            title="Редактор ARCHON"
+            src={typeof window !== 'undefined' ? new URL('./tools/studio.html', window.location.href).href : './tools/studio.html'}
+            allow="fullscreen; gamepad"
+            className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]"
+          />
         </section>
       )}
       {loading.visible && <LoadingOverlay progress={loading.progress} label={loading.label} leaving={loading.leaving} />}

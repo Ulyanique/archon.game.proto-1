@@ -19,6 +19,7 @@ import { createBody, type SceneBody } from './bodies'
 import { collectLamps, placeLamp } from './lamps'
 import { LightPool, type SceneLamp } from './light-pool'
 import { ObjectMotion } from './motion'
+import type { SceneActorSavedState, SceneObjectSavedState, ScenePropSavedState, SceneRuntimeSavedState } from './save-state'
 import type { SceneDocument, SceneObject, ScoreMood, Vec3 } from './types'
 import { SceneWaterRuntime } from '../water/scene-water'
 import { setSceneWater } from '../water/state'
@@ -42,10 +43,14 @@ export class SceneRuntime {
   private mix: SceneMix | null = null
   private mixReady = false
   private hours: number
+  get currentHours(): number { return this.hours }
   private timeTrack: { from: number; to: number; time: number; seconds: number } | null = null
   private clockIn = 0
   private reported = 0
   private carrier: { id: string; matrix: THREE.Matrix4 } | null = null
+  private readonly soundEnabled = new Map<string, boolean>()
+  private readonly glowOverrides = new Map<string, number>()
+  private moodOverride: ScoreMood | null = null
 
   constructor(readonly document: SceneDocument, loadModel: ModelLoader) {
     this.key = `scene:${document.id}`
@@ -195,7 +200,14 @@ export class SceneRuntime {
       audio.music.gain.setTargetAtTime(audio.vol.music, audio.ctx.currentTime, 0.4)
       audio.amb.gain.setTargetAtTime(audio.vol.amb, audio.ctx.currentTime, 0.4)
       this.mix = new SceneMix({ context: audio.ctx, music: audio.music, ambience: audio.amb }, this.document.sound)
-      for (const view of this.view.objects.values()) if (view.source.kind === 'sound' && !view.source.hidden) this.mix.add(view.source, view.root.getWorldPosition(new THREE.Vector3()).toArray())
+      for (const view of this.view.objects.values()) {
+        if (view.source.kind !== 'sound' || view.source.hidden) continue
+        this.mix.add(view.source, view.root.getWorldPosition(new THREE.Vector3()).toArray())
+        const visible = view.root.visible
+        const enabled = this.soundEnabled.get(view.source.id) ?? view.source.sound!.enabled
+        this.mix.enable(view.source.id, visible && enabled)
+      }
+      if (this.moodOverride) this.mix.mood(this.moodOverride)
     }
     this.mix?.update(dt, this.document.look.storm)
     const listener = audio.ctx.listener, camera = X.camera, forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), t = audio.ctx.currentTime
@@ -214,7 +226,13 @@ export class SceneRuntime {
   private host(): LogicHost {
     const at = new THREE.Vector3()
     const lamp = (id: string) => this.lamps.find((item) => item.id === id)
-    const glow = (id: string, value: number) => { for (const slot of this.view.objects.get(id)?.source.slots ?? []) { const material = this.view.graphMaterial(slot); if (material?.settings?.emissive) material.glow = value } }
+    const glow = (id: string, value: number) => {
+      this.glowOverrides.set(id, value)
+      for (const slot of this.view.objects.get(id)?.source.slots ?? []) {
+        const material = this.view.graphMaterial(slot)
+        if (material?.settings?.emissive) material.glow = value
+      }
+    }
     return {
       playerPosition: () => [X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z],
       objectPosition: (id) => (this.view.objects.get(id)?.root.getWorldPosition(at).toArray() as GraphVec3 | undefined) ?? null,
@@ -226,12 +244,17 @@ export class SceneRuntime {
         view.root.visible = visible
         for (const collider of this.bodies.get(id)?.colliders ?? []) collider.setEnabled(visible)
         const light = lamp(id); if (light) light.enabled = visible
-        if (view.source.sound) this.mix?.enable(id, visible)
+        if (view.source.sound) this.mix?.enable(id, visible && (this.soundEnabled.get(id) ?? view.source.sound.enabled))
+        this.lights?.invalidate()
       },
-      setLight: (id, intensity) => { const light = lamp(id); if (light) { light.level = intensity; light.enabled = intensity > 0 } else glow(id, intensity) },
-      setLightColor: (id, color) => { if (/^#[0-9a-f]{6}$/i.test(color)) lamp(id)?.color.set(color) },
+      setLight: (id, intensity) => {
+        const light = lamp(id)
+        if (light) { light.level = intensity; light.enabled = intensity > 0; this.lights?.invalidate() }
+        else glow(id, intensity)
+      },
+      setLightColor: (id, color) => { if (/^#[0-9a-f]{6}$/i.test(color)) { lamp(id)?.color.set(color); this.lights?.invalidate() } },
       impulse: (id, [x, y, z]) => { const body = this.bodies.get(id)?.body; if (body?.isDynamic()) body.applyImpulse({ x, y, z }, true) },
-      setSound: (id, on) => this.mix?.enable(id, on),
+      setSound: (id, on) => { this.soundEnabled.set(id, on); this.mix?.enable(id, on) },
       heal: (amount) => useGame.setState((state) => ({ hp: Math.max(1, Math.min(derived(state.character).hpMax, state.hp + amount)) })),
       damage: (amount) => damagePlayer(Math.max(0, amount), undefined, true),
       teleport: ([x, y, z]) => { const P = X.player; P.pos.set(x, y + 0.95, z); P.prev.copy(P.pos); P.vel.set(0, 0, 0); P.fallV = 0; P.body.setTranslation(P.pos, true); P.body.setNextKinematicTranslation(P.pos) },
@@ -244,9 +267,159 @@ export class SceneRuntime {
       hour: () => this.hours,
       setWater: (level, seconds) => this.water?.moveTo(level, seconds),
       quest: (id, stage) => { if (id && stage) advanceQuest(id, stage) },
-      mood: (name) => this.mix?.mood(name as ScoreMood),
+      mood: (name) => { this.moodOverride = name as ScoreMood; this.mix?.mood(this.moodOverride) },
     }
   }
+
+  /** Полный снимок изменяемого состояния сцены: часы, вода, двери, свет, объекты, логика, актёры. */
+  saveState(inlineDocument = false): SceneRuntimeSavedState {
+    const lampsById = new Map(this.lamps.map((item) => [item.id, item]))
+    const objects: Record<string, SceneObjectSavedState> = {}
+    const sounds: Record<string, boolean> = {}
+    const tmpQuat = new THREE.Quaternion()
+    for (const [id, view] of this.view.objects) {
+      const { source, root } = view
+      const entry: SceneObjectSavedState = {}
+      if (root.position.distanceToSquared(new THREE.Vector3(...source.position)) > 1e-6) entry.position = [root.position.x, root.position.y, root.position.z]
+      tmpQuat.setFromEuler(new THREE.Euler(source.rotation[0] * Math.PI / 180, source.rotation[1] * Math.PI / 180, source.rotation[2] * Math.PI / 180, 'YXZ'))
+      if (1 - Math.abs(root.quaternion.dot(tmpQuat)) > 1e-5) entry.quaternion = [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w]
+      if (root.visible !== !source.hidden) entry.visible = root.visible
+      const motion = this.motions.get(id)
+      if (motion) entry.motion = motion.saveState()
+      const lamp = lampsById.get(id)
+      if (lamp) {
+        const orig = source.light
+        const hex = `#${lamp.color.getHexString()}`
+        if (!orig || lamp.enabled !== !source.hidden || Math.abs(lamp.level - orig.intensity) > 1e-4 || hex.toLowerCase() !== orig.color.toLowerCase()) {
+          entry.lamp = { enabled: lamp.enabled, level: lamp.level, color: hex }
+        }
+      }
+      const glow = this.glowOverrides.get(id)
+      if (glow !== undefined) entry.glow = { value: glow }
+      const sound = this.soundEnabled.get(id)
+      if (sound !== undefined) { entry.soundEnabled = sound; sounds[id] = sound }
+      if (Object.keys(entry).length > 0) objects[id] = entry
+    }
+    const props: Record<string, ScenePropSavedState> = {}
+    for (const prop of X.props) {
+      if (prop.chunk !== this.key || prop.dead || prop.kind !== 'scene') continue
+      const t = prop.body.translation(), r = prop.body.rotation()
+      props[prop.id] = { id: prop.id, pos: [t.x, t.y, t.z], rot: [r.x, r.y, r.z, r.w] }
+    }
+    const actors: Record<string, SceneActorSavedState> = {}
+    for (const actor of X.actors) {
+      if (actor.chunk !== this.key || actor.dead || (actor.kind !== 'enemy' && actor.kind !== 'npc')) continue
+      const prefix = `${this.key}:`
+      const objId = actor.id.startsWith(prefix) ? actor.id.slice(prefix.length) : actor.id
+      actors[objId] = { kind: actor.kind, hp: actor.hp, pos: [actor.pos.x, actor.pos.y, actor.pos.z], yaw: actor.yaw }
+    }
+    return {
+      version: 1,
+      sceneId: this.document.id,
+      sceneName: this.document.name,
+      hours: this.hours,
+      ...(this.water ? { waterLevel: this.water.currentLevel } : {}),
+      ...(this.moodOverride ? { mood: this.moodOverride } : {}),
+      objects,
+      sounds,
+      props,
+      actors,
+      logic: this.logic.saveState(),
+      ...(inlineDocument ? { inlineDocument: this.document } : {}),
+    }
+  }
+
+  /** Восстановление состояния сцены после populate(): event.start не срабатывает повторно. */
+  restoreState(saved: SceneRuntimeSavedState): void {
+    this.hours = Number.isFinite(saved.hours) ? ((saved.hours % 24) + 24) % 24 : this.document.look.time
+    this.timeTrack = null
+    this.clockIn = 0
+    useGame.setState({ time: this.hours })
+    if (saved.waterLevel !== undefined && this.water) this.water.setLevel(saved.waterLevel)
+    if (saved.mood) { this.moodOverride = saved.mood; this.mix?.mood(saved.mood) }
+    for (const [id, on] of Object.entries(saved.sounds ?? {})) this.soundEnabled.set(id, on)
+    const lampsById = new Map(this.lamps.map((item) => [item.id, item]))
+    const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scale = new THREE.Vector3()
+    for (const [id, entry] of Object.entries(saved.objects ?? {})) {
+      const view = this.view.objects.get(id)
+      if (!view) continue
+      if (entry.motion) this.motion(id)?.restoreState(entry.motion)
+      else {
+        if (entry.position) view.root.position.set(...entry.position)
+        if (entry.quaternion) view.root.quaternion.set(...entry.quaternion)
+      }
+      if (entry.visible !== undefined) {
+        view.root.visible = entry.visible
+        for (const collider of this.bodies.get(id)?.colliders ?? []) collider.setEnabled(entry.visible)
+      }
+      if (entry.lamp) {
+        const lamp = lampsById.get(id)
+        if (lamp) {
+          lamp.level = entry.lamp.level
+          lamp.enabled = entry.visible !== undefined ? entry.visible && entry.lamp.enabled : entry.lamp.enabled
+          if (entry.lamp.color && /^#[0-9a-f]{6}$/i.test(entry.lamp.color)) lamp.color.set(entry.lamp.color)
+        }
+      }
+      if (entry.glow && typeof entry.glow.value === 'number') {
+        this.glowOverrides.set(id, entry.glow.value)
+        for (const slot of view.source.slots ?? []) {
+          const material = this.view.graphMaterial(slot)
+          if (material?.settings?.emissive) material.glow = entry.glow.value
+        }
+      }
+      if (entry.soundEnabled !== undefined) this.soundEnabled.set(id, entry.soundEnabled)
+    }
+    this.view.root.updateMatrixWorld(true)
+    for (const id of this.moving) {
+      const view = this.view.objects.get(id), body = this.bodies.get(id)?.body
+      if (!view) continue
+      if (body?.isKinematic()) {
+        view.root.matrixWorld.decompose(pos, rot, scale)
+        body.setTranslation(pos, true); body.setNextKinematicTranslation(pos)
+        body.setRotation(rot, true); body.setNextKinematicRotation(rot)
+      }
+      const lamp = view.light && lampsById.get(id)
+      if (lamp) placeLamp(lamp, view)
+      if (view.source.sound) this.mix?.move(id, view.root.getWorldPosition(pos).toArray())
+    }
+    for (const [id, view] of this.view.objects) {
+      if (view.source.sound && !view.source.hidden) {
+        const enabled = this.soundEnabled.get(id) ?? view.source.sound.enabled
+        this.mix?.enable(id, view.root.visible && enabled)
+      }
+    }
+    this.lights?.invalidate()
+    // Восстанавливаем положение физических предметов сцены.
+    for (const prop of X.props) {
+      if (prop.chunk !== this.key || prop.dead || prop.kind !== 'scene') continue
+      const savedProp = saved.props?.[prop.id]
+      if (!savedProp) continue
+      const p = new THREE.Vector3(...savedProp.pos), q = new THREE.Quaternion(...savedProp.rot)
+      prop.body.setTranslation(p, true); prop.body.setRotation(q, true)
+      prop.body.setLinvel({ x: 0, y: 0, z: 0 }, true); prop.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+      prop.prevP.copy(p); prop.curP.copy(p); prop.prevQ.copy(q); prop.curQ.copy(q)
+      prop.mesh.position.copy(p); prop.mesh.quaternion.copy(q)
+    }
+    // Восстанавливаем живых актёров сцены (мёртвые уже отфильтрованы флагами dead:* при spawnEnemy/spawnNpc).
+    for (const actor of X.actors) {
+      if (actor.chunk !== this.key || actor.dead || (actor.kind !== 'enemy' && actor.kind !== 'npc')) continue
+      const prefix = `${this.key}:`
+      const objId = actor.id.startsWith(prefix) ? actor.id.slice(prefix.length) : actor.id
+      const savedActor = saved.actors?.[objId]
+      if (!savedActor) continue
+      actor.hp = Math.max(1, Math.min(actor.maxHp, savedActor.hp))
+      actor.pos.set(...savedActor.pos)
+      actor.prev.copy(actor.pos)
+      actor.lastPos.copy(actor.pos)
+      actor.yaw = actor.prevYaw = savedActor.yaw
+      actor.body.setTranslation({ x: actor.pos.x, y: actor.pos.y + actor.cOff, z: actor.pos.z }, true)
+      actor.body.setNextKinematicTranslation({ x: actor.pos.x, y: actor.pos.y + actor.cOff, z: actor.pos.z })
+      actor.group.position.copy(actor.pos)
+      actor.group.rotation.y = actor.yaw
+    }
+    this.logic.restoreState(saved.logic)
+  }
+
   stats() { return { objects: this.document.objects.length, batches: this.view.batchCount, lamps: this.lamps.length, activeLights: this.lights?.size ?? 0, bakes: this.baker.bakes, bodies: this.bodies.size, errors: [...this.view.errors.entries()], logicErrors: this.logic.errors } }
   position(id: string): Vec3 | null { return (this.view.objects.get(id)?.root.getWorldPosition(new THREE.Vector3()).toArray() as Vec3 | undefined) ?? null }
 

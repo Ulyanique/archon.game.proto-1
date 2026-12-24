@@ -42,6 +42,7 @@ import * as THREE from 'three'
 import { type Character } from '../game/rules'
 import { standardCharacter } from '../game/creation/default-character'
 import { SceneRuntime } from './scene/runtime'
+import type { SceneSessionFactory } from './scene/save-state'
 import type { SceneDocument } from './scene/types'
 import type { ModelLoader } from './scene/view'
 import type { LevelDocument } from './level-editor/document'
@@ -69,6 +70,8 @@ export class Engine {
   editorLevelDocument: LevelDocument | null = null
   /** Сцена универсального редактора; null — обычный мир игры. */
   sceneRuntime: SceneRuntime | null = null
+  /** Ленивая фабрика загрузки авторских сцен: регистрируется play-session без утяжеления стартового бандла. */
+  sceneSessionFactory: SceneSessionFactory | null = null
   private editorLevelCleanup: (() => void) | null = null
   private editorLevelTriggers: EditorLevelTrigger[] = []
   last = 0
@@ -235,14 +238,14 @@ export class Engine {
     return EngineReset.call(this, p, propMods)
   }
 
-  snapshot() {
-    return EngineSnapshot.call(this)
+  snapshot(inlineDocument = false) {
+    return EngineSnapshot.call(this, inlineDocument)
   }
   async saveGame(slot: string) {
     return EngineSaveGame.call(this, slot)
   }
-  async loadGame(slot: string) {
-    return EngineLoadGame.call(this, slot)
+  async loadGame(slot: string, options?: { keepRecoveryActive?: boolean }) {
+    return EngineLoadGame.call(this, slot, options ?? {})
   }
   respawnAtHome() {
     return EngineRespawnAtHome.call(this)

@@ -107,7 +107,20 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     updateViewModel(dt)
     this.interact(dt)
     updateTerminalsGlow(X.now)
-    this.hud(dt)
+    if (!ui) this.hud(dt)
+    // В авторской сцене (вне предпросмотра студии) работают автосохранение и session recovery.
+    if (this.sceneRuntime && !this.embedded && !s.gameOver) {
+      this.gameRecoverySaveT += dt
+      if (this.gameRecoverySaveT >= 20 && s.screen === 'game') {
+        this.gameRecoverySaveT = 0
+        void this.saveGame(GAME_RECOVERY_SLOT)
+      }
+      this.saveT += dt
+      if (this.saveT > 150 && s.settings.autosave && !P.dead && !ui && !this.combat) {
+        this.saveT = 0
+        void this.saveGame('auto')
+      }
+    }
     drawFrame(this, dt)
     return
   }

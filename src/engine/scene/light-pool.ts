@@ -69,5 +69,6 @@ export class LightPool {
     }
   }
   get size() { return this.slots.length }
+  invalidate() { this.assignIn = 0 }
   dispose() { for (const { light } of this.slots) { light.removeFromParent(); if (light instanceof THREE.SpotLight) light.target.removeFromParent(); light.dispose() } this.slots.length = 0; void this.parent }
 }

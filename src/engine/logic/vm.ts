@@ -33,6 +33,19 @@ export interface LogicHost {
 }
 export interface UsePrompt { objectId: string; prompt: string; run(): void }
 
+export interface LogicInstanceSavedState {
+  owner: string | null
+  state: Record<string, number>
+  outputs: Record<string, GraphValue>
+}
+export interface LogicSavedState {
+  started: boolean
+  time: number
+  lastHour?: number
+  variables: Record<string, GraphValue>
+  instances: LogicInstanceSavedState[]
+}
+
 /** Предел шагов за кадр: бесконечный цикл останавливает граф, а не вкладку браузера. */
 export const LOGIC_STEP_BUDGET = 4000
 const MAX_SIGNAL_DEPTH = 64
@@ -266,6 +279,42 @@ export class LogicRuntime {
       default: throw new Error(`Узел «${definition.label}» не исполняется`)
     }
     next('then')
+  }
+
+  /** Снимок исполнения логики: переменные, флаги once/toggle, таймеры и событие старта. */
+  saveState(): LogicSavedState {
+    const variables: Record<string, GraphValue> = {}
+    for (const [k, v] of this.variables) variables[k] = Array.isArray(v) ? ([v[0], v[1], v[2]] as GraphVec3) : v
+    return {
+      started: this.started,
+      time: this.time,
+      ...(this.lastHour !== undefined ? { lastHour: this.lastHour } : {}),
+      variables,
+      instances: this.instances.map((inst) => ({
+        owner: inst.owner,
+        state: Object.fromEntries(inst.state),
+        outputs: Object.fromEntries([...inst.outputs].map(([k, v]) => [k, Array.isArray(v) ? ([v[0], v[1], v[2]] as GraphVec3) : v])),
+      })),
+    }
+  }
+
+  /** Восстановление логики без повторного срабатывания `event.start`. */
+  restoreState(saved: LogicSavedState): void {
+    this.variables.clear()
+    for (const [k, v] of Object.entries(saved.variables ?? {})) this.variables.set(k, Array.isArray(v) ? ([v[0], v[1], v[2]] as GraphVec3) : v)
+    this.started = saved.started
+    this.time = Number.isFinite(saved.time) ? saved.time : 0
+    this.lastHour = saved.lastHour
+    this.pending = []
+    for (let idx = 0; idx < this.instances.length; idx++) {
+      const inst = this.instances[idx]!
+      const match = saved.instances.find((item) => item.owner === inst.owner && this.instances.indexOf(inst) === idx) ?? saved.instances.find((item) => item.owner === inst.owner)
+      if (!match) continue
+      inst.state.clear()
+      for (const [k, v] of Object.entries(match.state ?? {})) inst.state.set(k, v)
+      inst.outputs.clear()
+      for (const [k, v] of Object.entries(match.outputs ?? {})) inst.outputs.set(k, Array.isArray(v) ? ([v[0], v[1], v[2]] as GraphVec3) : v)
+    }
   }
 }
 

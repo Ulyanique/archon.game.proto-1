@@ -53,6 +53,14 @@ export class SceneWaterRuntime {
     if (below) return below.backface ? null : below.point.y
     return this.cast(x, z, UP)?.backface ? null : this.level - DEEPEST
   }
+  get currentLevel() { return this.level }
+  setLevel(level: number) {
+    if (!Number.isFinite(level)) return
+    this.track = null
+    this.level = level
+    this.view.set({ ...this.water, level: this.level })
+    this.publish()
+  }
   moveTo(level: number, seconds: number) { this.track = { from: this.level, to: level, time: 0, seconds: Math.max(0, seconds) } }
   step(dt: number) {
     stepWaves(dt, this.water.waves)

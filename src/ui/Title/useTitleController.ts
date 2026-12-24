@@ -72,12 +72,14 @@ export function useTitleController(ready: boolean) {
   useReducedMotion({ screen, titleReady })
 
   const lastSave = saves[0]
-  const bunkerSave = saves.find((save) => save.ok && save.bunkerMode)
+  const bunkerSave = saves.find((save) => save.ok && save.bunkerMode && save.kind !== 'scene')
 
   const saveHint = lastSave
-    ? /ур\./i.test(lastSave.label)
-      ? lastSave.label
-      : `${lastSave.label} · ур. ${lastSave.level}`
+    ? lastSave.kind === 'scene'
+      ? `Сцена «${lastSave.sceneName ?? lastSave.sceneId}» · ${lastSave.label}`
+      : /ур\./i.test(lastSave.label)
+        ? lastSave.label
+        : `${lastSave.label} · ур. ${lastSave.level}`
     : 'Нет сохранённого путешествия'
 
   const savesHint = saves.length ? `Доступно сохранений: ${saves.length}` : 'Архив сохранений пуст'

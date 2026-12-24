@@ -1,18 +1,32 @@
 import { engine } from '../engine/engine'
+import { SceneRuntime } from '../engine/scene/runtime'
 import { sceneProblem } from '../engine/scene/validate'
 import type { SceneDocument } from '../engine/scene/types'
 import { LogicTrace } from '../engine/logic/trace'
 import { useGame } from '../game/store'
 import { loadModelAsset } from './models'
 import { PLAY_CHANNEL, type PlayMessage, type PlayReport } from './play-protocol'
+import { projectStorage } from './storage'
 
 /** Студия держит игру загруженной в соседнем кадре: повторный запуск сцены не перезагружает движок. */
 export const isStudioPlay = () => window.parent !== window && new URLSearchParams(window.location.search).has('studioPlay')
 const report = (message: PlayReport) => window.parent.postMessage({ channel: PLAY_CHANNEL, ...message }, window.location.origin)
 
+/** Регистрирует ленивую фабрику сцен на движке — загрузка сохранений сцен не утяжеляет стартовый бандл. */
+export function ensureSceneSessionFactory() {
+  if (!engine.sceneSessionFactory) {
+    engine.sceneSessionFactory = {
+      loadDocument: (id) => projectStorage.scene(id),
+      loadModel: loadModelAsset,
+      createRuntime: (doc) => new SceneRuntime(doc, loadModelAsset),
+    }
+  }
+}
+
 export async function startScene(document: SceneDocument) {
   const problem = sceneProblem(document)
   if (problem) throw new Error(problem)
+  ensureSceneSessionFactory()
   await engine.startScene(document, loadModelAsset)
 }
 
