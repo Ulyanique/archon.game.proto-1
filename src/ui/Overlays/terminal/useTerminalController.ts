@@ -16,7 +16,7 @@ export function useTerminalController() {
   const def = getTerm(id, custom)
 
   const [sel, setSel] = useState<string | null>(def.entries[0]?.id ?? null)
-  useEffect(() => setSel(def.entries[0]?.id ?? null), [id, custom])
+  useEffect(() => setSel(null), [id, custom])
 
   const needHack = def.hack && !hacked[id]
 

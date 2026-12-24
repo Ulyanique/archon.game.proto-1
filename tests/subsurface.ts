@@ -1,6 +1,6 @@
+import './stubs'
 import { spawnMineWorksite } from '../src/engine/subsurface/worksite'
 import { despawnChunk } from '../src/engine/interact/despawning'
-import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { MINE, mineEnd, mineSections, mineSectionAt } from '../src/engine/subsurface/layout'
