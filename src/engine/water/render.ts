@@ -1,44 +1,24 @@
 import * as THREE from 'three'
+import type { Quality } from '../../game/store'
+import type { Atmosphere } from '../world/atmosphere'
 import type { Chunk } from '../world/chunk'
 import { waterGeometry } from './geometry'
+import { createWaterMaterial, waterFrame } from './material'
+import { createWorldSea, type SeaSurface } from './sea'
+import { waves } from './state'
 
-const time = { value: 0 }
 let material: THREE.MeshStandardMaterial | undefined
-export function waterMaterial() {
-  if (material) return material
-  material = new THREE.MeshStandardMaterial({
-    color: '#3d6f67',
-    vertexColors: true,
-    roughness: 0.22,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.62,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
-  material.name = 'water:shared'
-  // Normal ripples only. Physics and visible mean surface have exactly the same height.
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.waterTime = time
-    shader.vertexShader =
-      'varying vec3 vWaterWorld;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWaterWorld=(modelMatrix*vec4(position,1.0)).xyz;',
-      )
-    shader.fragmentShader =
-      'varying vec3 vWaterWorld;\nuniform float waterTime;\n' +
-      shader.fragmentShader.replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-      normal=normalize(normal+vec3(sin(vWaterWorld.x*.7+waterTime*.8)*.09,0.,cos(vWaterWorld.z*.9+waterTime*.6)*.07));`,
-      )
-  }
-  material.customProgramCacheKey = () => 'water-normal-ripples-v1'
-  return material
-}
+let sea: { surface: SeaSurface; quality: Quality; scene: THREE.Object3D } | null = null
+
+/** Река: поверхность повторяет русло внутри чанка. */
+export const waterMaterial = () => (material ??= createWaterMaterial('river'))
+/** Материалы воды для сборки шейдеров до первого выхода к морю. Живут всю игру, чтобы программы не выгружались. */
+let warmSea: THREE.Material | undefined
+export const warmWaterMaterials = () => [waterMaterial(), (warmSea ??= createWaterMaterial('sea'))]
+
 export function buildWater(c: Chunk) {
-  const d = waterGeometry(c.cx * 64, c.cz * 64)
+  // Море рисует одна сетка до горизонта, чанку остаётся только река.
+  const d = waterGeometry(c.cx * 64, c.cz * 64, 64, 4, 'river')
   if (!d) return
   const g = new THREE.BufferGeometry()
     .setAttribute('position', new THREE.BufferAttribute(d.positions, 3))
@@ -51,6 +31,24 @@ export function buildWater(c: Chunk) {
   c.group.add(mesh)
   c.geos.push(g)
 }
-export function animateWater(seconds: number) {
-  time.value = seconds
+
+/** Время и небо кадра. Высоту волн считает физический шаг (`state.ts`), здесь она только читается. */
+export function animateWater(seconds: number, atmo?: Pick<Atmosphere, 'uniforms'>) {
+  waterFrame.time.value = seconds % 4096
+  waterFrame.force.value = waves.state
+  if (!atmo) return
+  const { sky } = waterFrame, from = atmo.uniforms
+  sky.top.value.copy(from.top.value)
+  sky.hor.value.copy(from.hor.value)
+  sky.sunDir.value.copy(from.sunDir.value)
+  sky.sunCol.value.copy(from.sunCol.value)
+  sky.haze.value.copy(from.haze.value)
 }
+
+/** Море открытого мира: создаётся один раз и пересобирается только при смене качества. */
+export function updateSea(scene: THREE.Object3D, camera: { x: number; z: number }, quality: Quality) {
+  if (sea && (sea.quality !== quality || sea.scene !== scene)) { sea.surface.dispose(); sea = null }
+  sea ??= { surface: createWorldSea(scene, quality), quality, scene }
+  sea.surface.update(camera)
+}
+export function hideSea() { if (sea) sea.surface.mesh.visible = false }

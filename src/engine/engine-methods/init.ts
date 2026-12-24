@@ -1,7 +1,11 @@
+import { audio } from '../audio'
 import { spawnHarborSigns } from '../harbor/signs'
 import { spawnHomeFixtures } from '../home/fixtures'
 import { spawnMineWorksite } from '../subsurface/worksite'
 import * as THREE from 'three'
+import { softPoints } from '../shaders/soft-points'
+import { FarTerrain } from '../world/far-terrain'
+import { GroundCover } from '../world/ground-cover/cover'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import { clearActorSpatialIndex } from '../actors/spatial-index'
@@ -13,6 +17,7 @@ import { Physics } from '../physics'
 import { VM_TUNE, createPlayer, initViewModel } from '../player'
 import { WorldRenderPipeline } from '../render-pipeline'
 import { Atmosphere, MegaManager, World } from '../world'
+import { LightBudget } from '../world/light-budget'
 function* chunkActivationTasks(c: Chunk) {
   yield () => spawnMineWorksite(c.cx, c.cz, c.key)
   yield () => spawnHarborSigns(c.cx, c.cz, c.key)
@@ -89,6 +94,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.atmo = new Atmosphere(scene, 1024)
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
+  X.far = new FarTerrain(scene)
+  X.cover = new GroundCover(scene)
   this.chunkActivations.clear()
   X.world.onActivate = (c) => this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
   X.world.onDeactivate = (c) => {
@@ -101,6 +108,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
     scene.add(l)
     this.lamps.push(l)
   }
+  X.lightBudget = new LightBudget(scene, this.lamps)
   for (let i = 0; i < 3; i++) {
     const l = new THREE.PointLight(0xffaa55, 0, 28, 1.6)
     scene.add(l)
@@ -119,7 +127,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   dg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   this.dust = new THREE.Points(
     dg,
-    new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false }),
+    softPoints(new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false }), 2.4),
   )
   this.dust.frustumCulled = false
   scene.add(this.dust)
@@ -128,13 +136,16 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   createPlayer(0, 3, 58)
   initViewModel()
   this.worldPipeline = new WorldRenderPipeline(renderer, scene, camera)
+  this.perf.attach(renderer)
   this.applyQuality()
   this.bindEvents()
-  ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G }
+  ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G, audio }
   this.resize()
   report(88, 'Загрузка стартовой сцены')
   await yieldToFrame()
   await this.startTitleBackdrop()
+  report(90, 'Подготовка шейдеров')
+  await this.warmMaterials()
   this.ready = true
   report(92, 'Сцена готова')
   requestAnimationFrame(this.frame)

@@ -9,6 +9,11 @@ import { siteAt } from '../terrain'
 export async function EngineSaveGame(this: Engine, slot: string): Promise<boolean> {
   const s = G()
   if (s.screen !== 'game' || s.gameOver) return false
+  // Слоты хранят открытый мир. Запись из авторской сцены затёрла бы его прогресс.
+  if (s.flags.editor_level_preview === true) {
+    if (slot !== 'auto') s.note('В авторской сцене прогресс пока не сохраняется', 'warn')
+    return false
+  }
   const site = siteAt(X.player.pos.x, X.player.pos.z)
   const underground = mineSectionAt(X.player.pos.x, X.player.pos.y, X.player.pos.z)
   const inHome = isPlayerInHome(X.player.pos.x, X.player.pos.y - 0.9, X.player.pos.z)

@@ -26,4 +26,5 @@ export function EngineExitBunkerToSurface(this: Engine): void {
   G().note('Вы вышли на поверхность у южных ворот Приёмной-9', 'info')
   this.lock()
   checkpointGameSession.call(this)
+  this.warmWorld()
 }

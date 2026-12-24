@@ -46,15 +46,9 @@ export function buildBedroomStorageDetails() {
   p.cylinder('spare-bedroll', mat('green'), 0.11, 0.56, [sx + 0.32, 1.845, sz], [0, 0, Math.PI / 2])
 
   // 2) Платяной шкаф lockerbank стоит в (-21.58, HOME_FLOOR_Y + 0.012, 22.55, ry = +π/2)
-  // При ry = +π/2 фасад шкафа смотрит на восток (+X = -21.58 + 0.26 = -21.32), крыша на y = 1.912
+  // Дверцы, ручки и жалюзи принадлежат самой модели шкафа; здесь — то, что лежит на крыше (y = 1.912)
   const lx = -21.58
   const lz = 22.55
-  for (const dz of [-0.62, 0, 0.62]) {
-    p.box('locker-handle', metal, [0.024, 0.14, 0.02], [lx + 0.265, 1.02, lz + dz - 0.18])
-    for (let v = 0; v < 3; v++) {
-      p.box('locker-louver', dark, [0.01, 0.014, 0.22], [lx + 0.256, 1.66 + v * 0.04, lz + dz])
-    }
-  }
   // Дорожный чемодан с ремнями и коробка на крыше шкафа
   p.round('suitcase-body', mat('rust'), [0.42, 0.2, 0.66], [lx - 0.02, 2.015, lz - 0.32], 0.022)
   for (const szOff of [-0.5, -0.14]) {

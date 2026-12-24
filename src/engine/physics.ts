@@ -73,6 +73,8 @@ export class Physics {
       normal: new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z),
       collider: hit.collider,
       owner: this.owners.get(hit.collider.handle),
+      /** Луч вышел через изнанку треугольной сетки: начало луча внутри тела или под рельефом. */
+      backface: hit.collider.shapeType() === RAPIER.ShapeType.TriMesh && hit.featureId === 1,
     }
   }
   /** есть ли прямая видимость между точками (игнорируя акторов) */

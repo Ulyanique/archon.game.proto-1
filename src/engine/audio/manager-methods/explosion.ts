@@ -7,6 +7,7 @@ export function AudioManagerExplosion(this: AudioManager, pos: THREE.Vector3): v
     discardAudioRandomness(6)
     return
   }
+  if (this.play('explosion', { pos, gain: 1.5, reach: 16, wet: 1.6 })) return
   const o = this.synthesis.out(pos)
   this.synthesis.noise(o, 1.4, 260, 0.4, 1.2, 'lowpass')
   this.synthesis.tone(o, 90, 20, 1.2, 1.0)

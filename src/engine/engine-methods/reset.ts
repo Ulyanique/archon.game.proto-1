@@ -14,6 +14,8 @@ import type { Engine } from '../engine'
 import { WorldEvents } from '../events'
 import { navReset } from '../navgrid'
 import { heightAt } from '../terrain'
+import { resetEye } from '../light/eye'
+import { resetLight } from '../light/state'
 import { resetJumpAssist } from '../player/movement/jump-assist'
 export function EngineReset(
   this: Engine,
@@ -22,6 +24,7 @@ export function EngineReset(
 ): void {
   audio.vehicleEngine(null, true)
   cameraTrauma.reset()
+  this.storm.reset()
   clearBoat()
   clearBuggy()
   // очистка мира
@@ -31,6 +34,11 @@ export function EngineReset(
   X.actors = []
   clearActorSpatialIndex()
   X.interactables = []
+  this.lanterns.reset()
+  this.rescue.reset()
+  this.photo.stop()
+  resetLight()
+  resetEye(X.renderer)
   for (const prop of [...X.props]) removeProp(prop)
   X.projectiles.forEach((q) => X.scene.remove(q.mesh))
   X.projectiles = []
@@ -80,8 +88,11 @@ export function EngineReset(
   P.lean = 0
   resetJumpAssist(P)
   P.grounded = false
-  resetBuggy()
-  resetBoat()
+  // Багги и лодка стоят в открытом мире; в авторской сцене есть только то, что поставил автор.
+  if (!this.sceneRuntime) {
+    resetBuggy()
+    resetBoat()
+  }
   if (G().companion.active) spawnCompanion()
   this.startPos.set(p.x, p.y, p.z)
   this.events = new WorldEvents()

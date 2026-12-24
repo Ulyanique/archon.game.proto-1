@@ -1,4 +1,4 @@
-import { waterAt } from '../water/column'
+import { waterSurfaceAt } from '../water/column'
 import { breathe, isSwimming, swimVelocity } from '../water/swimming'
 import { damagePlayer } from '../combat/damage'
 import { derived } from '../../game/rules'
@@ -27,7 +27,7 @@ export function stepPlayer(dt: number) {
   P.fireCd -= dt
   P.reload = Math.max(0, P.reload - dt)
   const blocked = uiBlocked() || P.dead
-  const water = waterAt(P.pos.x, P.pos.z),
+  const water = waterSurfaceAt(P.pos.x, P.pos.z),
     swimming = isSwimming(P, water)
   P.swimming = swimming
   const intent = movementIntent(P, s, d, blocked, swimming)

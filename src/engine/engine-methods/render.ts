@@ -4,7 +4,7 @@ import { boatEngineSound } from '../vehicles/boat/sound'
 import { currentBuggy } from '../vehicles/buggy'
 import { buggyEngineSound } from '../vehicles/buggy/sound'
 import { restoreSubsurfaceView, subsurfaceView } from '../subsurface/view'
-import { animateWater } from '../water/render'
+import { animateWater, hideSea, updateSea } from '../water/render'
 import { waterView } from '../water/view'
 import * as THREE from 'three'
 import { renderVehicles, vehicleCamera } from '../vehicles'
@@ -12,7 +12,12 @@ import { markScouted } from '../../game/jobs'
 import { derived } from '../../game/rules'
 import { G } from '../../game/store'
 import { audio, type AudioState } from '../audio'
+import { updateEye } from '../light/eye'
+import { roomLight } from '../light/room-light'
 import { homeRoomAt } from '../../game/home'
+import { suggestHeadphones } from '../hints/headphones'
+import { mineSectionAt } from '../subsurface/layout'
+import { surroundings } from './surroundings'
 import { updateHomeFixtureEffects } from '../home/fixtures'
 import { X, updateFx } from '../ctx'
 import { cameraTrauma } from '../camera-trauma'
@@ -20,7 +25,7 @@ import type { Engine } from '../engine'
 import { GAME_RECOVERY_SLOT } from '../saves/session-recovery'
 import { renderProps, updateTerminalsGlow } from '../interact'
 import { mat } from '../materials'
-import { noise2, smooth } from '../noise'
+import { photo } from '../photo/state'
 import { currentWeapon, eyeOffset, updateViewModel } from '../player'
 import { down, Input } from '../player/input'
 import { advanceLean, LEAN_MAX_OFFSET, leanInput, resolveLeanPose } from '../player/lean'
@@ -82,19 +87,28 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   vehicleCamera(cam, alpha)
   cam.rotateZ(shake.roll)
   cam.position.add(cameraShakeOffset.set(shake.x, shake.y, 0).applyQuaternion(cam.quaternion))
+  this.photo.place(cam, dt)
   if (s.flags.editor_level_preview === true) {
-    X.atmo.storm = 0
-    X.atmo.update(cam.position, s.time, 0, dt)
-    setLevelEnvironmentOverrides(this.editorLevelDocument?.environment)
+    hideSea()
+    X.far?.hide()
+    X.cover?.hide()
+    if (this.sceneRuntime) {
+      this.sceneRuntime.render(dt, ui)
+      updateFx(dt)
+      this.updateDust(dt)
+      ;(this.dust.material as THREE.PointsMaterial).opacity = 0.45 * this.sceneRuntime.document.look.dust
+    } else {
+      X.atmo.storm = 0
+      X.atmo.update(cam.position, s.time, 0, dt)
+      setLevelEnvironmentOverrides(this.editorLevelDocument?.environment)
+    }
     for (const actor of X.actors) actor.render(alpha, dt)
     renderProps(alpha)
     updateViewModel(dt)
     this.interact(dt)
     updateTerminalsGlow(X.now)
     this.hud(dt)
-    if (this.worldPipeline) this.worldPipeline.render(dt)
-    else X.renderer.render(X.scene, cam)
-    this.renderViewModel()
+    drawFrame(this, dt)
     return
   }
   // игровые объекты
@@ -108,16 +122,29 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   this.chunkActivations.update(ui ? 0 : 1)
   updateHomeFixtureEffects(dt)
   X.world.updateFires(dt)
-  X.atmo.storm = smooth(0.2, 0.55, noise2(s.time * 0.05, 3.3)) * 0.8
+  X.atmo.storm = this.storm.update(dt, s.time, () => this.isIndoor(), ui)
   const rad = radAt(P.pos.x, P.pos.z)
   restoreSubsurfaceView(X.atmo)
+  this.storm.before()
   X.atmo.update(cam.position, s.time, rad, dt)
-  animateWater(X.now)
+  roomLight(X.atmo, this.isIndoor(), dt)
+  this.storm.draw(s.time)
+  animateWater(X.now, X.atmo)
+  updateSea(X.scene, cam.position, s.settings.quality)
   waterView(X.atmo, cam.position)
   subsurfaceView(X.atmo, cam.position)
+  // Замкнутые места (стартовый бункер) сами ограничивают мир: горизонта у них нет.
+  if (X.world.streamingLimit === null) {
+    X.far?.update(P.pos.x, P.pos.z, X.world.viewR)
+    X.cover?.update(P.pos.x, P.pos.y - 0.9, P.pos.z, X.now, 0.3 + X.atmo.storm * 0.7)
+  } else {
+    X.far?.hide()
+    X.cover?.hide()
+  }
   X.mega.update(P.pos.x, P.pos.z, X.atmo.fogCol, X.atmo.night)
   this.updateDust(dt)
   this.updateLights(dt)
+  if (!ui) updateEye(X.renderer, dt)
   mat('bio')
   ;(mat('bio') as THREE.MeshStandardMaterial).emissiveIntensity = s.flags.archive_dead ? 0.03 : 0.45 + Math.sin(X.now * 1.5) * 0.1
   this.interact(dt)
@@ -128,13 +155,16 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   const site = siteAt(P.pos.x, P.pos.z)
   const inSite = site && Math.hypot(P.pos.x - site.x, P.pos.z - site.z) < site.r + 10
   if (inSite && site.type !== 'hub') markScouted(site.type)
+  const indoor = this.isIndoor()
   const as: AudioState = {
     threat: this.threatSmooth,
     combat: this.combat,
     night: X.atmo.night,
     rad,
     storm: X.atmo.storm,
-    indoor: this.isIndoor(),
+    stormBearing: this.storm.bearing(s.time),
+    indoor,
+    ...surroundings(indoor),
     homeRoom: homeRoomAt(P.pos.x, P.pos.z) ?? undefined,
     homeShower: s.flags.home_shower_on === true,
     zone: inSite ? (site!.type === 'hub' || site!.type === 'hamlet' ? 'settlement' : site!.type === 'archive' ? 'archon' : 'wild') : 'wild',
@@ -147,6 +177,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     } : {}),
   }
   audio.update(dt, as)
+  if (!ui) suggestHeadphones(() => as.zone === 'archon' || !!mineSectionAt(P.pos.x, P.pos.y, P.pos.z))
   audio.vehicleEngine(boatEngineSound(currentBoat()) ?? buggyEngineSound(currentBuggy()))
   // Внутренний session checkpoint не зависит от пользовательской настройки автосохранения.
   this.gameRecoverySaveT += dt
@@ -160,7 +191,15 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     this.saveT = 0
     this.saveGame('auto')
   }
-  if (this.worldPipeline) this.worldPipeline.render(dt)
-  else X.renderer.render(X.scene, cam)
-  this.renderViewModel()
+  drawFrame(this, dt)
+}
+
+/** Последний шаг обоих миров, открытого и авторского: кадр, оружие поверх него и снимок фоторежима. */
+function drawFrame(engine: Engine, dt: number) {
+  const { on, focus, blur } = photo()
+  engine.worldPipeline?.setFocus(focus, on ? blur : 0)
+  if (engine.worldPipeline) engine.worldPipeline.render(dt)
+  else X.renderer.render(X.scene, X.camera)
+  if (on) engine.photo.finish(X.renderer.domElement)
+  else engine.renderViewModel()
 }

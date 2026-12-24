@@ -4,6 +4,7 @@ import { atMineEntrance, mineSectionAt } from './subsurface/layout'
 import * as THREE from 'three'
 import { EVENT_BY_ID, rollEvent, type EventKind } from '../game/events'
 import { flag, setFlag } from '../game/logic'
+import { omenWeights } from '../game/radio/omens'
 import { G } from '../game/store'
 import { X, flashLight } from './ctx'
 import { noise2 } from './noise'
@@ -40,7 +41,7 @@ export class WorldEvents {
       // ключ помечается в materialize; здесь только проверка (иначе спавн повторялся бы каждый кадр)
       const distHub = Math.hypot(P.pos.x, P.pos.z)
       // только впереди игрока: событие материализуется, когда он подходит к клетке
-      const kind = rollEvent(ci, cj, s.time, Math.max(distHub, 80))
+      const kind = rollEvent(ci, cj, s.time, Math.max(distHub, 80), omenWeights(s.flags, s.time))
       if (kind && !this.onCooldown(kind)) this.materialize(kind, ci, cj)
     }
     // поиск ближайшего активного события для подсказок и эффектов

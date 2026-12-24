@@ -105,10 +105,10 @@ export class TitleBackdrop {
   dispose() {
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh
-      if (m.geometry) m.geometry.dispose()
+      // Модели людей и оружия лежат на общем складе: ими пользуется и сама игра.
+      if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose()
       const mm = m.material as THREE.Material | THREE.Material[] | undefined
-      if (Array.isArray(mm)) mm.forEach((x) => x.dispose())
-      else mm?.dispose()
+      for (const x of Array.isArray(mm) ? mm : mm ? [mm] : []) if (!x.userData.shared) x.dispose()
     })
     this.scene.clear()
     this.ready = false

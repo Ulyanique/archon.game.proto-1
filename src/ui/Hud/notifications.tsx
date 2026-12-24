@@ -1,16 +1,18 @@
+import { engine } from '../../engine/engine'
 import { mineSectionAt, MINE } from '../../engine/subsurface/layout'
 import { fmtTime } from '../../game/rules'
 import type { HudViewState } from './useHudState'
 export function Notifications({ ctx }: { ctx: HudViewState }) {
   const { time, near, site, money, character, notes } = ctx
-  const underground = ctx.pose && mineSectionAt(ctx.pose.x, ctx.pose.y, ctx.pose.z)
-  const place = underground
+  const underground = !engine.sceneRuntime && ctx.pose && mineSectionAt(ctx.pose.x, ctx.pose.y, ctx.pose.z)
+  const scene = engine.sceneRuntime?.document.name
+  const place = scene ?? (underground
     ? underground.kind === 'cave'
       ? 'КАРСТОВАЯ ПЕЩЕРА'
       : `ЦИНКОВЫЙ УКЛОН · −${Math.max(0, Math.round(MINE.floor - ctx.pose.y + 0.9))} м`
     : near
       ? site!.name
-      : 'ПУСТОШЬ'
+      : 'ПУСТОШЬ')
   return (
     <>
       <div className="absolute top-3 left-4 w-80">

@@ -4,6 +4,7 @@ import { fireProjectile } from '../../combat'
 import { flashLight, makeNoise } from '../../ctx'
 import type { Actor } from '../actor'
 import { _a } from '../actor-resources'
+import { shotVoice } from '../shot-voice'
 export function ActorShoot(
   this: Actor,
   w: { dmg: number; rpm: number; range: number; vel: number; spread: number; pellets?: number; color: string; melee?: boolean },
@@ -45,6 +46,6 @@ export function ActorShoot(
     })
   }
   flashLight(o, new THREE.Color(w.color).getHex(), 5, 0.06)
-  audio.shot(this.def?.kind === 'drone' || this.def?.kind === 'turret' ? 'drone' : 'rifle', o)
+  audio.shot(shotVoice(this.def?.kind, w), o)
   makeNoise(o, 60)
 }

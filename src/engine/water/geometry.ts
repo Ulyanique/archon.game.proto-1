@@ -1,10 +1,12 @@
-import { REGION_START, SEA_LEVEL, waterShape } from '../geography/region'
+import { coastX, REGION_START, SEA_LEVEL, waterShape } from '../geography/region'
 import { heightAt } from '../terrain/height'
 
 type V = { x: number; y: number; z: number; wet: number; depth: number }
 /** Clip every surface triangle to both coverage and ground. Shared world-space sampling avoids seams. */
-export function waterGeometry(ox: number, oz: number, size = 64, step = 4) {
+export function waterGeometry(ox: number, oz: number, size = 64, step = 4, part: 'all' | 'river' = 'all') {
   if (ox + size < REGION_START) return null
+  const riverOnly = part === 'river'
+  if (riverOnly && ox > 6440) return null
   // Beyond the maximum coastline + 380 m the entire tile is deep, constant-level water.
   // No shoreline clipping or depth-colour subdivision is needed there.
   if (ox >= 6800) {
@@ -28,7 +30,7 @@ export function waterGeometry(ox: number, oz: number, size = 64, step = 4) {
         x,
         y: w?.level ?? 0,
         z,
-        wet: w ? Math.min(w.coverage, w.level - ground) : -1e6,
+        wet: w ? Math.min(w.coverage, w.level - ground, riverOnly ? coastX(z) - x : Infinity) : -1e6,
         depth: w ? Math.max(0, w.level - ground) : 0,
       })
     }

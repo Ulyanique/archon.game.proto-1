@@ -1,11 +1,18 @@
 import { AudioManagerVehicleEngine } from './manager-methods/vehicle-engine'
 import type { EngineSound, EngineVoice } from './vehicle-engine'
+import type { StormRoar } from './ambience/storm-roar'
 import { AudioManagerExplosion } from './manager-methods/explosion'
 import { AudioManagerFootstep } from './manager-methods/footstep'
 import { AudioManagerImpact } from './manager-methods/impact'
 import { AudioManagerInit } from './manager-methods/init'
 import { AudioManagerNoise } from './manager-methods/noise'
 import { AudioManagerOut } from './manager-methods/out'
+import { AudioManagerPlay } from './manager-methods/play'
+import { AudioManagerFlyby } from './manager-methods/flyby'
+import type { Beds } from './ambience/beds'
+import type { SoundBank } from './bank/bank'
+import type { Space } from './synth/space'
+import type { ImpactKind, StepGround } from './synth/contact'
 import { AudioManagerSchedule } from './manager-methods/schedule'
 import { AudioManagerSetVolumes } from './manager-methods/set-volumes'
 import { AudioManagerSfx } from './manager-methods/sfx'
@@ -16,7 +23,7 @@ import { AudioManagerTone } from './manager-methods/tone'
 import { AudioManagerUpdate } from './manager-methods/update'
 import * as THREE from 'three'
 import type { Settings } from '../../game/store'
-import { type FootstepGait, type FootstepSurface } from '../surfaces'
+import { type FootstepGait } from '../surfaces'
 import { type AudioState } from './levels'
 import { AudioCueGate } from './voice-gate'
 
@@ -25,6 +32,8 @@ export class AudioManager {
   ready = false
   /** @internal Single lazily allocated transport voice. */
   engineVoice?: EngineVoice
+  /** @internal Рёв бури: один голос, пока она слышна. */
+  stormRoar?: StormRoar
   master!: GainNode
   music!: GainNode
   sfxBus!: GainNode
@@ -33,6 +42,14 @@ export class AudioManager {
   reverb!: ConvolverNode
   revSend!: GainNode
   noiseBuf!: AudioBuffer
+  /** @internal Просчитанные звуки; их нет, пока рабочий поток не запущен. */
+  bank?: SoundBank
+  /** @internal Чей отзвук включён и когда его можно сменить. */
+  readonly space: { current: Space | null; at: number | null } = { current: null, at: null }
+  /** @internal Петли места. */
+  readonly beds: Beds = {}
+  /** Секунд до следующего редкого звука местности. */
+  callT = 6
   g: Record<string, GainNode> = {}
   /** @internal Prevents dense combat cues from allocating unbounded one-shot voices. */
   readonly cueGate = new AudioCueGate(48)
@@ -100,14 +117,21 @@ export class AudioManager {
   shot(type: string, pos?: THREE.Vector3 | null) {
     return AudioManagerShot.call(this, type, pos)
   }
-  impact(pos: THREE.Vector3, kind: string) {
+  impact(pos: THREE.Vector3, kind: ImpactKind) {
     return AudioManagerImpact.call(this, pos, kind)
   }
   explosion(pos: THREE.Vector3) {
     return AudioManagerExplosion.call(this, pos)
   }
-  footstep(surface: FootstepSurface, gait: FootstepGait = 'walk') {
+  footstep(surface: StepGround, gait: FootstepGait = 'walk') {
     return AudioManagerFootstep.call(this, surface, gait)
+  }
+  play(...args: Parameters<typeof AudioManagerPlay>) {
+    return AudioManagerPlay.call(this, ...args)
+  }
+  /** Пуля прошла рядом с ухом. */
+  flyby(pos: THREE.Vector3) {
+    return AudioManagerFlyby.call(this, pos)
   }
   sfx(name: string) {
     return AudioManagerSfx.call(this, name)

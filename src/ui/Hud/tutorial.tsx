@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { engine } from '../../engine/engine'
 import { TUTORIAL_TOTAL, tutorialProgress, tutorialStep } from '../../game/tutorial'
 import { isTouchDevice } from './TouchControls'
 import { hudPropsEqual, type HudViewState } from './useHudState'
@@ -8,7 +9,9 @@ export const Tutorial = memo(
     const touch = isTouchDevice()
     return (
     <>
+      {/* Обучение рассказывает про стартовый бункер; в авторской сцене оно ни к чему. */}
       {!uiPaused &&
+        !engine.sceneRuntime &&
         !flags.tut_done &&
         (() => {
           const step = tutorialStep(flags)
@@ -34,6 +37,7 @@ export const Tutorial = memo(
               </div>
               <div className="text-sm text-stone-200 mt-0.5">{step.text}</div>
               {!touch && <div className="text-[11px] text-stone-500">{step.hint}</div>}
+              {!touch && <div className="text-[10px] text-stone-600">Esc — пауза, там обучение можно пропустить</div>}
             </div>
           )
         })()}

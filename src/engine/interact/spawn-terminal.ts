@@ -13,6 +13,7 @@ export function spawnTerminal(s: Spec, key: string, O: ReturnType<typeof objs>) 
   g.rotation.y = s.ry
   X.scene.add(g)
   O.meshes.push(g)
+  X.lightBudget?.adopt(g)
   // Корпус и CRT совпадают с реальной сборкой; лучи не проходят сквозь экран.
   for (const [y, z, hx, hy, hz] of [
     [0.48, -0.05, 0.3, 0.48, 0.24],
