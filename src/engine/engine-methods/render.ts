@@ -13,6 +13,7 @@ import { derived } from '../../game/rules'
 import { G } from '../../game/store'
 import { audio, type AudioState } from '../audio'
 import { updateEye } from '../light/eye'
+import { roomLight } from '../light/room-light'
 import { homeRoomAt } from '../../game/home'
 import { suggestHeadphones } from '../hints/headphones'
 import { mineSectionAt } from '../subsurface/layout'
@@ -126,6 +127,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   restoreSubsurfaceView(X.atmo)
   this.storm.before()
   X.atmo.update(cam.position, s.time, rad, dt)
+  roomLight(X.atmo, this.isIndoor(), dt)
   this.storm.draw(s.time)
   animateWater(X.now, X.atmo)
   updateSea(X.scene, cam.position, s.settings.quality)

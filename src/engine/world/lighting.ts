@@ -32,6 +32,14 @@ export const indoorHubMat = lampMats.hub.clone()
 
 indoorHubMat.name = 'indoor-hub'
 
+/**
+ * Комнатная лампа: накаливание, а не янтарный фонарь двора в 60 единиц и на 30 метров.
+ * У точечных ламп нет теней, поэтому сильная лампа этажом ниже красила бы потолок этажом выше.
+ */
+export const HOME_LAMP: Pick<LampInfo, 'color' | 'intensity' | 'distance'> = { color: 0xffe6cb, intensity: 13, distance: 11 }
+/** Вид ламп отдельной цепи. */
+export const circuitLook: Record<string, Pick<LampInfo, 'color' | 'intensity' | 'distance'>> = { 'home:lights': HOME_LAMP }
+
 export function lampEnabled(
   l: Pick<LampInfo, 'kind' | 'indoor' | 'circuit'>,
   power: number,

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ENEMIES, WEAPONS } from '../src/game/data'
+import { NPC_LOOKS } from '../src/engine/models/actors/looks'
 import { NPCS } from '../src/game/story'
 
 export type RuntimeModelCategory = 'vehicle' | 'actor' | 'weapon' | 'furniture' | 'device' | 'prop'
@@ -61,7 +62,7 @@ export async function loadRuntimeModelPreview(id: string): Promise<LoadedRuntime
     if (!npc) throw new Error(`Неизвестная игровая модель: ${id}`)
     const { humanoid } = await import('../src/engine/models/actors/humanoid')
     const accent = `#${new THREE.Color(npc.color).multiplyScalar(1.5).getHexString()}`
-    const model = humanoid({ color: npc.color, accent, skin: npc.skin, scale: npc.scale ?? 1, robot: npc.robot })
+    const model = humanoid({ color: npc.color, accent, skin: npc.skin, scale: npc.scale ?? 1, robot: npc.robot, who: npc.id, look: NPC_LOOKS[npc.id] })
     return { root: model.group }
   }
   if (id.startsWith('weapon:')) {

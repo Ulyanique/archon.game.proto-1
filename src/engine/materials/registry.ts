@@ -12,8 +12,10 @@ import { finishMaterial } from '../finishes'
 import { GROUND_KEY, groundDetail } from '../shaders/ground-detail'
 import { surfaceDetail } from '../shaders/surface-detail'
 import { foliageMaterial } from './foliage'
+import { homeMaterial, type HomeMatId } from './home'
 
 export type MatId =
+  | HomeMatId
   | 'clinicTrim'
   | 'limePlaster'
   | 'castConcrete'
@@ -58,6 +60,9 @@ export type MatId =
 const ROCK = new THREE.Color().setRGB(1.6, 1.24, 0.92)
 /** Бетон и штукатурка отражают 20–30 % света; с прежними множителями выходило 7 %, как у асфальта. */
 const CONCRETE = new THREE.Color().setRGB(0.86, 0.79, 0.68), CONCRETE_OLD = new THREE.Color().setRGB(0.66, 0.59, 0.49), PLASTER = new THREE.Color().setRGB(0.82, 0.57, 0.47)
+
+/** Карта дерева уже коричневая: коричневый множитель поверх неё давал красное дерево на каждой полке. */
+const WOOD = '#d6cbbd'
 
 function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 })
@@ -106,7 +111,7 @@ export function materials(): Record<string, THREE.Material> {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
-    wood: surfaceDetail(new THREE.MeshStandardMaterial({ map: woodTex, color: '#8a6d4e', roughness: 0.92, metalness: 0.02 }), { relief: 'soil', tile: 1.6, bump: 0.35, blotch: 0.35, streak: 0.25, dust: 0.3 }),
+    wood: surfaceDetail(new THREE.MeshStandardMaterial({ map: woodTex, color: WOOD, roughness: 0.84, metalness: 0.02 }), { relief: 'grain', tile: 1.2, bump: 0.5, blotch: 0.2, streak: 0.15, dust: 0.2 }),
     bush: foliageMaterial('#a89e78'),
     // Пол плаца: та же бетонная текстура, но с крупным повтором — иначе пятна плитки
     // складывались в заметную шахматку на 56 метрах.
@@ -114,10 +119,10 @@ export function materials(): Record<string, THREE.Material> {
     concrete2: surfaceDetail(new THREE.MeshStandardMaterial({ map: concrete, color: CONCRETE_OLD, roughness: 0.96, metalness: 0.02 }), { relief: 'plaster', tile: 2.2, bump: 0.9, blotch: 0.5, streak: 0.5, dust: 0.45 }),
     plasterB: surfaceDetail(new THREE.MeshStandardMaterial({ map: concrete, color: PLASTER, roughness: 0.95 }), { relief: 'plaster', tile: 3, bump: 0.7, blotch: 0.4, streak: 0.45, dust: 0.3 }),
     bathTile: new THREE.MeshStandardMaterial({ map: bathTiles.color, bumpMap: bathTiles.bump, bumpScale: 0.0018, roughnessMap: bathTiles.roughness, roughness: 0.46, metalness: 0.015 }),
-    metal: surfaceDetail(new THREE.MeshStandardMaterial({ map: metal, color: '#a8aeb2', roughness: 0.68, metalness: 0.32 }), { relief: 'plaster', tile: 1.7, bump: 0.35, blotch: 0.3, streak: 0.3, dust: 0.25 }),
-    rust: surfaceDetail(new THREE.MeshStandardMaterial({ map: rust, color: '#a8836c', roughness: 0.88, metalness: 0.12 }), { relief: 'soil', tile: 1.1, bump: 0.7, blotch: 0.5, streak: 0.35, dust: 0.4 }),
-    orange: surfaceDetail(new THREE.MeshStandardMaterial({ map: metal, color: '#d0782a', roughness: 0.7, metalness: 0.2 }), { relief: 'plaster', tile: 1.7, bump: 0.35, blotch: 0.3, streak: 0.35, dust: 0.3 }),
-    green: surfaceDetail(new THREE.MeshStandardMaterial({ map: metal, color: '#5f7a58', roughness: 0.72, metalness: 0.18 }), { relief: 'plaster', tile: 1.7, bump: 0.35, blotch: 0.3, streak: 0.35, dust: 0.3 }),
+    metal: surfaceDetail(new THREE.MeshStandardMaterial({ map: metal, color: '#a8aeb2', roughness: 0.68, metalness: 0.32 }), { relief: 'sheet', tile: 1.4, bump: 0.5, blotch: 0.25, streak: 0.3, dust: 0.25 }),
+    rust: surfaceDetail(new THREE.MeshStandardMaterial({ map: rust, color: '#c9b8aa', roughness: 0.88, metalness: 0.12 }), { relief: 'soil', tile: 1.1, bump: 0.7, blotch: 0.5, streak: 0.35, dust: 0.4 }),
+    orange: surfaceDetail(new THREE.MeshStandardMaterial({ map: metal, color: '#d0782a', roughness: 0.7, metalness: 0.2 }), { relief: 'sheet', tile: 1.4, bump: 0.5, blotch: 0.25, streak: 0.35, dust: 0.3 }),
+    green: surfaceDetail(new THREE.MeshStandardMaterial({ map: metal, color: '#5f7a58', roughness: 0.72, metalness: 0.18 }), { relief: 'sheet', tile: 1.4, bump: 0.5, blotch: 0.25, streak: 0.35, dust: 0.3 }),
     glass: new THREE.MeshStandardMaterial({ color: '#7fa6a0', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35 }),
     bio: new THREE.MeshStandardMaterial({
       color: '#2c5a38',
@@ -155,4 +160,4 @@ export const mat = (id: string) =>
     ? finishMaterial('paintedSteel', '#657c70')
     : id === 'limePlaster' || id === 'castConcrete' || id === 'paintedSteel'
       ? finishMaterial(id)
-      : (materials()[id] ?? materials().concrete)
+      : (homeMaterial(id) ?? materials()[id] ?? materials().concrete)

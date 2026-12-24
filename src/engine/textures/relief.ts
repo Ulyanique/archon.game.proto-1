@@ -7,7 +7,7 @@ import { tileCells, tileFbm } from './lattice'
  * цветом красить высокое и низкое, поэтому один камень годится для земли, склона и валуна.
  */
 export const RELIEF_SIZE = 512
-export type Relief = 'soil' | 'clay' | 'rock' | 'plaster' | 'bark' | 'weave' | 'worn'
+export type Relief = 'soil' | 'clay' | 'rock' | 'plaster' | 'bark' | 'weave' | 'worn' | 'grain' | 'sheet'
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 
@@ -104,7 +104,28 @@ function tileLine(size: number, x: number, y: number, count: number, slope: numb
   const t = (((y + (x * slope)) / size) * count) % 1, d = Math.abs((t < 0 ? t + 1 : t) - 0.5) * (size / count)
   return d < 1.1 ? 1 : 0
 }
-const MAKERS: Record<Relief, (size: number) => Heights> = { soil, clay, rock, plaster, bark, weave, worn }
+/** Древесина: волокна вдоль детали, поры и редкие сучки. Рисунок сжат поперёк в целое число раз, поэтому плитка бесшовна. */
+function grain(size: number): Heights {
+  const rings = tileFbm(size, 4, 911, 5, 0.55), fibre = tileFbm(size, 10, 923, 4, 0.62), pores = tileFbm(size, 22, 937, 2, 0.6), height = new Float32Array(size * size), mask = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, bend = rings[i]!, wave = rings[((y * 5) % size) * size + x]!, line = 1 - Math.abs(((wave * 6 + bend * 1.5) % 1) * 2 - 1)
+    const thread = fibre[((y * 9) % size) * size + x]!, pore = smooth(0.62, 0.7, pores[((y * 11) % size) * size + x]!)
+    height[i] = 0.5 + thread * 0.2 + line * 0.1 - pore * 0.14
+    mask[i] = clamp(pore * 0.55 + smooth(0.75, 1, line) * 0.4)
+  }
+  return { height, mask, steep: 4 }
+}
+/** Листовой металл под краской: плавные вмятины, «апельсиновая корка» и тонкие царапины. Трещин здесь быть не может. */
+function sheet(size: number): Heights {
+  const dents = tileFbm(size, 3, 951, 3, 0.45), peel = tileFbm(size, 72, 967, 2, 0.6), where = tileFbm(size, 6, 971, 4), height = new Float32Array(size * size), mask = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, hair = Math.max(tileLine(size, x, y, 5, 1), tileLine(size, x, y, 4, -3)) * smooth(0.56, 0.68, where[i]!)
+    height[i] = 0.5 + dents[i]! * 0.5 + peel[i]! * 0.022 - hair * 0.02
+    mask[i] = hair * 0.4
+  }
+  return { height, mask, steep: 5 }
+}
+const MAKERS: Record<Relief, (size: number) => Heights> = { soil, clay, rock, plaster, bark, weave, worn, grain, sheet }
 
 export function reliefPixels(kind: Relief, size = RELIEF_SIZE) {
   const { height, mask, steep } = MAKERS[kind](size), data = new Uint8Array(size * size * 4)

@@ -17,6 +17,8 @@ export interface SurfaceLook {
   cavity?: number
   /** Пласты столовых гор по высоте: те же слои, что на обрывах вокруг. */
   strata?: boolean
+  /** Во сколько раз мельче рисунок: предмету в руке нужен износ в сантиметрах, а не в метрах. */
+  zoom?: number
   /** Цвет основы там, где маска рельефа вскрыла краску. */
   bare?: THREE.ColorRepresentation
 }
@@ -27,21 +29,23 @@ const DUST = new THREE.Color('#a38a66')
  * выборки выбирает нормаль, поэтому развёртка не нужна и одинакова у стены, ящика и трубы.
  */
 export function surfaceDetail<T extends THREE.MeshStandardMaterial>(material: T, look: SurfaceLook): T {
-  const own = {
+  // Карты рельефа считаются при первой сборке шейдера: объявление материала ничего не стоит.
+  let ready: Record<string, THREE.IUniform> | undefined
+  const own = () => (ready ??= {
     sNoise: { value: noiseMap() }, sRelief: { value: reliefMap(look.relief) }, sDust: { value: DUST },
     sScale: { value: new THREE.Vector4(1 / look.tile, look.bump, look.cavity ?? 0.3, look.dust ?? 0.35) },
     sWear: { value: new THREE.Vector2(look.blotch ?? 0.3, look.streak ?? 0.25) },
-    sBare: { value: new THREE.Color(look.bare ?? 0) },
-  }
+    sBare: { value: new THREE.Color(look.bare ?? 0) }, sZoom: { value: look.zoom ?? 1 },
+  })
   const defines = `${look.strata ? '#define SURFACE_STRATA\n' : ''}${look.bare === undefined ? '' : '#define SURFACE_BARE\n'}`
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, own)
-    shader.vertexShader = 'varying vec3 vSurface; varying vec3 vSurfaceUp; varying vec3 vSurfaceAxis;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
-    vSurface = transformed * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
+    Object.assign(shader.uniforms, own())
+    shader.vertexShader = 'varying vec3 vSurface; varying vec3 vSurfaceUp; varying vec3 vSurfaceAxis; uniform float sZoom;\n' + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+    vSurface = transformed * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)) * sZoom;
     vSurfaceAxis = objectNormal;
     vSurfaceUp = inverseTransformDirection(transformedNormal, viewMatrix);`)
     shader.fragmentShader = /* glsl */ `${defines}varying vec3 vSurface; varying vec3 vSurfaceUp; varying vec3 vSurfaceAxis;
-uniform sampler2D sNoise, sRelief; uniform vec3 sDust; uniform vec4 sScale; uniform vec2 sWear; uniform vec3 sBare;
+uniform sampler2D sNoise, sRelief; uniform vec3 sDust; uniform vec4 sScale; uniform vec2 sWear; uniform vec3 sBare; uniform float sZoom;
 #ifdef SURFACE_STRATA
 #define gNoise sNoise
 ${STRATA_GLSL}#endif
@@ -81,7 +85,7 @@ vec3 sTilt; float sDusty;
     sDusty = smoothstep(.55, .95, upward) * sScale.w * smoothstep(.25, .75, mid * .6 + broad * .5) * (1. - relief.a * .4);
     diffuseColor.rgb = mix(diffuseColor.rgb, sDust, sDusty);
     float keep = 1. - smoothstep(12., 60., length(vViewPosition)) * .85;
-    sTilt = (u * (relief.r * 2. - 1.) + v * (relief.g * 2. - 1.)) * sScale.y * keep;
+    sTilt = (u * (relief.r * 2. - 1.) + v * (relief.g * 2. - 1.)) * sScale.y * keep * sZoom;
   }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .97, sDusty);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - sDusty;')
@@ -94,7 +98,7 @@ vec3 sTilt; float sDusty;
     normal = normalize(normal + tilt * inversesqrt(max(1., dot(tilt, tilt) * .5)));
   }`)
   }
-  material.customProgramCacheKey = () => `surface-detail-v2${look.strata ? ':strata' : ''}${look.bare === undefined ? '' : ':bare'}`
+  material.customProgramCacheKey = () => `surface-detail-v3${look.strata ? ':strata' : ''}${look.bare === undefined ? '' : ':bare'}`
   // Three не копирует onBeforeCompile: без этого перекрашенная копия теряла рельеф и пятна.
   const clone = material.clone
   material.clone = (() => surfaceDetail(clone.call(material) as T, look)) as typeof clone
