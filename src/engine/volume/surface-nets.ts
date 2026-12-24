@@ -197,39 +197,47 @@ export function surfaceNets(g: SdfGrid, owned?: EdgeRegion): SurfaceMesh {
   return { positions, normals, indices, cells: Float64Array.from(keptCells) }
 }
 
+/** Начала кусков в ячейках: для каждого куска — левый нижний угол в глобальных индексах ячеек. */
+export function planChunks(g: SdfGrid, chunkCells: number): [number, number, number][] {
+  const n = [g.nx, g.ny, g.nz]
+  const out: [number, number, number][] = []
+  for (let cz0 = 0; cz0 < n[2] - 1; cz0 += chunkCells)
+    for (let cy0 = 0; cy0 < n[1] - 1; cy0 += chunkCells)
+      for (let cx0 = 0; cx0 < n[0] - 1; cx0 += chunkCells) out.push([cx0, cy0, cz0])
+  return out
+}
+
+/** Строит один кусок из `planChunks`. Его можно вызывать по одному за кадр. */
+export function meshChunk(g: SdfGrid, chunkCells: number, c0: readonly [number, number, number]): SurfaceMesh {
+  const n = [g.nx, g.ny, g.nz]
+  const PAD = 2
+  const s0 = c0.map((c) => Math.max(0, c - PAD))
+  const s1 = c0.map((c, k) => Math.min(n[k] - 1, c + chunkCells + PAD))
+  const sub = [s1[0] - s0[0] + 1, s1[1] - s0[1] + 1, s1[2] - s0[2] + 1]
+  const values = new Float32Array(sub[0] * sub[1] * sub[2])
+  for (let z = 0; z < sub[2]; z++)
+    for (let y = 0; y < sub[1]; y++)
+      for (let x = 0; x < sub[0]; x++)
+        values[x + sub[0] * (y + sub[1] * z)] = g.values[(s0[0] + x) + n[0] * ((s0[1] + y) + n[1] * (s0[2] + z))]
+  const local: SdfGrid = {
+    nx: sub[0], ny: sub[1], nz: sub[2], cell: g.cell,
+    origin: g.origin, offset: [s0[0] + (g.offset?.[0] ?? 0), s0[1] + (g.offset?.[1] ?? 0), s0[2] + (g.offset?.[2] ?? 0)],
+    values,
+  }
+  // Рёбра этого куска: начальные узлы в [c0, c0+chunk) в глобальных индексах.
+  const owned: EdgeRegion = {
+    min: c0.map((c, k) => c - s0[k]) as [number, number, number],
+    max: c0.map((c, k) => Math.min(c + chunkCells, n[k] - 1) - s0[k]) as [number, number, number],
+  }
+  return surfaceNets(local, owned)
+}
+
 /**
  * Режет большое поле на куски по `chunkCells` ячеек и строит каждый кусок отдельно.
  * Куски перекрываются на два узла с каждой стороны, поэтому на границах нет щелей.
  */
 export function surfaceNetsChunked(g: SdfGrid, chunkCells: number): SurfaceMesh {
-  const n = [g.nx, g.ny, g.nz]
-  const parts: SurfaceMesh[] = []
-  const PAD = 2
-  for (let cz0 = 0; cz0 < n[2] - 1; cz0 += chunkCells)
-    for (let cy0 = 0; cy0 < n[1] - 1; cy0 += chunkCells)
-      for (let cx0 = 0; cx0 < n[0] - 1; cx0 += chunkCells) {
-        const c0 = [cx0, cy0, cz0]
-        const s0 = c0.map((c) => Math.max(0, c - PAD))
-        const s1 = c0.map((c, k) => Math.min(n[k] - 1, c + chunkCells + PAD))
-        const sub = [s1[0] - s0[0] + 1, s1[1] - s0[1] + 1, s1[2] - s0[2] + 1]
-        const values = new Float32Array(sub[0] * sub[1] * sub[2])
-        for (let z = 0; z < sub[2]; z++)
-          for (let y = 0; y < sub[1]; y++)
-            for (let x = 0; x < sub[0]; x++)
-              values[x + sub[0] * (y + sub[1] * z)] = g.values[(s0[0] + x) + n[0] * ((s0[1] + y) + n[1] * (s0[2] + z))]
-        const local: SdfGrid = {
-          nx: sub[0], ny: sub[1], nz: sub[2], cell: g.cell,
-          origin: g.origin, offset: [s0[0] + (g.offset?.[0] ?? 0), s0[1] + (g.offset?.[1] ?? 0), s0[2] + (g.offset?.[2] ?? 0)],
-          values,
-        }
-        // Рёбра этого куска: начальные узлы в [c0, c0+chunk) в глобальных индексах.
-        const owned: EdgeRegion = {
-          min: c0.map((c, k) => c - s0[k]) as [number, number, number],
-          max: c0.map((c, k) => Math.min(c + chunkCells, n[k] - 1) - s0[k]) as [number, number, number],
-        }
-        parts.push(surfaceNets(local, owned))
-      }
-  return mergeSurfaceMeshes(parts)
+  return mergeSurfaceMeshes(planChunks(g, chunkCells).map((c0) => meshChunk(g, chunkCells, c0)))
 }
 
 /**
