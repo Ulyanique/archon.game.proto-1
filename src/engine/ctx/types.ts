@@ -128,7 +128,7 @@ export interface Ctx {
   noises: { pos: THREE.Vector3; radius: number; t: number }[]
   propMods: Record<string, [number, number, number]>
   fxLights: { l: THREE.PointLight; t: number; max: number; i: number }[]
-  fxMeshes: { m: THREE.Mesh; t: number; life: number; vel: THREE.Vector3; kind: string }[]
+  fxMeshes: { m: THREE.Mesh; t: number; life: number; vel: THREE.Vector3; kind: string; pooled?: boolean }[]
   raidAlarm: number
   /** отдельная камера для оружия в руках: узкий FOV, чтобы модель не растягивалась */
   vmCam?: THREE.PerspectiveCamera
