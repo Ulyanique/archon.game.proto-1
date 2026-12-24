@@ -1,5 +1,6 @@
 import { AudioManagerVehicleEngine } from './manager-methods/vehicle-engine'
 import type { EngineSound, EngineVoice } from './vehicle-engine'
+import type { StormRoar } from './ambience/storm-roar'
 import { AudioManagerExplosion } from './manager-methods/explosion'
 import { AudioManagerFootstep } from './manager-methods/footstep'
 import { AudioManagerImpact } from './manager-methods/impact'
@@ -25,6 +26,8 @@ export class AudioManager {
   ready = false
   /** @internal Single lazily allocated transport voice. */
   engineVoice?: EngineVoice
+  /** @internal Рёв бури: один голос, пока она слышна. */
+  stormRoar?: StormRoar
   master!: GainNode
   music!: GainNode
   sfxBus!: GainNode

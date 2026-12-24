@@ -12,6 +12,7 @@ import { G } from '../../game/store'
 import { rebuildActorSpatialIndex } from '../actors/spatial-index'
 export function EngineFixedStep(this: Engine, dt: number): void {
   X.now += dt
+  this.rescue.track(dt)
   if (G().flags.editor_level_preview === true) {
     updateDoors(dt)
     updateLifts(dt)

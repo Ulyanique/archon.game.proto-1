@@ -1,3 +1,5 @@
+import type { StormBearing } from './ambience/storm-roar'
+
 export interface AudioState {
   threat: number
   combat: boolean
@@ -5,6 +7,8 @@ export interface AudioState {
   rad: number
   /** Procedural outdoor storm intensity, from 0 to 1. */
   storm?: number
+  /** Откуда слышна буря открытого мира; null — её нет или она слишком далеко. */
+  stormBearing?: StormBearing | null
   indoor: boolean
   /** A room-specific acoustic cue for the player's apartment. */
   homeRoom?: 'bedroom' | 'bathroom'

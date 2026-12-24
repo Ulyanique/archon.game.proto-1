@@ -144,6 +144,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
     night: X.atmo.night,
     rad,
     storm: X.atmo.storm,
+    stormBearing: this.storm.bearing(s.time),
     indoor: this.isIndoor(),
     homeRoom: homeRoomAt(P.pos.x, P.pos.z) ?? undefined,
     homeShower: s.flags.home_shower_on === true,

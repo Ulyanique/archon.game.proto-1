@@ -37,6 +37,7 @@ export const Tutorial = memo(
               </div>
               <div className="text-sm text-stone-200 mt-0.5">{step.text}</div>
               {!touch && <div className="text-[11px] text-stone-500">{step.hint}</div>}
+              {!touch && <div className="text-[10px] text-stone-600">Esc — пауза, там обучение можно пропустить</div>}
             </div>
           )
         })()}

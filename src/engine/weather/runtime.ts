@@ -1,4 +1,5 @@
 import { G } from '../../game/store'
+import type { StormBearing } from '../audio/ambience/storm-roar'
 import { X } from '../ctx'
 import { DAY_SECONDS } from '../engine-config'
 import { noise2, smooth } from '../noise'
@@ -27,6 +28,14 @@ export class StormRuntime {
   /** Доля мглы, которую видно: под землёй её нет. Меньше нуля — ещё не считали. */
   private veil = -1
 
+  /** Откуда слышна буря. Внутри неё направление остаётся наветренным. */
+  bearing(time: number): StormBearing | null {
+    const { front } = this
+    if (!front) return null
+    const { phase, meters } = forecast(front, time, X.player.pos.x, X.player.pos.z)
+    if (phase !== 'coming' && phase !== 'inside') return null
+    return { x: -front.dirX, z: -front.dirZ, meters, strength: phase === 'inside' ? weather.storm : front.strength }
+  }
   /** До расчёта атмосферы. Возвращает силу ветра для неба, пыли, моря и звука. */
   update(dt: number, time: number, indoor: () => boolean, paused: boolean) {
     const { x, y, z } = X.player.pos

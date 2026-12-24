@@ -21,6 +21,7 @@ import { EngineRenderViewModel } from './engine-methods/render-view-model'
 import { EngineReset } from './engine-methods/reset'
 import { EngineResize } from './engine-methods/resize'
 import { EngineRespawnAtHome } from './engine-methods/respawn-home'
+import { Rescue } from './rescue'
 import { EngineResume } from './engine-methods/resume'
 import { EngineSaveGame } from './engine-methods/save-game'
 import { EngineSnapshot } from './engine-methods/snapshot'
@@ -280,6 +281,7 @@ export class Engine {
   events = new WorldEvents()
   readonly storm = new StormRuntime()
   readonly lanterns = new LanternField()
+  readonly rescue = new Rescue()
   isIndoor() {
     return EngineIsIndoor.call(this)
   }
