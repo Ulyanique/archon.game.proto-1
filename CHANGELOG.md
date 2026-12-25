@@ -84,6 +84,8 @@
 
 - Подлодка, шаг 2: силы воды по подводным треугольникам корпуса (`src/engine/vehicles/submarine/hull-forces.ts`), момент точный для линейного давления. Тест `tests/submarine-hull-forces.ts` в `test:transport`. Не подключено к физике и к миру.
 
+- Подлодка, шаг 3: тело в Rapier с силами воды по корпусу (`src/engine/vehicles/submarine/physics.ts`). Тест `tests/submarine-physics.ts` в `test:transport`: равновесие, без крена, тонет при перегрузе, возврат наклона. Не подключено к миру.
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.
