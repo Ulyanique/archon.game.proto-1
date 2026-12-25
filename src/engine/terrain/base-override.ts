@@ -7,6 +7,8 @@
  */
 export type BaseHeightOverride = (x: number, z: number) => number | null
 
+import { naturalHeightAt } from './natural'
+
 let override: BaseHeightOverride | null = null
 
 /** Задаёт подмену (или снимает, передав null). */
@@ -17,4 +19,16 @@ export function setBaseHeightOverride(fn: BaseHeightOverride | null): void {
 /** Текущая подмена, если задана. Нужна тестам и отладке. */
 export function baseHeightOverride(): BaseHeightOverride | null {
   return override
+}
+
+/**
+ * Базовая высота для всех потребителей: дороги, гавань, `heightAt`. Подмена, если задана и вернула число;
+ * иначе natural. Так эрозия видна всем сразу, а без подмены поведение прежнее.
+ */
+export function baseHeightAt(x: number, z: number): number {
+  if (override) {
+    const v = override(x, z)
+    if (v !== null) return v
+  }
+  return naturalHeightAt(x, z)
 }

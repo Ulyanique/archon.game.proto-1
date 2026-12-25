@@ -74,6 +74,8 @@
 
 - Эрозия, шаг 8: крючок подмены базовой высоты (`src/engine/terrain/base-override.ts`) в `heightAt`. По умолчанию не задан: высота прежняя. Тест `tests/geo-erosion-hook.ts` в `test:geography`. Включать в мире нельзя: дороги и гавань читают `naturalHeightAt` напрямую.
 
+- Эрозия, шаг 9: дороги (`roads/network.ts`, `roads/geometry.ts`) и гавань (`harbor/layout.ts`) читают общую базовую высоту `baseHeightAt` вместо `naturalHeightAt`. Без подмены результат прежний (проверено тестами дорог и гавани). Тест `tests/geo-erosion-hook.ts` расширен.
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.

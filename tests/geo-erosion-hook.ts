@@ -4,7 +4,7 @@ import { mineApronHeight } from '../src/engine/subsurface/layout'
 import { roadbedHeight } from '../src/engine/roads/earthworks'
 import { naturalHeightAt } from '../src/engine/terrain/natural'
 import { heightAt } from '../src/engine/terrain/height'
-import { setBaseHeightOverride, baseHeightOverride } from '../src/engine/terrain/base-override'
+import { setBaseHeightOverride, baseHeightOverride, baseHeightAt } from '../src/engine/terrain/base-override'
 import { ErosionField } from '../src/engine/geography/erosion-field'
 import { computeErosionTile } from '../src/engine/geography/erosion-tile'
 
@@ -34,7 +34,11 @@ function main() {
   }
   assert.equal(calls.length, points.length, 'подмену вызвали по разу на точку')
 
-  // 4. Сброс возвращает прежнее поведение.
+  // 4. Сброс возвращает прежнее поведение. Общая база (дороги, гавань) видит ту же подмену, что и heightAt.
+  setBaseHeightOverride(null)
+  for (const [x, z] of points) assert.equal(baseHeightAt(x, z), naturalHeightAt(x, z), 'без подмены база = natural')
+  setBaseHeightOverride((x, z) => naturalHeightAt(x, z) + 3)
+  for (const [x, z] of points) assert.equal(baseHeightAt(x, z), naturalHeightAt(x, z) + 3, 'с подмене база = подмена')
   setBaseHeightOverride(null)
   for (const [x, z] of points) assert.equal(heightAt(x, z), mineApronHeight(x, z, roadbedHeight(x, z, naturalHeightAt(x, z))), 'после сброса natural')
 
