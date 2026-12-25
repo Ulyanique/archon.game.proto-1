@@ -70,6 +70,8 @@
 
 - Эрозия, шаг 6: оболочка воркера `erosion.worker.ts`, фабрики обычной и однофайловой (`SINGLE=1`) сборки; правило в `vite.config.ts` по образцу воркера мешинга. Тест `tests/geo-erosion-worker-shell.ts` в `test:geography`. В мир ещё не подключено.
 
+- Эрозия, шаг 7: расписание участков для чанка (`src/engine/geography/erosion-schedule.ts`). Чанк строится только когда готовы все участки, которые на него влияют. Тест `tests/geo-erosion-schedule.ts` в `test:geography`.
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.
