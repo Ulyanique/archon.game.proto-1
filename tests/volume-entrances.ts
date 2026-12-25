@@ -31,11 +31,11 @@ async function main() {
 
   // 2. Запрет в центре блокирует вход; запрет на кольце тоже.
   assert.equal(planEntrance({ x: 0, y: 8, z: 0, r: 4 }, { ground: () => 20, blocked: (x, z) => Math.hypot(x, z) < 1 }), null)
-  assert.equal(
-    planEntrance({ x: 0, y: 8, z: 0, r: 4 }, { ground: () => 20, blocked: (x, z) => Math.hypot(x - 11.07, z - 11.07) < 1.5 }),
-    null,
-    'запрет на кольце проверки (r0 + 2 ≈ 15.7, угол 45°) блокирует провал',
-  )
+  // Запрет на кольце проверки блокирует провал. Трубка в скале может найтись в другом месте, но не в запрете.
+  const ringBlock = (x: number, z: number) => Math.hypot(x - 11.07, z - 11.07) < 1.5
+  const ringRes = planEntrance({ x: 0, y: 8, z: 0, r: 4 }, { ground: () => 20, blocked: ringBlock })
+  assert.notEqual(ringRes?.kind, 'sinkhole', 'провал на запрете не ставится')
+  if (ringRes) assert.equal(ringBlock(ringRes.top[0], ringRes.top[2]), false, 'устье трубки не в запрете')
 
   // 3. Трубка в скале: плато на 120 м (глубже колодца, поэтому не провал), обрыв по +X до уровня земли.
   // Трубка идёт от блоба по горизонтали до дневного света (около x = 10).

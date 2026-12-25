@@ -41,7 +41,7 @@ export const SINKHOLE_SHAFT_FLARE = 1.2
 export const SINKHOLE_RUN_PER_DEPTH = 0.9
 export const SINKHOLE_MAX_TOP_RADIUS = 16
 export const PORTAL_MIN_FACE = 4
-export const PORTAL_MAX_FACE = 60
+export const PORTAL_MAX_FACE = 150
 /** Над пещерой должна быть стена породы этой высоты, иначе трубка выходит в низину. */
 export const PORTAL_MIN_WALL = 4
 /** Отступ входа от края чанка, чтобы вход целиком попадал в один чанк. */
@@ -78,6 +78,41 @@ function clear(env: EntranceEnv, x: number, z: number, r: number): boolean {
   return true
 }
 
+/** Наклон трубки-входа вверх от блоба: 0.5 (около 27°). Круче — это уже шахта. */
+export const TUBE_SLOPE = 0.5
+
+export interface TubeExit {
+  x: number
+  y: number
+  z: number
+}
+
+/**
+ * Выход трубки из пещеры (x0, y0, z0) радиуса r1 на склон. Луч идёт горизонтально; линия трубки
+ * y = y0 + TUBE_SLOPE·t. Выход — первая точка на t ≥ PORTAL_MIN_FACE, где склон опустился до трубки.
+ * До выхода трубка всегда под породой (первое пересечение). Чистая функция.
+ */
+export function findTubeExit(
+  ground: (x: number, z: number) => number,
+  x0: number,
+  y0: number,
+  z0: number,
+  r1: number,
+): TubeExit | null {
+  for (let a = 0; a < 16; a++) {
+    const dx = Math.cos((a * Math.PI) / 8), dz = Math.sin((a * Math.PI) / 8)
+    for (let t = 1; t <= PORTAL_MAX_FACE; t++) {
+      const y = y0 + TUBE_SLOPE * t
+      const g = ground(x0 + dx * t, z0 + dz * t)
+      if (g < y + r1) {
+        if (t >= PORTAL_MIN_FACE) return { x: x0 + dx * t, y, z: z0 + dz * t }
+        break
+      }
+    }
+  }
+  return null
+}
+
 /**
  * Вход для блоба пещеры или null. Сначала пробуем провал (он заметнее и проще), затем трубку в скале.
  * Детерминирован: зависит только от блоба и окружения.
@@ -96,32 +131,10 @@ export function planEntrance(blob: CaveBlob, env: EntranceEnv): Entrance | null 
       return { kind: 'sinkhole', top: [blob.x, groundHere + 0.5, blob.z], r0, bottom, r1 }
   }
 
-  // Вход в скале: горизонтальная трубка на высоте блоба. Устье — точка, где рельеф опускается до уровня
-  // трубки (дневной свет). До устья над трубкой должна быть сплошная порода не тоньше PORTAL_MIN_WALL.
-  const tubeY = blob.y + 1.5
-  for (let a = 0; a < 16; a++) {
-    const dx = Math.cos((a * Math.PI) / 8), dz = Math.sin((a * Math.PI) / 8)
-    const at = (s: number) => env.ground(blob.x + dx * s, blob.z + dz * s)
-    let outer = -1
-    for (let s = 1; s <= PORTAL_MAX_FACE; s++) {
-      if (at(s) < tubeY + r1) {
-        outer = s
-        break
-      }
-      if (at(s) < tubeY + r1 + PORTAL_MIN_WALL) break
-    }
-    if (outer < PORTAL_MIN_FACE) continue
-    let roofed = true
-    for (let s = 1; s < outer; s++) {
-      if (at(s) < tubeY + r1 + PORTAL_MIN_WALL) {
-        roofed = false
-        break
-      }
-    }
-    if (!roofed) continue
-    const ox = blob.x + dx * outer, oz = blob.z + dz * outer
-    if (!clear(env, ox, oz, r1)) continue
-    return { kind: 'portal', top: [ox, tubeY, oz], r0: r1, bottom, r1 }
+  // Вход в скале: трубка от блоба по склону (до TUBE_SLOPE вверх) до точки, где склон пересекает её линию.
+  const exit = findTubeExit(env.ground, blob.x, blob.y, blob.z, r1)
+  if (exit && clear(env, exit.x, exit.z, r1)) {
+    return { kind: 'portal', top: [exit.x, exit.y, exit.z], r0: r1, bottom, r1 }
   }
   return null
 }
