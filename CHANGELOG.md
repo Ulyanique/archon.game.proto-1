@@ -66,6 +66,8 @@
 
 - Эрозия, шаг 4: вычисление участка вынесено в чистую функцию `computeErosionTile` (`src/engine/geography/erosion-tile.ts`) с проверкой входа: лимит 256 клеток, отказ при NaN и дробных индексах. Тест `tests/geo-erosion-tile.ts` в `test:geography`. Кэш `ErosionField` использует её; опция `naturalAt` убрана, высота одна (`naturalHeightAt`).
 
+- Эрозия, шаг 5: ядро и клиент воркера эрозии (`erosion-worker-core.ts`, `erosion-worker-client.ts`): очередь участков, отмена, отказ на плохом входе без остановки очереди, dispose. Тест `tests/geo-erosion-worker.ts` в `test:geography`. Оболочка Worker и сборка `SINGLE=1` — следующий шаг.
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.
