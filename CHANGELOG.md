@@ -64,6 +64,8 @@
 
 - Эрозия, шаг 3: кэш поправок по участкам (`src/engine/geography/erosion-field.ts`) с синхронным поиском и откатом к natural; поправка только при готовых четырёх участках. Тест `tests/geo-erosion-field.ts` в `test:geography`. В `heightAt` пока не подключено.
 
+- Эрозия, шаг 4: вычисление участка вынесено в чистую функцию `computeErosionTile` (`src/engine/geography/erosion-tile.ts`) с проверкой входа: лимит 256 клеток, отказ при NaN и дробных индексах. Тест `tests/geo-erosion-tile.ts` в `test:geography`. Кэш `ErosionField` использует её; опция `naturalAt` убрана, высота одна (`naturalHeightAt`).
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.

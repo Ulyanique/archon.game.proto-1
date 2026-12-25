@@ -6,7 +6,7 @@ import { naturalHeightAt } from '../src/engine/terrain/natural'
 
 const grid = { step: 64, originX: 0, originZ: 0 }
 const make = () =>
-  new ErosionField({ grid, cell: 4, naturalAt: naturalHeightAt, erosion: { droplets: 6000, maxSteps: 60, seed: 1 } })
+  new ErosionField({ grid, cell: 4, erosion: { droplets: 6000, maxSteps: 60, seed: 1 } })
 
 function main() {
   // 1. Без готовых участков возвращается natural.

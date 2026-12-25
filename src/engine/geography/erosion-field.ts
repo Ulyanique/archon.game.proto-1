@@ -11,21 +11,17 @@
  *
  * Вычисление здесь синхронное. Фоновый воркер подключается на следующем шаге, интерфейс не меняется.
  */
-import { erodeHeightfield, type ErosionOptions } from './erosion'
-import { tilesAt, tileCenter, type TileGrid } from './erosion-blend'
+import { naturalHeightAt } from '../terrain/natural'
+import type { ErosionOptions } from './erosion'
+import { tilesAt, type TileGrid } from './erosion-blend'
+import { computeErosionTile } from './erosion-tile'
 
 export interface ErosionFieldOptions {
   grid: TileGrid
   /** Размер клетки поправки, м. Участок содержит (2·step / cell) клеток по стороне. */
   cell: number
-  /** Натуральная высота (без эрозии). */
-  naturalAt: (x: number, z: number) => number
   /** Параметры эрозии участка; seed получает хэш координат участка. */
   erosion: Partial<ErosionOptions>
-}
-
-function tileSeed(i: number, j: number): number {
-  return ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) | 0
 }
 
 export class ErosionField {
@@ -43,17 +39,8 @@ export class ErosionField {
   computeTile(i: number, j: number): void {
     const k = this.key(i, j)
     if (this.tiles.has(k)) return
-    const { grid, cell, naturalAt, erosion } = this.opts
-    const [cx, cz] = tileCenter(i, j, grid)
-    const x0 = cx - grid.step, z0 = cz - grid.step
-    const n = Math.round((2 * grid.step) / cell)
-    const src = new Float32Array(n * n)
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) src[y * n + x] = naturalAt(x0 + x * cell, z0 + y * cell)
-    const out = erodeHeightfield(src, n, { ...erosion, seed: tileSeed(i, j) }).heights
-    const delta = new Float32Array(n * n)
-    for (let q = 0; q < delta.length; q++) delta[q] = out[q] - src[q]
-    this.tiles.set(k, { n, delta, x0, z0 })
+    const r = computeErosionTile({ i, j, grid: this.opts.grid, cell: this.opts.cell, erosion: this.opts.erosion })
+    this.tiles.set(k, { n: r.n, delta: r.delta, x0: r.x0, z0: r.z0 })
   }
 
   /** Поправка в точке, или null, если не все участки вокруг точки готовы. */
@@ -70,7 +57,7 @@ export class ErosionField {
 
   /** Высота с эрозией, если участки готовы; иначе natural. */
   heightAt(x: number, z: number): number {
-    const natural = this.opts.naturalAt(x, z)
+    const natural = naturalHeightAt(x, z)
     const d = this.deltaAt(x, z)
     return d === null ? natural : natural + d
   }
