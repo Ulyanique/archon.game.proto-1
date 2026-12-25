@@ -35,6 +35,11 @@ export class ErosionField {
     return this.tiles.has(this.key(i, j))
   }
 
+  /** Кладёт готовую поправку (например, от воркера). Повторная вставка того же участка заменяет его. */
+  insertTile(r: { n: number; delta: Float32Array; x0: number; z0: number }, i: number, j: number): void {
+    this.tiles.set(this.key(i, j), { n: r.n, delta: r.delta, x0: r.x0, z0: r.z0 })
+  }
+
   /** Считает поправку участка (синхронно) и кладёт в кэш. Повторный вызов ничего не меняет. */
   computeTile(i: number, j: number): void {
     const k = this.key(i, j)

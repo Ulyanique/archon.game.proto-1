@@ -72,6 +72,8 @@
 
 - Эрозия, шаг 7: расписание участков для чанка (`src/engine/geography/erosion-schedule.ts`). Чанк строится только когда готовы все участки, которые на него влияют. Тест `tests/geo-erosion-schedule.ts` в `test:geography`.
 
+- Эрозия, шаг 8: крючок подмены базовой высоты (`src/engine/terrain/base-override.ts`) в `heightAt`. По умолчанию не задан: высота прежняя. Тест `tests/geo-erosion-hook.ts` в `test:geography`. Включать в мире нельзя: дороги и гавань читают `naturalHeightAt` напрямую.
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.
