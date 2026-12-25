@@ -62,6 +62,8 @@
 
 - Эрозия, шаг 2: склейка поправок соседних участков весами-«шапочками» (`src/engine/geography/erosion-blend.ts`), без швов по построению; тест `tests/geo-erosion-blend.ts` в `test:geography`. Замер: без склейки стык расходился до 8–11 м. В мир ещё не подключено.
 
+- Эрозия, шаг 3: кэш поправок по участкам (`src/engine/geography/erosion-field.ts`) с синхронным поиском и откатом к natural; поправка только при готовых четырёх участках. Тест `tests/geo-erosion-field.ts` в `test:geography`. В `heightAt` пока не подключено.
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.
