@@ -52,6 +52,7 @@ function soundWorkerFactoryPlugin(useInline: boolean): Plugin {
   const bankPath = path.resolve(__dirname, 'src/engine/audio/bank/bank.ts').replace(/\\/g, '/')
   const inlinePath = path.resolve(__dirname, 'src/engine/audio/bank/worker-factory-inline.ts')
   const volumeInlinePath = path.resolve(__dirname, 'src/engine/volume/mesh-worker-factory-inline.ts')
+  const erosionInlinePath = path.resolve(__dirname, 'src/engine/geography/erosion-worker-factory-inline.ts')
   return {
     name: 'archon-sound-worker-factory',
     enforce: 'pre',
@@ -60,6 +61,8 @@ function soundWorkerFactoryPlugin(useInline: boolean): Plugin {
       // Воркер мешинга объёмной геометрии: тот же приём, что и для звука.
       // Имя модуля уникально, поэтому не важно, как его импортируют: относительно или через алиас '@'.
       if (useInline && /(^|\/)mesh-worker-factory$/.test(source)) return volumeInlinePath
+      // Воркер эрозии рельефа: тот же приём.
+      if (useInline && /(^|\/)erosion-worker-factory$/.test(source)) return erosionInlinePath
       return null
     },
   }

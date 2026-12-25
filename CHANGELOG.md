@@ -68,6 +68,8 @@
 
 - Эрозия, шаг 5: ядро и клиент воркера эрозии (`erosion-worker-core.ts`, `erosion-worker-client.ts`): очередь участков, отмена, отказ на плохом входе без остановки очереди, dispose. Тест `tests/geo-erosion-worker.ts` в `test:geography`. Оболочка Worker и сборка `SINGLE=1` — следующий шаг.
 
+- Эрозия, шаг 6: оболочка воркера `erosion.worker.ts`, фабрики обычной и однофайловой (`SINGLE=1`) сборки; правило в `vite.config.ts` по образцу воркера мешинга. Тест `tests/geo-erosion-worker-shell.ts` в `test:geography`. В мир ещё не подключено.
+
 ### Changed
 
 - Карта стыка объёмных пещер с карстовой штольней (`docs/VOLUME-CAVES.md`): 22 файла зависят от `mineSectionAt`. Два решения владельца записаны в `docs/QUESTIONS.md` (№ 4 и 5). В мир ничего не подключено.
