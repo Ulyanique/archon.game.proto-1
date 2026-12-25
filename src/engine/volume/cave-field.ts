@@ -11,6 +11,7 @@
 import { hash2 } from '../noise'
 import { aboveMine } from '../subsurface/layout'
 import { sampleSdf, surfaceNetsChunked, type SdfGrid, type SurfaceMesh } from './surface-nets'
+import { entrancesSdf, type Entrance } from './entrances'
 
 export const CAVE_BLOCK = 96
 export const CAVE_BAND = { top: -10, bottom: -60 } as const
@@ -31,6 +32,8 @@ export interface AuthoredCave {
 export interface CaveWorld {
   seed: number
   authored: readonly AuthoredCave[]
+  /** Входы (провалы и трубки в скалах), уже выбранные для этой области. */
+  entrances?: readonly Entrance[]
 }
 
 export interface CaveBlob {
@@ -85,6 +88,7 @@ export function proceduralCaveSdf(seed: number, x: number, y: number, z: number)
 /** Поле пустоты мира: процедурные пещеры, а в авторских областях — минимум с полем автора. */
 export function caveSdfAt(world: CaveWorld, x: number, y: number, z: number): number {
   let d = proceduralCaveSdf(world.seed, x, y, z)
+  if (world.entrances && world.entrances.length > 0) d = Math.min(d, entrancesSdf(world.entrances, x, y, z))
   for (const cave of world.authored) {
     if (x < cave.min[0] || x > cave.max[0] || y < cave.min[1] || y > cave.max[1] || z < cave.min[2] || z > cave.max[2]) continue
     const s = sampleSdf(cave.field, x, y, z)

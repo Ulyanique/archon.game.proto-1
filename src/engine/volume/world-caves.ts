@@ -17,6 +17,7 @@ import type { Collider } from '@dimforge/rapier3d-compat'
 import { CHUNK } from '../terrain/config'
 import { addVolumeCollider } from './collision'
 import { CAVE_BAND, CAVE_BLOCK, proceduralCave, type CaveWorld } from './cave-field'
+import type { Entrance } from './entrances'
 import type { Physics } from '../physics'
 import type { VolumeMeshWorkerClient } from './mesh-worker-client'
 import type { SurfaceMesh } from './surface-nets'
@@ -57,6 +58,17 @@ export function chunkMayHaveCave(world: CaveWorld, cx: number, cz: number, chunk
   return false
 }
 
+/**
+ * Размеры поля: по высоте поле доходит до устья самого высокого входа, иначе провал обрывался бы
+ * в воздухе. Без входов размеры постоянные (`CAVE_DIMS`).
+ */
+export function caveDimsFor(entrances: readonly Entrance[]): [number, number, number] {
+  let top = CAVE_FIELD_Y1
+  for (const e of entrances) top = Math.max(top, e.top[1] + 3)
+  if (top === CAVE_FIELD_Y1) return CAVE_DIMS
+  return [CAVE_DIMS[0], Math.round((top - CAVE_FIELD_Y0) / CAVE_CELL) + 1, CAVE_DIMS[2]]
+}
+
 /** Минимальная часть чанка, которую слой трогает. Совпадает с полями группы и физики `Chunk`. */
 export interface CaveHost {
   key: string
@@ -83,6 +95,8 @@ interface HostState {
 const EMPTY: SurfaceMesh = { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0), cells: new Float64Array(0) }
 
 export interface CaveLayerOptions {
+  /** Входы чанка (провалы и трубки в скалах). Без функции входов нет. */
+  entrancesFor?: (cx: number, cz: number) => Entrance[]
   /** Фабрика материала породы. Передаётся снаружи, чтобы модуль не тянул рендерер. */
   material: () => THREE.Material
   /** Создание меша через THREE: передаётся снаружи, поэтому модуль проверяется в Node без рендерера. */
@@ -121,7 +135,15 @@ export class CaveLayer {
       this.complete(entry, EMPTY)
       return
     }
-    this.client.enqueueCave(entry.id, this.world, [host.cx * CHUNK, CAVE_FIELD_Y0, host.cz * CHUNK], CAVE_CELL, CAVE_DIMS, CAVE_CHUNK_CELLS)
+    const entrances = this.options.entrancesFor?.(host.cx, host.cz) ?? []
+    this.client.enqueueCave(
+      entry.id,
+      { ...this.world, entrances },
+      [host.cx * CHUNK, CAVE_FIELD_Y0, host.cz * CHUNK],
+      CAVE_CELL,
+      caveDimsFor(entrances),
+      CAVE_CHUNK_CELLS,
+    )
   }
 
   /**

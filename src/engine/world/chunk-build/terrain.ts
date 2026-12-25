@@ -7,6 +7,8 @@ import { mat } from '../../materials'
 import { groundColor, heightAt } from '../../terrain'
 import { Chunk } from '../chunk'
 import { RES, STEP } from '../streaming-resources'
+import { chunkEntrances } from '../../volume/entrance-world'
+import { filterEntranceTriangles } from '../../volume/entrances'
 
 export type TerrainPhaseObserver = (phase: string, elapsedMs: number) => void
 
@@ -111,7 +113,8 @@ function createTerrainIndices() {
 
 function publishTerrain(c: Chunk, state: TerrainBuildState, cut: MineTerrainCut | null) {
   c.verts = cut?.vertices ?? state.vertices
-  c.idx = cut?.indices ?? state.terrainIndices!
+  // Входы в пещеры (провалы и трубки в скалах) вырезают треугольники рельефа; без флага входов нет.
+  c.idx = filterEntranceTriangles(c.verts, cut?.indices ?? state.terrainIndices!, chunkEntrances(c.cx, c.cz))
   c.terrainColors = cut?.colors ?? state.colors
   c.terrainUv = cut?.uv ?? state.uv
   // Вырезка шахты добавляет свои грани: их нормали считаются по треугольникам.

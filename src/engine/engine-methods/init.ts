@@ -21,6 +21,7 @@ import { LightBudget } from '../world/light-budget'
 import { SEED } from '../terrain/config'
 import { mat } from '../materials'
 import { CaveLayer, VOLUME_CAVES_STORAGE_KEY, volumeCavesEnabled } from '../volume/world-caves'
+import { chunkEntrances, setCaveEntrancesActive } from '../volume/entrance-world'
 import { VolumeMeshWorkerClient, type MeshWorkerLike } from '../volume/mesh-worker-client'
 import { createMeshWorker } from '../volume/mesh-worker-factory'
 function storedFlag(): string | null {
@@ -112,9 +113,13 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   this.chunkActivations.clear()
   X.caves?.dispose()
   X.caves = null
-  if (volumeCavesEnabled(globalThis.location?.search ?? '', storedFlag())) {
+  const cavesOn = volumeCavesEnabled(globalThis.location?.search ?? '', storedFlag())
+  // Входы меняют рельеф, поэтому включаются только вместе с флагом и до первого построения чанков.
+  setCaveEntrancesActive(cavesOn)
+  if (cavesOn) {
     const client = new VolumeMeshWorkerClient(() => createMeshWorker() as unknown as MeshWorkerLike)
     X.caves = new CaveLayer(client, { seed: SEED, authored: [] }, X.phys, {
+      entrancesFor: chunkEntrances,
       material: () => mat('rock'),
       makeMesh: (geometry, material) => {
         const mesh = new THREE.Mesh(geometry, material as THREE.Material)
