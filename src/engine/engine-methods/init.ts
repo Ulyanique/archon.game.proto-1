@@ -22,6 +22,7 @@ import { CHUNK, SEED } from '../terrain/config'
 import { mat } from '../materials'
 import { CaveLayer, VOLUME_CAVES_STORAGE_KEY, volumeCavesEnabled } from '../volume/world-caves'
 import { EROSION_STORAGE_KEY, startErosionIfEnabled } from '../geography/erosion-runtime'
+import { FAR_EDGE } from '../world/far-terrain'
 import { createErosionWorker } from '../geography/erosion-worker-factory'
 import type { ErosionWorkerLike } from '../geography/erosion-worker-client'
 import { chunkEntrances, setCaveEntrancesActive } from '../volume/entrance-world'
@@ -118,10 +119,17 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.caves = null
   const cavesOn = volumeCavesEnabled(globalThis.location?.search ?? '', storedFlag())
   // Эрозия за флагом `?erosion=1`: шлюз построения чанков ждёт участков; по умолчанию выключена.
-  startErosionIfEnabled(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(EROSION_STORAGE_KEY) ?? null, {
-    chunkSize: CHUNK,
-    createWorker: () => createErosionWorker() as unknown as ErosionWorkerLike,
-  })
+  // Пул воркеров: до 4 штук, один ядро оставляем главному потоку. Дальний круг ждёт все свои участки.
+  startErosionIfEnabled(
+    globalThis.location?.search ?? '',
+    globalThis.localStorage?.getItem(EROSION_STORAGE_KEY) ?? null,
+    {
+      chunkSize: CHUNK,
+      workers: Math.min(4, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1)),
+      createWorker: () => createErosionWorker() as unknown as ErosionWorkerLike,
+    },
+    FAR_EDGE,
+  )
   // Входы меняют рельеф, поэтому включаются только вместе с флагом и до первого построения чанков.
   setCaveEntrancesActive(cavesOn)
   if (cavesOn) {

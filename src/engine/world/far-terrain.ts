@@ -4,6 +4,7 @@ import { mat } from '../materials'
 import { groundColor, heightAt } from '../terrain'
 import { CHUNK } from '../terrain/config'
 import { LOAD_MARGIN } from './streaming-methods/update-plan'
+import { farGateOpen } from './chunk-gate'
 
 const SECTORS = 160, RINGS = 46
 /** Дальняя граница: дальше остаётся меньше процента цвета земли, остальное — воздух. */
@@ -12,6 +13,8 @@ export const FAR_EDGE = 4200
 const TUCK = 5
 /** Высот за кадр, мс: полная сетка собирается за десяток кадров и подменяет старую целиком. */
 const BUDGET_MS = 1
+/** Как часто проверять шлюз, пока он закрыт, мс. */
+const CHECK_MS = 500
 
 interface Task { x: number; z: number; inner: number; next: number; heights: Float32Array }
 
@@ -37,6 +40,9 @@ export class FarTerrain {
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>
   private task: Task | null = null
   private built: { x: number; z: number; inner: number } | null = null
+  /** Шлюз закрыт: сетку не строим, а проверяем его не чаще раза в CHECK_MS (проверка ставит участки в очередь). */
+  private waiting = false
+  private nextCheck = 0
   constructor(private readonly root: THREE.Object3D) {
     const count = SECTORS * RINGS, geometry = new THREE.BufferGeometry(), index = new Uint32Array(SECTORS * (RINGS - 1) * 6)
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2], ['land', 4]] as const)
@@ -64,6 +70,17 @@ export class FarTerrain {
     const x = (Math.floor(px / CHUNK) + 0.5) * CHUNK, z = (Math.floor(pz / CHUNK) + 0.5) * CHUNK
     const { built, task } = this
     this.mesh.visible = !!built
+    // Шлюз (эрозия): пока участки круга не готовы, сетка не строится; старая остаётся видимой.
+    if (!task && (!built || this.waiting || built.x !== x || built.z !== z)) {
+      const now = performance.now()
+      if (now < this.nextCheck) return
+      this.nextCheck = now + CHECK_MS
+      if (!farGateOpen(x, z)) {
+        this.waiting = true
+        return
+      }
+    }
+    this.waiting = false
     const stale = !built || built.inner !== inner || built.x !== x || built.z !== z
     if (stale && !task) this.task = { x, z, inner, next: 0, heights: new Float32Array(SECTORS * RINGS) }
     if (!this.task) return
