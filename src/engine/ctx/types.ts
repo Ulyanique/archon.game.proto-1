@@ -6,6 +6,7 @@ import type { Actor } from '../actors'
 import type { Physics } from '../physics'
 import type { Atmosphere, MegaManager, World } from '../world'
 import type { LightBudget } from '../world/light-budget'
+import type { CaveLayer } from '../volume/world-caves'
 
 export interface Prop {
   id: string
@@ -117,6 +118,8 @@ export interface Ctx {
   far?: FarTerrain
   /** Трава, камни и сучья вокруг игрока. */
   cover?: GroundCover
+  /** Объёмные пещеры за флагом `?volumeCaves=1`; без флага отсутствуют. */
+  caves?: CaveLayer | null
   props: Prop[]
   actors: Actor[]
   interactables: Interactable[]

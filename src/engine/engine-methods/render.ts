@@ -133,6 +133,7 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   // мир
   X.world.update(P.pos.x, P.pos.z, ui ? 0 : 1)
   this.chunkActivations.update(ui ? 0 : 1)
+  X.caves?.update()
   updateHomeFixtureEffects(dt)
   X.world.updateFires(dt)
   X.atmo.storm = this.storm.update(dt, s.time, () => this.isIndoor(), ui)

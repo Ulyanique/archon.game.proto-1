@@ -18,6 +18,19 @@ import { VM_TUNE, createPlayer, initViewModel } from '../player'
 import { WorldRenderPipeline } from '../render-pipeline'
 import { Atmosphere, MegaManager, World } from '../world'
 import { LightBudget } from '../world/light-budget'
+import { SEED } from '../terrain/config'
+import { mat } from '../materials'
+import { CaveLayer, VOLUME_CAVES_STORAGE_KEY, volumeCavesEnabled } from '../volume/world-caves'
+import { VolumeMeshWorkerClient, type MeshWorkerLike } from '../volume/mesh-worker-client'
+import { createMeshWorker } from '../volume/mesh-worker-factory'
+function storedFlag(): string | null {
+  try {
+    return localStorage.getItem(VOLUME_CAVES_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
 function* chunkActivationTasks(c: Chunk) {
   yield () => spawnMineWorksite(c.cx, c.cz, c.key)
   yield () => spawnHarborSigns(c.cx, c.cz, c.key)
@@ -97,10 +110,35 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.far = new FarTerrain(scene)
   X.cover = new GroundCover(scene)
   this.chunkActivations.clear()
-  X.world.onActivate = (c) => this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
+  X.caves?.dispose()
+  X.caves = null
+  if (volumeCavesEnabled(globalThis.location?.search ?? '', storedFlag())) {
+    const client = new VolumeMeshWorkerClient(() => createMeshWorker() as unknown as MeshWorkerLike)
+    X.caves = new CaveLayer(client, { seed: SEED, authored: [] }, X.phys, {
+      material: () => mat('rock'),
+      makeMesh: (geometry, material) => {
+        const mesh = new THREE.Mesh(geometry, material as THREE.Material)
+        mesh.receiveShadow = true
+        return mesh
+      },
+      makeGeometry: (positions, normals, indices) => {
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+        geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+        geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+        return geometry
+      },
+      onError: (message) => console.warn('[объёмные пещеры]', message),
+    })
+  }
+  X.world.onActivate = (c) => {
+    this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
+    X.caves?.activate(c)
+  }
   X.world.onDeactivate = (c) => {
     this.chunkActivations.cancel(c.key)
     despawnChunk(c.key)
+    X.caves?.deactivate(c.key)
   }
   // пул источников света: количество постоянно (без перекомпиляции шейдеров)
   for (let i = 0; i < MAX_LIGHTS; i++) {

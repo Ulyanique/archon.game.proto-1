@@ -2,6 +2,7 @@
  * Клиент воркера мешинга на главном потоке. Принимает куски, склеивает их и отдаёт готовую поверхность.
  * Фабрика воркера подставляется снаружи: в Node и в тестах можно передать любой объект с тем же интерфейсом.
  */
+import type { CaveWorld } from './cave-field'
 import { fromWire, type MeshReply, type MeshRequest, type WireGrid } from './mesh-worker-core'
 import { mergeSurfaceMeshes, type SdfGrid, type SurfaceMesh } from './surface-nets'
 
@@ -31,17 +32,28 @@ export class VolumeMeshWorkerClient {
 
   /** Ставит поле в очередь воркера. Повторный id заменяет старое задание. */
   enqueue(id: string, grid: SdfGrid, chunkCells: number) {
+    this.begin(id, (jobId) => {
+      // Копия значений: буфер переносится в воркер, и исходное поле остаётся у вызывающего.
+      const values = grid.values.slice()
+      const wire: WireGrid = { nx: grid.nx, ny: grid.ny, nz: grid.nz, cell: grid.cell, origin: [...grid.origin], offset: grid.offset ? [...grid.offset] : undefined, values }
+      return [{ type: 'job', jobId, grid: wire, chunkCells }, [values.buffer]]
+    })
+  }
+
+  /** Пещера: поле породы считает воркер по `world`, главный поток только получает куски. */
+  enqueueCave(id: string, world: CaveWorld, min: readonly [number, number, number], cell: number, dims: readonly [number, number, number], chunkCells: number) {
+    this.begin(id, (jobId) => [{ type: 'cave', jobId, world, min: [min[0], min[1], min[2]], cell, dims: [dims[0], dims[1], dims[2]], chunkCells }, []])
+  }
+
+  private begin(id: string, build: (jobId: number) => [MeshRequest, Transferable[]]) {
     this.cancel(id)
     this.results.delete(id)
     this.errors.delete(id)
     const jobId = this.nextJobId++
     this.jobs.set(jobId, { id, parts: [], received: 0, total: -1 })
     this.jobByName.set(id, jobId)
-    // Копия значений: буфер переносится в воркер, и исходное поле остаётся у вызывающего.
-    const values = grid.values.slice()
-    const wire: WireGrid = { nx: grid.nx, ny: grid.ny, nz: grid.nz, cell: grid.cell, origin: [...grid.origin], offset: grid.offset ? [...grid.offset] : undefined, values }
-    const message: MeshRequest = { type: 'job', jobId, grid: wire, chunkCells }
-    this.send(message, [values.buffer])
+    const [message, transfer] = build(jobId)
+    this.send(message, transfer)
   }
 
   cancel(id: string) {

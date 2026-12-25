@@ -94,16 +94,24 @@ export function caveSdfAt(world: CaveWorld, x: number, y: number, z: number): nu
 }
 
 /**
- * Поверхность породы вокруг пещер в прямоугольной области: поле породы = −поле пустоты.
+ * Поле породы в прямоугольной сетке: поле породы = −поле пустоты.
  * Значения ограничены ±BIG, чтобы бесконечность не давала NaN при интерполяции.
+ * Стоит 130–300 мс на чанк 64 м: вызывать на главном потоке нельзя, это делает воркер.
  */
-export function caveRockMesh(world: CaveWorld, min: readonly [number, number, number], cell: number, n: number, chunkCells: number): SurfaceMesh {
-  const values = new Float32Array(n * n * n)
-  for (let z = 0; z < n; z++)
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) {
+export function caveRockValues(world: CaveWorld, min: readonly [number, number, number], cell: number, dims: readonly [number, number, number]): Float32Array {
+  const [nx, ny, nz] = dims
+  const values = new Float32Array(nx * ny * nz)
+  for (let z = 0; z < nz; z++)
+    for (let y = 0; y < ny; y++)
+      for (let x = 0; x < nx; x++) {
         const d = caveSdfAt(world, min[0] + x * cell, min[1] + y * cell, min[2] + z * cell)
-        values[x + n * (y + n * z)] = Math.max(-BIG, Math.min(BIG, -d))
+        values[x + nx * (y + ny * z)] = Math.max(-BIG, Math.min(BIG, -d))
       }
+  return values
+}
+
+/** Поверхность породы вокруг пещер в кубической области (для тестов и прямого вызова). */
+export function caveRockMesh(world: CaveWorld, min: readonly [number, number, number], cell: number, n: number, chunkCells: number): SurfaceMesh {
+  const values = caveRockValues(world, min, cell, [n, n, n])
   return surfaceNetsChunked({ nx: n, ny: n, nz: n, cell, origin: min, values }, chunkCells)
 }
