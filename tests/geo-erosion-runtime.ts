@@ -4,7 +4,8 @@ import { baseHeightAt } from '../src/engine/terrain/base-override'
 import { naturalHeightAt } from '../src/engine/terrain/natural'
 import { createErosionWorkerCore, type ErosionReply, type ErosionRequest } from '../src/engine/geography/erosion-worker-core'
 import type { ErosionWorkerLike } from '../src/engine/geography/erosion-worker-client'
-import { ErosionRuntime } from '../src/engine/geography/erosion-runtime'
+import { ErosionRuntime, erosionEnabled, startErosionIfEnabled, stopErosion } from '../src/engine/geography/erosion-runtime'
+import { chunkGateOpen } from '../src/engine/world/chunk-gate'
 
 // Фейковый воркер: ядро работает асинхронно, по одному участку за макрозадачу.
 function fakeWorker(): ErosionWorkerLike {
@@ -71,7 +72,28 @@ async function main() {
   assert.ok([...bad.failures().values()].every((m) => /erosion-tile/.test(m)), 'ошибка с текстом')
   bad.dispose()
 
-  console.log('geo-erosion-runtime: ok (чанк ждёт участков, подмена вкл/выкл, ошибка без повторов, dispose)')
+  // 5. Флаг: по умолчанию выключен; `?erosion=1` или хранилище '1' включают.
+  assert.equal(erosionEnabled('', null), false, 'по умолчанию выключено')
+  assert.equal(erosionEnabled('?erosion=1', null), true)
+  assert.equal(erosionEnabled('?erosion=0', null), false)
+  assert.equal(erosionEnabled('', '1'), true)
+
+  // 6. Без флага: шлюз открыт, подмены нет.
+  const off = startErosionIfEnabled('', null, { chunkSize: 64, createWorker: fakeWorker })
+  assert.equal(off, null, 'без флага runtime не создаётся')
+  assert.equal(chunkGateOpen(3, -2), true, 'без флага шлюз открыт')
+
+  // 7. С флагом: шлюз закрыт, пока участки не готовы; stop возвращает всё как было.
+  const on = startErosionIfEnabled('?erosion=1', null, { chunkSize: 64, createWorker: fakeWorker })
+  assert.ok(on, 'с флагом runtime создан')
+  assert.equal(chunkGateOpen(0, 0), false, 'шлюз закрыт, участков нет')
+  await waitFor(() => chunkGateOpen(0, 0))
+  assert.equal(chunkGateOpen(0, 0), true, 'после готовности шлюз открыт')
+  stopErosion()
+  assert.equal(chunkGateOpen(0, 0), true, 'stop снимает шлюз')
+  assert.equal(baseHeightAt(5, 7), naturalHeightAt(5, 7), 'stop снимает подмену')
+
+  console.log('geo-erosion-runtime: ok (чанк ждёт участков, подмена вкл/выкл, ошибка без повторов, dispose, флаг, шлюз)')
 }
 
 main().catch((e) => {

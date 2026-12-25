@@ -18,9 +18,12 @@ import { VM_TUNE, createPlayer, initViewModel } from '../player'
 import { WorldRenderPipeline } from '../render-pipeline'
 import { Atmosphere, MegaManager, World } from '../world'
 import { LightBudget } from '../world/light-budget'
-import { SEED } from '../terrain/config'
+import { CHUNK, SEED } from '../terrain/config'
 import { mat } from '../materials'
 import { CaveLayer, VOLUME_CAVES_STORAGE_KEY, volumeCavesEnabled } from '../volume/world-caves'
+import { EROSION_STORAGE_KEY, startErosionIfEnabled } from '../geography/erosion-runtime'
+import { createErosionWorker } from '../geography/erosion-worker-factory'
+import type { ErosionWorkerLike } from '../geography/erosion-worker-client'
 import { chunkEntrances, setCaveEntrancesActive } from '../volume/entrance-world'
 import { VolumeMeshWorkerClient, type MeshWorkerLike } from '../volume/mesh-worker-client'
 import { createMeshWorker } from '../volume/mesh-worker-factory'
@@ -114,6 +117,11 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.caves?.dispose()
   X.caves = null
   const cavesOn = volumeCavesEnabled(globalThis.location?.search ?? '', storedFlag())
+  // Эрозия за флагом `?erosion=1`: шлюз построения чанков ждёт участков; по умолчанию выключена.
+  startErosionIfEnabled(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(EROSION_STORAGE_KEY) ?? null, {
+    chunkSize: CHUNK,
+    createWorker: () => createErosionWorker() as unknown as ErosionWorkerLike,
+  })
   // Входы меняют рельеф, поэтому включаются только вместе с флагом и до первого построения чанков.
   setCaveEntrancesActive(cavesOn)
   if (cavesOn) {

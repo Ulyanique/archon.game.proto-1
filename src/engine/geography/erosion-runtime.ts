@@ -6,6 +6,7 @@
  * Фабрика воркера подставляется снаружи (в мире — erosion-worker-factory, в тестах — фейк).
  */
 import { setBaseHeightOverride } from '../terrain/base-override'
+import { setChunkGate } from '../world/chunk-gate'
 import { naturalHeightAt } from '../terrain/natural'
 import { ErosionField } from './erosion-field'
 import { ErosionWorkerClient, type ErosionWorkerLike } from './erosion-worker-client'
@@ -97,4 +98,40 @@ export class ErosionRuntime {
     this.client.dispose()
     this.inFlight.clear()
   }
+}
+
+/** Флаг эрозии: `?erosion=1` в адресе или `archon.erosion` = '1' в хранилище. По умолчанию выключен. */
+export const EROSION_FLAG = 'erosion'
+export const EROSION_STORAGE_KEY = 'archon.erosion'
+
+export function erosionEnabled(search: string, stored: string | null): boolean {
+  return new URLSearchParams(search).get(EROSION_FLAG) === '1' || stored === '1'
+}
+
+let active: ErosionRuntime | null = null
+
+/**
+ * Запускает эрозию для мира: runtime, подмена высоты и шлюз построения чанков. Без флага ничего не делает.
+ * Повторный вызов сначала останавливает прежний runtime.
+ */
+export function startErosionIfEnabled(search: string, stored: string | null, opts: Omit<ErosionRuntimeOptions, 'erosion' | 'grid' | 'cell'>): ErosionRuntime | null {
+  stopErosion()
+  if (!erosionEnabled(search, stored)) return null
+  const rt = new ErosionRuntime({
+    ...opts,
+    grid: { step: 128, originX: 0, originZ: 0 },
+    cell: 4,
+    erosion: { droplets: 20000, seed: 7 },
+  })
+  rt.enable()
+  setChunkGate((cx, cz) => rt.ensureChunk(cx, cz))
+  active = rt
+  return rt
+}
+
+/** Останавливает эрозию: шлюз снят, подмена высоты снята, воркер остановлен. */
+export function stopErosion(): void {
+  setChunkGate(null)
+  active?.dispose()
+  active = null
 }
