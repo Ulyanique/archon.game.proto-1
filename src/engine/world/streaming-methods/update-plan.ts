@@ -12,6 +12,8 @@ export interface PreparationPin {
   toZ: number
 }
 
+/** Чанк входит в круг, если его номер не дальше радиуса с этой прибавкой. */
+export const LOAD_MARGIN = 0.4
 export function effectiveStreamingRadius(viewRadius: number, limit: number | null) {
   return limit === null ? viewRadius : Math.min(viewRadius, Math.max(0, Math.floor(limit)))
 }
@@ -36,7 +38,7 @@ export function planChunkUpdates(
   for (let j = -viewR; j <= viewR; j++)
     for (let i = -viewR; i <= viewR; i++) {
       const d = Math.hypot(i, j)
-      if (d <= viewR + 0.4) {
+      if (d <= viewR + LOAD_MARGIN) {
         const physical = d <= physR + 0.3
         // Keep the player's current cell first, then let the projected corridor outrank
         // the broad safety ring; all remain ahead of cosmetic work as their priority allows.

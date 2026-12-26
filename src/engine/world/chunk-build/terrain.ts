@@ -2,10 +2,13 @@ import { createMineTerrainCut, type MineTerrainCut } from '../../subsurface/terr
 import * as THREE from 'three'
 import { createTunnelTerrainClip } from '../../roads/terrain-cut'
 import { hubGroundMaterial } from '../../ground-surfaces'
+import { landSurface, landSurfaceFor } from '../../lands'
 import { mat } from '../../materials'
 import { groundColor, heightAt } from '../../terrain'
 import { Chunk } from '../chunk'
 import { RES, STEP } from '../streaming-resources'
+import { chunkEntrances } from '../../volume/entrance-world'
+import { filterEntranceTriangles } from '../../volume/entrances'
 
 export type TerrainPhaseObserver = (phase: string, elapsedMs: number) => void
 
@@ -13,7 +16,9 @@ type TerrainBuildState = {
   hs: Float32Array
   colors: Float32Array
   uv: Float32Array
+  land: Float32Array
   vertices: Float32Array
+  normals: Float32Array
   nextHeightRow: number
   nextVertexRow: number
   terrainIndices?: Uint32Array
@@ -40,7 +45,9 @@ function createState(): TerrainBuildState {
     hs: new Float32Array((n1 + 2) * (n1 + 2)),
     colors: new Float32Array(n1 * n1 * 3),
     uv: new Float32Array(n1 * n1 * 2),
+    land: new Float32Array(n1 * n1 * 4),
     vertices: new Float32Array(n1 * n1 * 3),
+    normals: new Float32Array(n1 * n1 * 3),
     nextHeightRow: -1,
     nextVertexRow: 0,
     tunnelClipInitialized: false,
@@ -64,7 +71,14 @@ function buildVertexRow(state: TerrainBuildState, row: number, ox: number, oz: n
       h = H(i, row),
       wx = ox + i * STEP,
       wz = oz + row * STEP,
-      sl = Math.hypot(H(i + 1, row) - H(i - 1, row), H(i, row + 1) - H(i, row - 1)) / (2 * STEP * 2)
+      dx = H(i + 1, row) - H(i - 1, row),
+      dz = H(i, row + 1) - H(i, row - 1),
+      sl = Math.hypot(dx, dz) / (2 * STEP * 2),
+      length = Math.hypot(dx, 2 * STEP, dz)
+    // Нормаль по высоте соседей, а не по треугольникам чанка: на его границе нет светлой полосы.
+    state.normals[v * 3] = -dx / length
+    state.normals[v * 3 + 1] = (2 * STEP) / length
+    state.normals[v * 3 + 2] = -dz / length
     state.vertices[v * 3] = wx
     state.vertices[v * 3 + 1] = h
     state.vertices[v * 3 + 2] = wz
@@ -72,6 +86,7 @@ function buildVertexRow(state: TerrainBuildState, row: number, ox: number, oz: n
     state.colors[v * 3] = rgb[0]
     state.colors[v * 3 + 1] = rgb[1]
     state.colors[v * 3 + 2] = rgb[2]
+    landSurface(wx, wz, state.land, v * 4)
     state.uv[v * 2] = wx / 9
     state.uv[v * 2 + 1] = wz / 9
   }
@@ -98,9 +113,13 @@ function createTerrainIndices() {
 
 function publishTerrain(c: Chunk, state: TerrainBuildState, cut: MineTerrainCut | null) {
   c.verts = cut?.vertices ?? state.vertices
-  c.idx = cut?.indices ?? state.terrainIndices!
+  // Входы в пещеры (провалы и трубки в скалах) вырезают треугольники рельефа; без флага входов нет.
+  c.idx = filterEntranceTriangles(c.verts, cut?.indices ?? state.terrainIndices!, chunkEntrances(c.cx, c.cz))
   c.terrainColors = cut?.colors ?? state.colors
   c.terrainUv = cut?.uv ?? state.uv
+  // Вырезка шахты добавляет свои грани: их нормали считаются по треугольникам.
+  c.terrainNormals = cut ? null : state.normals
+  c.terrainLand = cut ? null : state.land
   builds.delete(c)
 }
 
@@ -172,8 +191,10 @@ function addTerrainMesh(c: Chunk, ox: number, oz: number) {
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('color', new THREE.BufferAttribute(c.terrainColors!, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(c.terrainUv!, 2))
+  geometry.setAttribute('land', new THREE.BufferAttribute(c.terrainLand ?? landSurfaceFor(c.verts!), 4))
   geometry.setIndex(new THREE.BufferAttribute(c.idx!, 1))
-  geometry.computeVertexNormals()
+  if (c.terrainNormals) geometry.setAttribute('normal', new THREE.BufferAttribute(c.terrainNormals, 3))
+  else geometry.computeVertexNormals()
   const ground = mat('ground') as THREE.MeshStandardMaterial
   const mesh = new THREE.Mesh(geometry, c.cx >= -1 && c.cx <= 0 && c.cz >= -1 && c.cz <= 0 ? hubGroundMaterial(ground) : ground)
   mesh.receiveShadow = true

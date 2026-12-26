@@ -6,6 +6,7 @@ import {
   RESIDENTIAL_F2_DOOR,
 } from '../../../game/home'
 import { FLOOR_H } from '../../hub-layout'
+import { PARQUET_TILE } from '../../textures/parquet'
 import type { BuildingContext } from './context'
 
 /**
@@ -14,7 +15,7 @@ import type { BuildingContext } from './context'
  * - настоящие дверные проёмы с коробками, наличниками, порогами и распашными дверями;
  * - выгороженный санузел с межкомнатной дверью в Квартире №3;
  * - жилая внутренняя отделка Квартиры №3 (оштукатуренные стены с откосами/подоконниками,
- *   светлый потолок, деревянный дощатый пол жилых зон, плиточный пол санузла и плинтусы).
+ *   светлый потолок, паркет ёлочкой в жилых зонах, плиточный пол санузла и плинтусы).
  */
 export function buildResidentialApartments(ctx: BuildingContext) {
   const { b, box, add } = ctx
@@ -176,16 +177,16 @@ export function buildResidentialApartments(ctx: BuildingContext) {
   })
 
   // ─── Жилая отделка Квартиры №3: полы, потолок, штукатурка наружных стен, подоконники и плинтусы ───
-  // 1) Деревянный дощатый пол в жилой комнате, спальне, кухне и прихожей + кафельная стяжка в санузле
+  // 1) Паркет ёлочкой в жилой комнате, спальне, кухне и прихожей + кафельная стяжка в санузле
   const bathClearX = bathEastX + partT / 2
   const bathClearZ = bathSouthZ + partT / 2
-  box((bathClearX + xEast) / 2, f3Y + 0.006, (zMin + zMax) / 2, xEast - bathClearX - 0.02, 0.012, zMax - zMin - 0.02, 'wood', {
+  box((bathClearX + xEast) / 2, f3Y + 0.006, (zMin + zMax) / 2, xEast - bathClearX - 0.02, 0.012, zMax - zMin - 0.02, 'parquet', {
     solid: false,
-    tile: 2.2,
+    tile: PARQUET_TILE,
   })
-  box((xAptMin + bathClearX) / 2, f3Y + 0.006, (bathClearZ + zMax) / 2, bathClearX - xAptMin, 0.012, zMax - bathClearZ - 0.01, 'wood', {
+  box((xAptMin + bathClearX) / 2, f3Y + 0.006, (bathClearZ + zMax) / 2, bathClearX - xAptMin, 0.012, zMax - bathClearZ - 0.01, 'parquet', {
     solid: false,
-    tile: 2.2,
+    tile: PARQUET_TILE,
   })
   box(
     (xAptMin + (bathEastX - partT / 2)) / 2,

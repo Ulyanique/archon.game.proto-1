@@ -6,14 +6,16 @@ import { WorldDeactivatePhys } from './streaming-methods/deactivate-phys'
 import { effectiveStreamingRadius, planChunkUpdates, type PreparationPin } from './streaming-methods/update-plan'
 import { WorldUpdateFires } from './streaming-methods/update-fires'
 import * as THREE from 'three'
+import { Forest } from '../flora/forest'
 import { Physics } from '../physics'
 import { CHUNK } from '../terrain'
 import { Chunk } from './chunk'
 import { type LampInfo } from './lighting'
 
 const PATH_PRIORITY_THRESHOLD = -0.15
+const PATH_TERRAIN_ROW_BUDGET = 32
 const PATH_ROAD_GEOMETRY_OPERATION_BUDGET = 22
-const PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS = 3
+const PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS = 8
 
 export class World {
   chunks = new Map<string, Chunk>()
@@ -41,14 +43,19 @@ export class World {
   get castsShadows() {
     return this.shadows
   }
+  /** Деревья всех загруженных чанков. */
+  readonly forest: Forest
   constructor(
     public scene: THREE.Scene,
     public phys: Physics,
-  ) {}
+  ) {
+    this.forest = new Forest(scene)
+  }
 
   setQuality(viewR: number, shadows: boolean) {
     this.viewR = viewR
     this.shadows = shadows
+    this.forest.setShadows(shadows)
     for (const c of this.chunks.values())
       c.group.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = shadows && (o.userData.cast ?? false)
@@ -58,7 +65,10 @@ export class World {
   private build(c: Chunk, incremental = false) {
     if (c.rendered) return true
     const complete = WorldBuild.call(this, c, incremental ? 1 : Infinity)
-    if (complete) c.rendered = true
+    if (complete) {
+      c.rendered = true
+      this.forest.add(c.key, c.specs)
+    }
     return complete
   }
 
@@ -74,6 +84,7 @@ export class World {
     return WorldDeactivatePhys.call(this, c)
   }
   private dispose(c: Chunk) {
+    this.forest.remove(c.key)
     if (c.phys || c.cols.length) this.deactivatePhys(c)
     this.scene.remove(c.group)
     for (const g of c.geos) g.dispose()
@@ -151,6 +162,10 @@ export class World {
   }
 
   update(px: number, pz: number, budget = 1) {
+    this.stream(px, pz, budget)
+    this.forest.update(px, pz)
+  }
+  private stream(px: number, pz: number, budget: number) {
     const pc = Math.floor(px / CHUNK),
       pr = Math.floor(pz / CHUNK)
     const viewRadius = this.effectiveViewRadius
@@ -176,7 +191,7 @@ export class World {
       WorldBuildPhysicsData.call(
         this,
         c,
-        16,
+        pathFocused ? PATH_TERRAIN_ROW_BUDGET : 16,
         16,
         pathFocused ? PATH_ROAD_GEOMETRY_OPERATION_BUDGET : 1,
         pathFocused ? PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS : COLLIDER_ACTIVATION_SOFT_BUDGET_MS,

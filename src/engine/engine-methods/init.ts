@@ -1,7 +1,11 @@
+import { audio } from '../audio'
 import { spawnHarborSigns } from '../harbor/signs'
 import { spawnHomeFixtures } from '../home/fixtures'
 import { spawnMineWorksite } from '../subsurface/worksite'
 import * as THREE from 'three'
+import { softPoints } from '../shaders/soft-points'
+import { FarTerrain } from '../world/far-terrain'
+import { GroundCover } from '../world/ground-cover/cover'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import { clearActorSpatialIndex } from '../actors/spatial-index'
@@ -13,6 +17,25 @@ import { Physics } from '../physics'
 import { VM_TUNE, createPlayer, initViewModel } from '../player'
 import { WorldRenderPipeline } from '../render-pipeline'
 import { Atmosphere, MegaManager, World } from '../world'
+import { LightBudget } from '../world/light-budget'
+import { CHUNK, SEED } from '../terrain/config'
+import { mat } from '../materials'
+import { CaveLayer, VOLUME_CAVES_STORAGE_KEY, volumeCavesEnabled } from '../volume/world-caves'
+import { EROSION_STORAGE_KEY, startErosionIfEnabled } from '../geography/erosion-runtime'
+import { FAR_EDGE } from '../world/far-terrain'
+import { createErosionWorker } from '../geography/erosion-worker-factory'
+import type { ErosionWorkerLike } from '../geography/erosion-worker-client'
+import { chunkEntrances, setCaveEntrancesActive } from '../volume/entrance-world'
+import { VolumeMeshWorkerClient, type MeshWorkerLike } from '../volume/mesh-worker-client'
+import { createMeshWorker } from '../volume/mesh-worker-factory'
+function storedFlag(): string | null {
+  try {
+    return localStorage.getItem(VOLUME_CAVES_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
 function* chunkActivationTasks(c: Chunk) {
   yield () => spawnMineWorksite(c.cx, c.cz, c.key)
   yield () => spawnHarborSigns(c.cx, c.cz, c.key)
@@ -89,11 +112,54 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   X.atmo = new Atmosphere(scene, 1024)
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
+  X.far = new FarTerrain(scene)
+  X.cover = new GroundCover(scene)
   this.chunkActivations.clear()
-  X.world.onActivate = (c) => this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
+  X.caves?.dispose()
+  X.caves = null
+  const cavesOn = volumeCavesEnabled(globalThis.location?.search ?? '', storedFlag())
+  // Эрозия за флагом `?erosion=1`: шлюз построения чанков ждёт участков; по умолчанию выключена.
+  // Пул воркеров: до 4 штук, один ядро оставляем главному потоку. Дальний круг ждёт все свои участки.
+  startErosionIfEnabled(
+    globalThis.location?.search ?? '',
+    globalThis.localStorage?.getItem(EROSION_STORAGE_KEY) ?? null,
+    {
+      chunkSize: CHUNK,
+      workers: Math.min(4, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1)),
+      createWorker: () => createErosionWorker() as unknown as ErosionWorkerLike,
+    },
+    FAR_EDGE,
+  )
+  // Входы меняют рельеф, поэтому включаются только вместе с флагом и до первого построения чанков.
+  setCaveEntrancesActive(cavesOn)
+  if (cavesOn) {
+    const client = new VolumeMeshWorkerClient(() => createMeshWorker() as unknown as MeshWorkerLike)
+    X.caves = new CaveLayer(client, { seed: SEED, authored: [] }, X.phys, {
+      entrancesFor: chunkEntrances,
+      material: () => mat('rock'),
+      makeMesh: (geometry, material) => {
+        const mesh = new THREE.Mesh(geometry, material as THREE.Material)
+        mesh.receiveShadow = true
+        return mesh
+      },
+      makeGeometry: (positions, normals, indices) => {
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+        geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+        geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+        return geometry
+      },
+      onError: (message) => console.warn('[объёмные пещеры]', message),
+    })
+  }
+  X.world.onActivate = (c) => {
+    this.chunkActivations.enqueue(c.key, chunkActivationTasks(c))
+    X.caves?.activate(c)
+  }
   X.world.onDeactivate = (c) => {
     this.chunkActivations.cancel(c.key)
     despawnChunk(c.key)
+    X.caves?.deactivate(c.key)
   }
   // пул источников света: количество постоянно (без перекомпиляции шейдеров)
   for (let i = 0; i < MAX_LIGHTS; i++) {
@@ -101,6 +167,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
     scene.add(l)
     this.lamps.push(l)
   }
+  X.lightBudget = new LightBudget(scene, this.lamps)
   for (let i = 0; i < 3; i++) {
     const l = new THREE.PointLight(0xffaa55, 0, 28, 1.6)
     scene.add(l)
@@ -119,7 +186,7 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   dg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   this.dust = new THREE.Points(
     dg,
-    new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false }),
+    softPoints(new THREE.PointsMaterial({ color: 0xd8d0c0, size: 0.07, transparent: true, opacity: 0.45, depthWrite: false }), 2.4),
   )
   this.dust.frustumCulled = false
   scene.add(this.dust)
@@ -128,13 +195,16 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   createPlayer(0, 3, 58)
   initViewModel()
   this.worldPipeline = new WorldRenderPipeline(renderer, scene, camera)
+  this.perf.attach(renderer)
   this.applyQuality()
   this.bindEvents()
-  ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G }
+  ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G, audio }
   this.resize()
   report(88, 'Загрузка стартовой сцены')
   await yieldToFrame()
   await this.startTitleBackdrop()
+  report(90, 'Подготовка шейдеров')
+  await this.warmMaterials()
   this.ready = true
   report(92, 'Сцена готова')
   requestAnimationFrame(this.frame)

@@ -1,8 +1,12 @@
 import type { Collider, KinematicCharacterController, RigidBody } from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
+import type { FarTerrain } from '../world/far-terrain'
+import type { GroundCover } from '../world/ground-cover/cover'
 import type { Actor } from '../actors'
 import type { Physics } from '../physics'
 import type { Atmosphere, MegaManager, World } from '../world'
+import type { LightBudget } from '../world/light-budget'
+import type { CaveLayer } from '../volume/world-caves'
 
 export interface Prop {
   id: string
@@ -101,6 +105,8 @@ export interface PlayerState {
 }
 
 export interface Ctx {
+  /** Пул светильников помещений. Нет в тестах без рендера. */
+  lightBudget?: LightBudget
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   renderer: THREE.WebGLRenderer
@@ -108,6 +114,12 @@ export interface Ctx {
   world: World
   atmo: Atmosphere
   mega: MegaManager
+  /** Рельеф за краем загруженных чанков. */
+  far?: FarTerrain
+  /** Трава, камни и сучья вокруг игрока. */
+  cover?: GroundCover
+  /** Объёмные пещеры за флагом `?volumeCaves=1`; без флага отсутствуют. */
+  caves?: CaveLayer | null
   props: Prop[]
   actors: Actor[]
   interactables: Interactable[]
@@ -119,7 +131,7 @@ export interface Ctx {
   noises: { pos: THREE.Vector3; radius: number; t: number }[]
   propMods: Record<string, [number, number, number]>
   fxLights: { l: THREE.PointLight; t: number; max: number; i: number }[]
-  fxMeshes: { m: THREE.Mesh; t: number; life: number; vel: THREE.Vector3; kind: string }[]
+  fxMeshes: { m: THREE.Mesh; t: number; life: number; vel: THREE.Vector3; kind: string; pooled?: boolean }[]
   raidAlarm: number
   /** отдельная камера для оружия в руках: узкий FOV, чтобы модель не растягивалась */
   vmCam?: THREE.PerspectiveCamera

@@ -220,3 +220,34 @@ export async function rawDelUnlocked(slot: string): Promise<void> {
     /* ignore */
   }
 }
+
+/** Список имён слотов с указанным префиксом из IndexedDB и резервного localStorage. */
+export async function rawListSlots(prefix: string): Promise<string[]> {
+  const found = new Set<string>()
+  try {
+    await withDb(
+      (db) =>
+        new Promise<void>((res, rej) => {
+          const req = db.transaction(ST).objectStore(ST).getAllKeys()
+          req.onsuccess = () => {
+            for (const key of req.result ?? []) {
+              if (typeof key === 'string' && key.startsWith(prefix)) found.add(key)
+            }
+            res()
+          }
+          req.onerror = () => rej(req.error)
+        }),
+    )
+  } catch { /* localStorage fallback below */ }
+  try {
+    const ls = globalThis.localStorage
+    const keyPrefix = 'archon.save.' + prefix
+    if (ls && typeof ls.length === 'number' && typeof ls.key === 'function') {
+      for (let i = 0; i < ls.length; i++) {
+        const key = ls.key(i)
+        if (key && key.startsWith(keyPrefix)) found.add(key.slice('archon.save.'.length))
+      }
+    }
+  } catch { /* ignore unavailable localStorage */ }
+  return [...found]
+}

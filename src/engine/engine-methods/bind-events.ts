@@ -82,6 +82,7 @@ export function EngineBindEvents(this: Engine): void {
     camForward(this._f)
     spawnDrop(id, n, X.camera.position.clone().addScaledVector(this._f, 1.0), this._f.clone().multiplyScalar(3))
   })
+  bus.on('placeLantern', () => this.lanterns.place())
   bus.on('recruit', () => spawnCompanion())
   bus.on('companion_leave', () => removeCompanion())
   bus.on('openShop', (id: string) => useGame.setState({ shop: { id, npcName: id }, dialogue: null }))

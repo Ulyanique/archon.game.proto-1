@@ -1,7 +1,7 @@
 import { joinRoadEndpoints } from './joins'
 import { buildRoadJunctions, junctionDistance, junctionHeightAt, type RoadJunction } from './junctions'
 import { ARCH, RAID, RELAY } from '../../game/story'
-import { naturalHeightAt } from '../terrain/natural'
+import { baseHeightAt } from '../terrain/base-override'
 import { siteAt, siteForCell } from '../terrain/sites'
 import { planRoad } from './planner'
 import type { RoadRoute, RoadSegment } from './types'
@@ -28,7 +28,7 @@ export function roadNetwork(): RoadRoute[] {
   if (south) links.push(['south', junction, { x: south.x, z: south.z - south.r - 20 }])
   routes = links.map(([id, a, b]) =>
     planRoad(id, a, b, {
-      height: naturalHeightAt,
+      height: baseHeightAt,
       blocked: (x, z) => {
         const s = siteAt(x, z)
         if (s?.type === 'hub' && Math.abs(x) < 5 && z >= 50) return false

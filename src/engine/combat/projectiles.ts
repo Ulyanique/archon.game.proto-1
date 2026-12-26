@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Actor } from '../actors'
 import type { Projectile } from '../ctx'
 import { X } from '../ctx'
+import { audio } from '../audio'
 import { resolveHit } from './hit'
 import { _d, _v, bm, boltGeo, tracerGeo } from './resources'
 
@@ -73,11 +74,22 @@ export function stepProjectiles(dt: number) {
       killProjectile(i)
       continue
     }
+    if (p.owner === 'enemy' && p.kind === 'bullet') whistle(p.pos, _d, step)
     p.pos.addScaledVector(_d, step)
     p.mesh.position.copy(p.pos)
     if (p.kind === 'bullet') p.mesh.lookAt(_v.copy(p.pos).add(p.vel))
     if (p.life <= 0 || p.pos.y < -300) killProjectile(i)
   }
+}
+
+const near = new THREE.Vector3()
+/** Пуля проходит ближе двух с половиной метров от уха именно на этом шаге. */
+function whistle(from: THREE.Vector3, dir: THREE.Vector3, step: number) {
+  if (!X.camera) return
+  const along = near.copy(X.camera.position).sub(from).dot(dir)
+  if (along < 0 || along >= step) return
+  near.copy(from).addScaledVector(dir, along)
+  if (near.distanceToSquared(X.camera.position) < 6.25) audio.flyby(near)
 }
 
 export function killProjectile(i: number) {

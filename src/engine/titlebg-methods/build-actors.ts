@@ -9,7 +9,7 @@ export function TitleBackdropBuildActors(this: TitleBackdrop): void {
     [10.4, 61.2, 0.5, 0],
   ]
   for (const [x, z, yaw] of people) {
-    const model = humanoid({ color: '#4c4238', accent: '#6d5a44', skin: '#b08a6a' })
+    const model = humanoid({ color: '#4c4238', accent: '#6d5a44', skin: '#b08a6a', who: `title:${x}` })
     model.group.position.set(x, heightAt(x, z), z)
     model.group.rotation.y = yaw
     model.group.traverse((o) => {

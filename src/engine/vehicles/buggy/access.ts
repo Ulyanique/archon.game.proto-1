@@ -6,6 +6,7 @@ import { vehicleEgressClear } from '../egress'
 import { releaseHeld } from '../../player/grabbing'
 import { BUGGY, BUGGY_LAYOUT as L } from './config'
 import type { Buggy } from './instance'
+import { prepareBuggyPhysicsPath } from './runtime'
 
 export function enterBuggy(b: Buggy) {
   if (b.occupied || X.player.dead) return
@@ -37,6 +38,7 @@ function seatBuggy(b: Buggy, restoring: boolean) {
   p.body.setTranslation(p.pos, false)
   p.body.setNextKinematicTranslation(p.pos)
   p.aiming = p.sprint = p.moving = false
+  prepareBuggyPhysicsPath(b)
   if (!restoring) {
     p.yaw = b.yaw() + Math.PI
     p.pitch = 0

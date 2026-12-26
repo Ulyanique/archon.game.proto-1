@@ -1,5 +1,6 @@
 import { REGION_START, SEA_LEVEL, coastX, riverDistance, riverWidth } from '../geography/region'
 import { hubRelief } from '../hub-layout'
+import { landTint } from '../lands/surface'
 import { fbm, smooth } from '../noise'
 import { radAt } from './radiation'
 import { siteAt } from './sites'
@@ -58,7 +59,9 @@ export function groundColor(x: number, z: number, h: number, slope: number, out:
     g += (0.44 - rock * 0.12 + strata * 0.7 - wet * 0.14 + beach * 0.13 - g) * t
     b += (0.3 + rock * 0.01 - wet * 0.06 + beach * 0.15 - b) * t
   }
-  out[0] = r * 1.15
-  out[1] = g * 1.15
-  out[2] = b * 1.15
+  out[0] = r
+  out[1] = g
+  out[2] = b
+  landTint(x, z, out)
+  for (let axis = 0; axis < 3; axis++) out[axis] *= 1.15
 }

@@ -1,4 +1,5 @@
-import { waterAt } from '../water/column'
+import { waterSurfaceAt } from '../water/column'
+import { stepWaves } from '../water/state'
 import { breathe } from '../water/swimming'
 import { damagePlayer } from '../combat/damage'
 import { isDriving, stepVehicles, syncVehicles } from '../vehicles'
@@ -14,6 +15,7 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   if (G().flags.editor_level_preview === true) {
     updateDoors(dt)
     updateLifts(dt)
+    this.sceneRuntime?.step(dt)
     stepPlayer(dt)
     this.stepEditorLevelTriggers()
     rebuildActorSpatialIndex(X.actors)
@@ -27,6 +29,7 @@ export function EngineFixedStep(this: Engine, dt: number): void {
   updateLifts(dt)
   updateDoors(dt)
   updateSecrets(dt)
+  stepWaves(dt, X.atmo?.storm ?? 0)
   stepVehicles(dt)
   const p = X.player,
     driving = isDriving()
@@ -40,7 +43,7 @@ export function EngineFixedStep(this: Engine, dt: number): void {
       p.moving = false
       p.body.setNextKinematicTranslation(p.pos)
     }
-    const dmg = breathe(p, waterAt(p.pos.x, p.pos.z), dt)
+    const dmg = breathe(p, waterSurfaceAt(p.pos.x, p.pos.z), dt)
     if (dmg) damagePlayer(dmg, undefined, true)
   }
   const P = X.player

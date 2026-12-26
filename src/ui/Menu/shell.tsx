@@ -6,6 +6,7 @@ import { ArchiveTab } from './tabs/archive'
 import { CharacterTab } from './tabs/character'
 import { CompanionTab } from './tabs/companion'
 import { FactionsTab } from './tabs/factions'
+import { GuideTab } from './tabs/guide'
 import { InventoryTab } from './tabs/inventory'
 import { JournalTab } from './tabs/journal'
 import { MapTab } from './tabs/map'
@@ -25,6 +26,7 @@ export const TABS: { id: TabId; name: string; key: string }[] = [
   { id: 'factions', name: 'Фракции', key: 'O' },
   { id: 'companion', name: 'Компаньон', key: '' },
   { id: 'archive', name: 'Архив', key: 'B' },
+  { id: 'guide', name: 'Справочник', key: '' },
   { id: 'system', name: 'Настройки и система', key: '' },
 ]
 
@@ -37,13 +39,13 @@ export function Menu() {
   return (
     <div ref={card} className="fixed inset-0 bg-black/80 backdrop-blur-[2px] flex items-center justify-center pointer-events-auto p-6" role="dialog" aria-modal="true" aria-label="меню">
       <div className="panel w-full max-w-[1280px] h-full max-h-[780px] flex flex-col">
-        <div className="flex items-center border-b border-amber-700/30 overflow-x-auto">
+        <div className="flex flex-wrap items-center border-b border-amber-700/30">
           <div className="px-4 text-amber-400 font-bold tracking-[.3em] text-sm">ARCHON</div>
           {TABS.map((t) => (
             <button
               key={t.id}
               onClick={() => set({ menu: t.id })}
-              className={`px-3 py-3 text-[11px] tracking-widest uppercase whitespace-nowrap border-b-2 ${tab === t.id ? 'border-amber-500 text-amber-300 bg-amber-500/10' : 'border-transparent text-stone-400 hover:text-stone-200'}`}
+              className={`px-3 py-2.5 text-[11px] tracking-widest uppercase whitespace-nowrap border-b-2 ${tab === t.id ? 'border-amber-500 text-amber-300 bg-amber-500/10' : 'border-transparent text-stone-400 hover:text-stone-200'}`}
             >
               {t.name}
               {t.key && <span className="text-stone-600 ml-1">[{t.key}]</span>}
@@ -67,6 +69,7 @@ export function Menu() {
           {tab === 'factions' && <FactionsTab />}
           {tab === 'companion' && <CompanionTab />}
           {tab === 'archive' && <ArchiveTab />}
+          {tab === 'guide' && <GuideTab />}
           {tab === 'system' && <SystemTab />}
         </div>
       </div>

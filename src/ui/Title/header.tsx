@@ -1,14 +1,14 @@
 import type { TitleViewState } from './useTitleController'
 export function Header({ ctx }: { ctx: TitleViewState }) {
-  const { ready } = ctx
+  const { ready, menu } = ctx
   return (
     <header className="title-header title-fade">
       <div className="title-wordmark">
         <span className="title-dot" data-state={ready ? 'ok' : 'busy'} />
-        ПОСТЦИВИЛИЗАЦИОННАЯ RPG
+        {menu.badge}
       </div>
       <div className="title-status" role="status">
-        {ready ? 'УЗЕЛ СВЯЗИ · КАНАЛ 7' : 'ЗАПУСК СИСТЕМЫ…'}
+        {ready ? menu.status : 'ЗАПУСК СИСТЕМЫ…'}
       </div>
     </header>
   )

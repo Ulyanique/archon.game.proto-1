@@ -13,7 +13,7 @@ if (!script || script.includes('index.html')) throw new Error('Level editor entr
 const editorEntryPath = path.resolve(path.dirname(htmlPath), script)
 await access(editorEntryPath)
 const editorAssetsPath = path.join(root, 'dist/assets')
-const editorAssetBundles = await Promise.all((await readdir(editorAssetsPath)).filter((file) => file.endsWith('.js')).map((file) => readFile(path.join(editorAssetsPath, file), 'utf8')))
+const editorAssetBundles = await Promise.all((await readdir(editorAssetsPath, { recursive: true })).filter((file) => file.endsWith('.js')).map((file) => readFile(path.join(editorAssetsPath, file), 'utf8')))
 if (!editorAssetBundles.some((bundle) => bundle.includes('starter-bunker'))) {
   throw new Error('Production editor bundle must include repository levels for static-host read-only loading')
 }
@@ -23,7 +23,10 @@ const gameHtml = await readFile(gameHtmlPath, 'utf8')
 const gameScript = gameHtml.match(/<script\b[^>]*\bsrc="([^"]+)"/i)?.[1]
 if (!gameScript) throw new Error('Production game entry script is missing')
 const gameBundle = await readFile(path.resolve(path.dirname(gameHtmlPath), gameScript), 'utf8')
-if (!gameBundle.includes('Редактор ARCHON') || !gameBundle.includes('/tools/level-editor.html') || !gameBundle.includes('archon:open-editor')) {
-  throw new Error('Production main menu must launch the dedicated TypeScript level editor')
+if (!gameBundle.includes('Редактор ARCHON') || !gameBundle.includes('/tools/studio.html') || !gameBundle.includes('archon:open-editor')) {
+  throw new Error('Production main menu must launch the ARCHON studio')
 }
-console.log('Production build includes the editor page, bundled level data, and main-menu launcher')
+const studioHtml = await readFile(path.join(root, 'dist/tools/studio.html'), 'utf8').catch(() => '')
+if (!studioHtml.includes('<title>ARCHON · студия</title>')) throw new Error('Production build must emit the studio page')
+if (!editorAssetBundles.some((bundle) => bundle.includes('/tools/level-editor.html'))) throw new Error('Studio must keep a way into the legacy level editor')
+console.log('Production build includes the studio, the legacy editor page, bundled level data, and main-menu launcher')

@@ -42,6 +42,9 @@ export function subsurfaceView(a: Atmosphere, camera: THREE.Vector3) {
   a.fog.color.lerp(new THREE.Color('#10100f'), fade)
   a.fogCol.copy(a.fog.color)
   a.fog.density = a.fog.density * (1 - fade) + 0.018 * fade
+  // Под землёй воздух свой: цвета неба и наружной дымки здесь нет.
+  a.skyFog = 1 - fade
+  a.haze *= 1 - fade
   if (fade > 0.95) {
     a.scene.background = a.fog.color
     a.dome.visible = a.clouds.visible = a.stars.visible = false
