@@ -1,4 +1,6 @@
 import { hullCylinder } from './hull-forces'
+import { SEA_LEVEL } from '../../geography/region'
+import { HARBORS } from '../../harbor/layout'
 
 /**
  * Подлодка: авторские числа, не по реальному прототипу. Корпус — цилиндр, ось вдоль Z.
@@ -25,3 +27,10 @@ export const SUB = {
 }
 
 export const subHullMesh = () => hullCylinder(SUB.radius, SUB.length, 24)
+
+/**
+ * Стоянка подлодки: в 50 м от причала, где дно на ≈3 м ниже уровня моря. У самого причала
+ * дно лишь на 0.8 м ниже воды (промерный пост), и корпус Ø2.4 м садился бы на грунт и катер.
+ * Центр корпуса — на уровне моря, ось вдоль Z. Доступ к стоянке — вопрос владельцу (QUESTIONS).
+ */
+export const subBerth = () => ({ x: HARBORS[0].x + 50, y: SEA_LEVEL, z: HARBORS[0].z, yaw: 0 })

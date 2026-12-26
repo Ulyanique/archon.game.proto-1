@@ -29,6 +29,7 @@
     "shot:transport": "node tools/transport-qa.mjs",
     "shot:boat-sound": "SOUND_QA=1 node --import tsx tools/boat-qa.mjs preview/boat-sound",
     "shot:boat": "node --import tsx tools/boat-qa.mjs",
+    "shot:submarine": "node --import tsx tools/submarine-qa.mjs",
     "shot:buggy-entry": "node tools/buggy-entry-qa.mjs",
     "shot:curve-intro": "node --import tsx tools/curve-intro-qa.mjs",
     "shot:junctions": "node tools/junction-qa.mjs",

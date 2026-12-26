@@ -3,20 +3,27 @@ import './stubs'
 import assert from 'node:assert/strict'
 import { Physics } from '../src/engine/physics'
 import { berth } from '../src/engine/harbor/layout'
+import { heightAt } from '../src/engine/terrain/height'
+import { SEA_LEVEL } from '../src/engine/geography/region'
 import { initialSubmarineSave, Submarine, type SubmarineInput } from '../src/engine/vehicles/submarine/entity'
 import { validSubmarineSave } from '../src/engine/vehicles/submarine/save'
-import { SUB } from '../src/engine/vehicles/submarine/config'
+import { SUB, subBerth } from '../src/engine/vehicles/submarine/config'
 
 const idle: SubmarineInput = { throttle: 0, steer: 0, planes: 0, ballast: 0 }
 const sea = () => 0
 
-// 1. Начальное сохранение: у гавани, валидное.
+// 1. Начальное сохранение: на своей стоянке, валидное. Не на стоянке катера и не на мелководье:
+// зазор под корпусом (уровень моря − радиус − дно) не меньше 1.5 м: плавающий корпус не касается грунта.
 {
   const s = initialSubmarineSave()
-  const b = berth()
+  const b = subBerth()
   assert.ok(validSubmarineSave(s), 'начальное сохранение валидно')
   assert.equal(s.pos[0], b.x)
   assert.equal(s.pos[2], b.z)
+  const boat = berth()
+  assert.ok(Math.hypot(s.pos[0] - boat.x, s.pos[2] - boat.z) > 30, 'стоянка подлодки не совпадает со стоянкой катера')
+  const clearance = SEA_LEVEL - SUB.radius - heightAt(s.pos[0], s.pos[2])
+  assert.ok(clearance >= 1.5, `зазор под корпусом ${clearance.toFixed(2)} м, нужно ≥ 1.5`)
   assert.equal(s.ballast, 0)
   assert.equal(SUB.id, 'submarine:harbor')
 }

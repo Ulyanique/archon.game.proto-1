@@ -1,14 +1,13 @@
 import * as THREE from 'three'
 import { Physics } from '../../physics'
 import { restoreVehicleMotion, saveVehicleMotion } from '../motion'
-import { berth } from '../../harbor/layout'
-import { SUB } from './config'
+import { SUB, subBerth } from './config'
 import { submarinePhysics } from './physics'
 import { validSubmarineSave, type SubmarineSave } from './save'
 
-/** Начальное сохранение: у гавани, на уровне моря, нос по берегу, без балласта (всплывает). */
+/** Начальное сохранение: на своей стоянке у гавани, на уровне моря, без балласта (всплывает). */
 export function initialSubmarineSave(): SubmarineSave {
-  const b = berth()
+  const b = subBerth()
   const half = Math.sin(b.yaw / 2)
   return {
     pos: [b.x, b.y, b.z],

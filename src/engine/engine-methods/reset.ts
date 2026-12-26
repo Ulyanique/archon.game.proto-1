@@ -6,6 +6,7 @@ import { mineSectionAt } from '../subsurface/layout'
 import { MAX_AIR } from '../water/config'
 import * as THREE from 'three'
 import { clearBuggy, resetBuggy } from '../vehicles/buggy'
+import { clearSubmarine } from '../vehicles/submarine/runtime'
 import { G, useGame } from '../../game/store'
 import { spawnCompanion } from '../actors'
 import { X } from '../ctx'
@@ -27,6 +28,8 @@ export function EngineReset(
   this.storm.reset()
   clearBoat()
   clearBuggy()
+  // Подлодка пересоздаётся степпером, когда готова местность; без очистки её интерактив терялся.
+  clearSubmarine()
   // очистка мира
   this.chunkActivations.clear()
   X.world.clearAll()

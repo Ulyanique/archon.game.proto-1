@@ -2,6 +2,8 @@ import * as buggy from './buggy'
 import * as boat from './boat/runtime'
 import * as sub from './submarine/runtime'
 export const isDriving = () => buggy.isDriving() || boat.isBoating() || sub.isSubmarineRide()
+/** Герметичная кабина, где игрок дышит: подлодка. Катер и багги — на поверхности, там дыхание работает как обычно. */
+export const isSealedCabin = () => sub.isSubmarineRide()
 export const useVehicle = () => sub.exitSub() || boat.useBoat() || buggy.useBuggy()
 export const stepVehicles = (dt: number) => {
   buggy.stepBuggy(dt)

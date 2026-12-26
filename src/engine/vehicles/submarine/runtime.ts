@@ -10,13 +10,13 @@ import { X } from '../../ctx'
 import { Input, down } from '../../player/input'
 import { uiBlocked } from '../../player/movement/gates'
 import { releaseHeld } from '../../player/grabbing'
-import { berth, HARBORS } from '../../harbor/layout'
+import { SEA_LEVEL } from '../../geography/region'
 import { waterSurfaceAt } from '../../water/column'
-import { G } from '../../../game/store'
+import { G, useGame } from '../../../game/store'
 import { vehicleEgressClear } from '../egress'
 import { placeVehicleCamera } from '../camera'
 import { Submarine, initialSubmarineSave } from './entity'
-import { SUB } from './config'
+import { SUB, subBerth } from './config'
 import { submarineModel } from './model'
 import { formatSubmarineHud } from './hud'
 
@@ -68,8 +68,9 @@ function ensureSub() {
   X.interactables.push({
     id: SUB.id,
     kind: 'vehicle',
-    radius: 2,
-    pos: () => new THREE.Vector3(berth().x, berth().y, berth().z),
+    // Точка входа — люк на верхней образующей корпуса: с причала (≈2 м над водой) достаётся с радиусом 2.5 м.
+    radius: 2.5,
+    pos: () => new THREE.Vector3(subBerth().x, subBerth().y + SUB.radius, subBerth().z),
     prompt: () => (occupied ? null : 'Сесть в подлодку'),
     act: () => enterSub(),
   })
@@ -88,7 +89,7 @@ export function enterSub() {
   return true
 }
 
-/** Выход: только у причала и на малом ходу. Иначе — подсказка. */
+/** Выход: только на малом ходу, в воду у борта. Иначе — подсказка. */
 export function exitSub() {
   if (!sub || !occupied) return false
   const v = sub.physics.body.linvel()
@@ -96,8 +97,9 @@ export function exitSub() {
     G().note('Остановите подлодку перед выходом', 'warn')
     return true
   }
-  const h = HARBORS[0]
-  const target = new THREE.Vector3(h.x + 14, h.y + 0.95, h.z)
+  // Сход в воду у борта, со стороны берега (−X от текущего положения корпуса); дальше игрок плывёт сам.
+  const hull = sub.physics.body.translation()
+  const target = new THREE.Vector3(hull.x - 2.2, SEA_LEVEL + 1.0, hull.z)
   if (!vehicleEgressClear(sub.physics.body, sub.localSeat(SEAT), target)) {
     G().note('Место схода занято', 'warn')
     return true
@@ -109,9 +111,10 @@ export function exitSub() {
   X.player.vel.set(0, 0, 0)
   X.player.body.setTranslation(target, true)
   X.player.body.setNextKinematicTranslation(target)
-  X.player.grounded = true
-  X.player.swimming = false
+  X.player.grounded = false
+  X.player.swimming = true
   X.player.invuln = 1
+  useGame.setState({ hudMsg: null })
   return true
 }
 
