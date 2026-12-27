@@ -1,6 +1,6 @@
 // Пена вокруг корпусов: сила от скорости, выбор источников, пустые слоты.
 import assert from 'node:assert/strict'
-import { contactStrength, pickContacts, setWaterContacts, waterContactUniform, WATER_CONTACTS } from '../src/engine/water/contacts'
+import { contactStrength, pickContacts, setWaterContacts, waterContactDirUniform, waterContactUniform, WATER_CONTACTS } from '../src/engine/water/contacts'
 
 // 1. Сила: нет у поверхности и при нулевой скорости, полная от 6 м/с, без выхода за границы.
 {
@@ -24,10 +24,12 @@ import { contactStrength, pickContacts, setWaterContacts, waterContactUniform, W
 
 // 3. Uniform: пустые слоты обнуляют силу, занятые получают данные.
 {
-  setWaterContacts([{ x: 10, z: -4, radius: 2.5, strength: 0.7 }])
+  setWaterContacts([{ x: 10, z: -4, radius: 2.5, strength: 0.7, dx: 1, dz: 0 }])
   const [a, b] = waterContactUniform.value
   assert.deepEqual([a!.x, a!.y, a!.z, a!.w], [10, -4, 2.5, 0.7], 'занятый слот')
   assert.equal(b!.w, 0, 'пустой слот без силы')
+  const [da] = waterContactDirUniform.value
+  assert.deepEqual([da!.x, da!.y], [1, 0], 'направление движения передано')
   assert.equal(waterContactUniform.value.length, WATER_CONTACTS)
 }
 

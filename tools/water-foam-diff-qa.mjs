@@ -68,6 +68,13 @@ try {
   const setSpeed = (v) => page.evaluate(async (v) => {
     const { currentBoat } = await import('/src/engine/vehicles/boat/runtime.ts')
     const b = currentBoat()
+    if (!b) {
+      const hud = window.__archon.G().hudMsg
+      const { X, engine } = window.__archon
+      const it = X.interactables.find((i) => i.id === 'boat:coastal-work')
+      const dist = it ? it.pos().distanceTo(X.player.pos) : -1
+      throw new Error(`лодка не создана; HUD: ${hud}; cur: ${engine.cur?.id ?? engine.cur}; расстояние до лодки: ${dist.toFixed(2)}; игрок: ${X.player.pos.x.toFixed(1)},${X.player.pos.z.toFixed(1)}`)
+    }
     b.physics.body.setLinvel({ x: v, y: 0, z: 0 }, true)
     window.__archon.engine.render(1, 1, false)
     return { lin: b.physics.body.linvel(), pos: b.physics.body.translation() }
@@ -90,6 +97,7 @@ try {
   assert.ok(Math.hypot(still.pos.x - moving.pos.x, still.pos.z - moving.pos.z) < 1e-6, 'позиция лодки не менялась')
   assert.deepEqual(errors, [], 'ошибок в консоли нет')
 } finally {
+  console.log('ОШИБКИ СТРАНИЦЫ:', JSON.stringify(errors.slice(0, 5)).slice(0, 1500))
   await browser.close()
 }
 

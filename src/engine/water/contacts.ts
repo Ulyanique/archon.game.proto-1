@@ -10,6 +10,9 @@ export interface WaterContact {
   /** Радиус корпуса, м. Кольцо пены расходится от него. */
   radius: number
   strength: number
+  /** Единичный вектор скорости в плоскости XZ; нулевой — направление неизвестно, след круглый. */
+  dx?: number
+  dz?: number
 }
 
 /** Сила следа от скорости: стоящая лодка без пены, на ходу полная за 6 м/с. */
@@ -30,11 +33,16 @@ export function pickContacts(list: readonly WaterContact[]): WaterContact[] {
 export const waterContactUniform = {
   value: Array.from({ length: WATER_CONTACTS }, () => new THREE.Vector4()),
 }
+/** Направление движения каждого источника (xy = единичный вектор). */
+export const waterContactDirUniform = {
+  value: Array.from({ length: WATER_CONTACTS }, () => new THREE.Vector2()),
+}
 
 export function setWaterContacts(list: readonly WaterContact[]) {
   const picked = pickContacts(list)
   for (let i = 0; i < WATER_CONTACTS; i++) {
     const c = picked[i]
     waterContactUniform.value[i]!.set(c?.x ?? 0, c?.z ?? 0, c?.radius ?? 1, c?.strength ?? 0)
+    waterContactDirUniform.value[i]!.set(c?.dx ?? 0, c?.dz ?? 0)
   }
 }

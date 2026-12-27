@@ -18,18 +18,23 @@ export const syncVehicles = () => {
   buggy.syncBuggy()
   boat.syncBoat()
 }
+/** Единичный вектор горизонтальной скорости; нулевая скорость даёт нулевой вектор. */
+function unitDir(v: { x: number; z: number }) {
+  const l = Math.hypot(v.x, v.z)
+  return l > 1e-6 ? { dx: v.x / l, dz: v.z / l } : { dx: 0, dz: 0 }
+}
 /** Корпуса на воде, которые оставляют пену. Подлодка даёт след только у поверхности, под водой пены нет. */
 export function vehicleWaterContacts(): WaterContact[] {
   const out: WaterContact[] = []
   const b = boat.currentBoat()
   if (b) {
     const p = b.physics.body.translation(), v = b.physics.body.linvel()
-    out.push({ x: p.x, z: p.z, radius: BOAT.length * 0.5, strength: contactStrength(Math.hypot(v.x, v.z), Math.abs(p.y - SEA_LEVEL) < 1.5) })
+    out.push({ x: p.x, z: p.z, radius: BOAT.length * 0.5, strength: contactStrength(Math.hypot(v.x, v.z), Math.abs(p.y - SEA_LEVEL) < 1.5), ...unitDir(v) })
   }
   const s = sub.currentSubmarine()
   if (s) {
     const p = s.physics.body.translation(), v = s.physics.body.linvel()
-    out.push({ x: p.x, z: p.z, radius: SUB.radius * 1.5, strength: contactStrength(Math.hypot(v.x, v.z), Math.abs(p.y - SEA_LEVEL) < SUB.radius) })
+    out.push({ x: p.x, z: p.z, radius: SUB.radius * 1.5, strength: contactStrength(Math.hypot(v.x, v.z), Math.abs(p.y - SEA_LEVEL) < SUB.radius), ...unitDir(v) })
   }
   return out
 }

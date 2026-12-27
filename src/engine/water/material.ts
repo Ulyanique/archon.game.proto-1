@@ -3,7 +3,7 @@ import { RIVER_MOUTH, riverWidth, riverZ } from '../geography/region'
 import { SKY_COLOR_GLSL } from '../shaders/sky-color'
 import { waves, WIND_ANGLE } from './state'
 import { WAVES_GLSL } from './waves'
-import { waterContactUniform } from './contacts'
+import { waterContactDirUniform, waterContactUniform } from './contacts'
 
 /** Небо и время общие для всех водных поверхностей кадра. */
 export const waterFrame = {
@@ -27,6 +27,7 @@ const ACROSS = `${(-Math.sin(WIND_ANGLE)).toFixed(4)}, ${Math.cos(WIND_ANGLE).to
 const COMMON = /* glsl */ `
 uniform float uWaterTime; uniform float uForce; uniform vec3 uShallow; uniform vec3 uDeep; uniform float uClarity;
 uniform vec4 uContacts[4];
+uniform vec2 uContactDir[4];
 varying vec3 vWaterWorld;
 float wHash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float wNoise(vec2 p){
@@ -52,8 +53,12 @@ const CONTACT_FOAM = /* glsl */ `
           vec4 c = uContacts[i];
           if (c.w <= 0.) continue;
           float d = length(vWaterWorld.xz - c.xy);
+          vec2 q = vWaterWorld.xz - c.xy, dir = uContactDir[i];
+          float along = dot(q, dir), across = dot(q, vec2(-dir.y, dir.x));
           float ring = exp(-abs(d - c.z * 1.25) / (1. + c.z * .5));
-          float wake = exp(-d / (c.z * 3.5)) * .7;
+          // След тянется за кормой: узкий и длинный, гаснет дальше, чем круг. Без направления — круглый.
+          float behind = step(along, 0.) * exp(along / (c.z * 3.));
+          float wake = (length(dir) > .5 ? exp(-abs(across) / (c.z * .7)) * behind : exp(-d / (c.z * 3.5))) * .7;
           float breakup = wNoise(vWaterWorld.xz * 1.3 + uWaterTime * .35 + float(i) * 7.);
           wContact = max(wContact, c.w * max(ring, wake) * smoothstep(.15, .55, breakup));
         }
@@ -81,7 +86,7 @@ export function createWaterMaterial(kind: Kind, look: WaterLook = SEA_LOOK, rati
   material.userData.water = own
   const coast = kind === 'sea'
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, own, waterFrame.sky, { uWaterTime: waterFrame.time, uForce: waterFrame.force, uContacts: waterContactUniform })
+    Object.assign(shader.uniforms, own, waterFrame.sky, { uWaterTime: waterFrame.time, uForce: waterFrame.force, uContacts: waterContactUniform, uContactDir: waterContactDirUniform })
     const head = `${WAVES_GLSL}${COMMON}${coast ? COAST : ''}`
     shader.vertexShader = `${WAVES_GLSL}${coast ? COAST : ''}uniform float uCell; varying vec3 vWaterWorld;\n` + shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -130,6 +135,6 @@ export function createWaterMaterial(kind: Kind, look: WaterLook = SEA_LOOK, rati
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         ${river ? 'diffuseColor.rgb *= vec3(.95, 1.02, 1.);' : 'diffuseColor.rgb = mix(uShallow, uDeep, 1. - exp(-wDepth / (uClarity * 1.6)));'}`)
   }
-  material.customProgramCacheKey = () => `water-v7:${kind}`
+  material.customProgramCacheKey = () => `water-v8:${kind}`
   return material
 }
