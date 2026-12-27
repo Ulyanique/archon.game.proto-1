@@ -1,0 +1,23 @@
+// Точки телепорта: уникальные id, конечные координаты, суша над рельефом, вода внутри водного объёма.
+import './stubs'
+import assert from 'node:assert/strict'
+import { teleportPoints } from '../src/engine/debug/teleport-points'
+import { heightAt } from '../src/engine/terrain/height'
+import { waterAt } from '../src/engine/water/column'
+
+const points = teleportPoints()
+const ids = new Set(points.map((p) => p.id))
+assert.equal(ids.size, points.length, 'id уникальны')
+assert.ok(points.length >= 8, 'есть основные места')
+
+for (const p of points) {
+  assert.ok([p.x, p.y, p.z, p.yaw].every(Number.isFinite), `${p.id}: координаты конечны`)
+  if (p.group === 'суша') assert.ok(p.y > heightAt(p.x, p.z), `${p.id}: на суше выше рельефа`)
+  if (p.group === 'вода') {
+    const w = waterAt(p.x, p.z)
+    assert.ok(w, `${p.id}: в воде есть водный объём`)
+    assert.ok(p.y > w!.bottom, `${p.id}: выше дна`)
+  }
+}
+
+console.log(`debug-teleport: ok (${points.length} точек)`)
