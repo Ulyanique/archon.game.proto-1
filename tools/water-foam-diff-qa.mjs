@@ -89,6 +89,18 @@ try {
   await page.screenshot({ path: join(out, 'still.png') })
   const moving = await setSpeed(4.4)
   await page.screenshot({ path: join(out, 'moving.png') })
+  // Вид сверху: отрисовка той же сцены другой камерой. Контакты пены уже выставлены кадром на ходу.
+  const topView = (name) => page.evaluate(async () => {
+    const { currentBoat } = await import('/src/engine/vehicles/boat/runtime.ts')
+    const { X } = window.__archon
+    const b = currentBoat()
+    const p = b.physics.body.translation()
+    X.camera.position.set(p.x, p.y + 28, p.z + 0.01)
+    X.camera.lookAt(p.x, p.y, p.z)
+    X.renderer.render(X.scene, X.camera)
+  })
+  await topView('top-moving')
+  await page.screenshot({ path: join(out, 'top-moving.png') })
   const contacts = await page.evaluate(async () => {
     const m = await import('/src/engine/water/contacts.ts')
     return m.waterContactUniform.value[0].w
@@ -100,6 +112,8 @@ try {
   await page.evaluate(() => { for (let i = 0; i < 30; i++) window.__archon.engine.fixedStep(1 / 60) })
   await setSpeed(0)
   await page.screenshot({ path: join(out, 'control.png') })
+  await topView('top-still')
+  await page.screenshot({ path: join(out, 'top-still.png') })
   assert.ok(Math.hypot(still.pos.x - moving.pos.x, still.pos.z - moving.pos.z) < 1e-6, 'позиция лодки не менялась')
   assert.deepEqual(errors, [], 'ошибок в консоли нет')
 } finally {
