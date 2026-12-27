@@ -1,6 +1,10 @@
 import * as buggy from './buggy'
 import * as boat from './boat/runtime'
 import * as sub from './submarine/runtime'
+import { BOAT } from './boat/config'
+import { SUB } from './submarine/config'
+import { SEA_LEVEL } from '../geography/region'
+import { contactStrength, setWaterContacts, type WaterContact } from '../water/contacts'
 export const isDriving = () => buggy.isDriving() || boat.isBoating() || sub.isSubmarineRide()
 /** Герметичная кабина, где игрок дышит: подлодка. Катер и багги — на поверхности, там дыхание работает как обычно. */
 export const isSealedCabin = () => sub.isSubmarineRide()
@@ -14,7 +18,23 @@ export const syncVehicles = () => {
   buggy.syncBuggy()
   boat.syncBoat()
 }
+/** Корпуса на воде, которые оставляют пену. Подлодка даёт след только у поверхности, под водой пены нет. */
+export function vehicleWaterContacts(): WaterContact[] {
+  const out: WaterContact[] = []
+  const b = boat.currentBoat()
+  if (b) {
+    const p = b.physics.body.translation(), v = b.physics.body.linvel()
+    out.push({ x: p.x, z: p.z, radius: BOAT.length * 0.5, strength: contactStrength(Math.hypot(v.x, v.z), Math.abs(p.y - SEA_LEVEL) < 1.5) })
+  }
+  const s = sub.currentSubmarine()
+  if (s) {
+    const p = s.physics.body.translation(), v = s.physics.body.linvel()
+    out.push({ x: p.x, z: p.z, radius: SUB.radius * 1.5, strength: contactStrength(Math.hypot(v.x, v.z), Math.abs(p.y - SEA_LEVEL) < SUB.radius) })
+  }
+  return out
+}
 export const renderVehicles = (alpha: number) => {
+  setWaterContacts(vehicleWaterContacts())
   buggy.renderBuggy(alpha)
   boat.renderBoat(alpha)
   sub.renderSubmarine(alpha)

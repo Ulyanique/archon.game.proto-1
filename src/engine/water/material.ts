@@ -3,6 +3,7 @@ import { RIVER_MOUTH, riverWidth, riverZ } from '../geography/region'
 import { SKY_COLOR_GLSL } from '../shaders/sky-color'
 import { waves, WIND_ANGLE } from './state'
 import { WAVES_GLSL } from './waves'
+import { waterContactUniform } from './contacts'
 
 /** Небо и время общие для всех водных поверхностей кадра. */
 export const waterFrame = {
@@ -25,6 +26,7 @@ const WIND = `${Math.cos(WIND_ANGLE).toFixed(4)}, ${Math.sin(WIND_ANGLE).toFixed
 const ACROSS = `${(-Math.sin(WIND_ANGLE)).toFixed(4)}, ${Math.cos(WIND_ANGLE).toFixed(4)}`
 const COMMON = /* glsl */ `
 uniform float uWaterTime; uniform float uForce; uniform vec3 uShallow; uniform vec3 uDeep; uniform float uClarity;
+uniform vec4 uContacts[4];
 varying vec3 vWaterWorld;
 float wHash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float wNoise(vec2 p){
@@ -42,6 +44,20 @@ vec2 ripples(vec2 p, float t, float pixel){
          + vec2(wNoise(b + vec2(e, 0.)) - nb, wNoise(b + vec2(0., e)) - nb) * .4;
   return g / e * .16 * keep;
 }
+`
+/** Пена вокруг корпусов: кольцо расходится от борта, рвётся шумом, гаснет вдали. xy — центр, z — радиус, w — сила. */
+const CONTACT_FOAM = /* glsl */ `
+        float wContact = 0.;
+        for (int i = 0; i < 4; i++) {
+          vec4 c = uContacts[i];
+          if (c.w <= 0.) continue;
+          float d = length(vWaterWorld.xz - c.xy);
+          float ring = exp(-abs(d - c.z * 1.6) / (.6 + c.z * .25));
+          float wake = exp(-d / (c.z * 3.5)) * .5;
+          float breakup = wNoise(vWaterWorld.xz * 1.3 + uWaterTime * .35 + float(i) * 7.);
+          wContact = max(wContact, c.w * max(ring, wake) * smoothstep(.3, .7, breakup));
+        }
+        wFoam = max(wFoam, wContact * .85);
 `
 const COAST = /* glsl */ `
 uniform vec3 uMouth;
@@ -65,7 +81,7 @@ export function createWaterMaterial(kind: Kind, look: WaterLook = SEA_LOOK, rati
   material.userData.water = own
   const coast = kind === 'sea'
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, own, waterFrame.sky, { uWaterTime: waterFrame.time, uForce: waterFrame.force })
+    Object.assign(shader.uniforms, own, waterFrame.sky, { uWaterTime: waterFrame.time, uForce: waterFrame.force, uContacts: waterContactUniform })
     const head = `${WAVES_GLSL}${COMMON}${coast ? COAST : ''}`
     shader.vertexShader = `${WAVES_GLSL}${coast ? COAST : ''}uniform float uCell; varying vec3 vWaterWorld;\n` + shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -100,6 +116,7 @@ export function createWaterMaterial(kind: Kind, look: WaterLook = SEA_LOOK, rati
         float wLace = wNoise(vWaterWorld.xz * .55 + uWaterTime * .07) * .6 + wNoise(vWaterWorld.xz * 2.3 - uWaterTime * .11) * .4;
         wFoam = ${river ? '0.' : `smoothstep(.04, .2, wSlope.z) * smoothstep(.28, .6, wLace)
           + uForce * uForce * open * .8 * smoothstep(.52, .78, wNoise(vec2(dot(vWaterWorld.xz, vec2(${WIND})) * .045, dot(vWaterWorld.xz, vec2(${ACROSS})) * .4 + uWaterTime * .05))) * smoothstep(.3, .6, wLace)`};
+        ${river ? '' : CONTACT_FOAM}
         ${coast ? `float wSurf = .5 + .5 * sin(shore * .42 + uWaterTime * .9 + wNoise(vWaterWorld.xz * .08) * 5.);
         wFoam = max(wFoam, smoothstep(9., 0., shore) * (.35 + .65 * wSurf) * smoothstep(.34, .66, wLace) * exp(-length(cameraPosition - vWaterWorld) * .006));` : ''}
         if (faceDirection > 0.) {
