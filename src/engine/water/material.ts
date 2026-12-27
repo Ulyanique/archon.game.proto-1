@@ -52,12 +52,12 @@ const CONTACT_FOAM = /* glsl */ `
           vec4 c = uContacts[i];
           if (c.w <= 0.) continue;
           float d = length(vWaterWorld.xz - c.xy);
-          float ring = exp(-abs(d - c.z * 1.6) / (.6 + c.z * .25));
-          float wake = exp(-d / (c.z * 3.5)) * .5;
+          float ring = exp(-abs(d - c.z * 1.25) / (1. + c.z * .5));
+          float wake = exp(-d / (c.z * 3.5)) * .7;
           float breakup = wNoise(vWaterWorld.xz * 1.3 + uWaterTime * .35 + float(i) * 7.);
-          wContact = max(wContact, c.w * max(ring, wake) * smoothstep(.3, .7, breakup));
+          wContact = max(wContact, c.w * max(ring, wake) * smoothstep(.15, .55, breakup));
         }
-        wFoam = max(wFoam, wContact * .85);
+        wFoam = max(wFoam, wContact);
 `
 const COAST = /* glsl */ `
 uniform vec3 uMouth;
@@ -130,6 +130,6 @@ export function createWaterMaterial(kind: Kind, look: WaterLook = SEA_LOOK, rati
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         ${river ? 'diffuseColor.rgb *= vec3(.95, 1.02, 1.);' : 'diffuseColor.rgb = mix(uShallow, uDeep, 1. - exp(-wDepth / (uClarity * 1.6)));'}`)
   }
-  material.customProgramCacheKey = () => `water-v6:${kind}`
+  material.customProgramCacheKey = () => `water-v7:${kind}`
   return material
 }
