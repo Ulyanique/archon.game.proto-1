@@ -75,7 +75,13 @@ try {
       const dist = it ? it.pos().distanceTo(X.player.pos) : -1
       throw new Error(`лодка не создана; HUD: ${hud}; cur: ${engine.cur?.id ?? engine.cur}; расстояние до лодки: ${dist.toFixed(2)}; игрок: ${X.player.pos.x.toFixed(1)},${X.player.pos.z.toFixed(1)}`)
     }
-    b.physics.body.setLinvel({ x: v, y: 0, z: 0 }, true)
+    // Курс лодки: нос — локальная +Z (носовой контакт в physics.ts). Скорость идёт вдоль курса.
+    const q = b.physics.body.rotation()
+    // Поворот (0,0,1) кватернионом q: v + 2w(u×v) + 2u×(u×v).
+    const u = { x: q.x, y: q.y, z: q.z }, w = q.w, cross = (a, c) => ({ x: a.y * c.z - a.z * c.y, y: a.z * c.x - a.x * c.z, z: a.x * c.y - a.y * c.x })
+    const vz = { x: 0, y: 0, z: 1 }, uv = cross(u, vz), uuv = cross(u, uv)
+    const f = { x: 2 * w * uv.x + 2 * uuv.x, z: 1 + 2 * w * uv.z + 2 * uuv.z }
+    b.physics.body.setLinvel({ x: f.x * v, y: 0, z: f.z * v }, true)
     window.__archon.engine.render(1, 1, false)
     return { lin: b.physics.body.linvel(), pos: b.physics.body.translation() }
   }, v)
