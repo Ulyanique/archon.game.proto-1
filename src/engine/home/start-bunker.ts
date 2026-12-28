@@ -15,6 +15,7 @@ import { buildBunkerVentilation } from './bunker/ventilation'
 import { buildBunkerWashroom } from './bunker/washroom'
 import { resetBunkerLighting, updateBunkerLighting } from './bunker/lighting'
 import { updateHomeShowerFlow } from './fixtures/shower-flow'
+import { BUNKER_DEEP_Y, collectDeepMeshes, setDeepMeshesSurfaceMode, type DeepMesh } from './bunker/deep-shadow'
 import { buildBunkerCirculationServices } from './bunker/environment/circulation-services'
 import { buildBunkerUtilityFittings } from './bunker/environment/utility-fittings'
 import { buildBunkerWashroomDrainage } from './bunker/environment/washroom-drainage'
@@ -27,13 +28,27 @@ import { buildBunkerWashroomAccessories } from './bunker/environment/washroom-ac
 type ChunkObjects = ReturnType<typeof objs>
 let bunkerShowerFlow: THREE.Group | null = null
 let bunkerVentRotors: THREE.Group[] = []
+/** Глубокие меши оболочки: без castShadow при игре на поверхности (см. bunker/deep-shadow.ts). */
+let bunkerDeepMeshes: DeepMesh[] = []
+let bunkerDeepSurfaceMode: boolean | null = null
 
 export function updateStartBunkerEffects() {
   if (!X.scene.getObjectByName('bunker:architecture')) {
     bunkerShowerFlow = null
     bunkerVentRotors = []
+    bunkerDeepMeshes = []
+    bunkerDeepSurfaceMode = null
     resetBunkerLighting()
     return
+  }
+  // Камера над землёй — глубокие меши без castShadow, под землёй — исходные тени.
+  const cameraY = X.camera?.position.y
+  if (cameraY !== undefined && bunkerDeepMeshes.length > 0) {
+    const surface = cameraY >= BUNKER_DEEP_Y
+    if (surface !== bunkerDeepSurfaceMode) {
+      bunkerDeepSurfaceMode = surface
+      setDeepMeshesSurfaceMode(bunkerDeepMeshes, surface)
+    }
   }
   const supply = Number(G().flags.power ?? 0.35)
   updateBunkerLighting(X.now, supply, G().flags.bunker_lights_off === true)
@@ -77,6 +92,8 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   buildBunkerWashroomAccessories(geometry)
 
   X.scene.add(shell)
+  bunkerDeepMeshes = collectDeepMeshes(shell)
+  bunkerDeepSurfaceMode = null
   O.meshes.push(shell)
   X.lightBudget?.adopt(shell)
   registerBunkerInteractions(key)
