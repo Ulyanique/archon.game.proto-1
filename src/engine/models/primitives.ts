@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setupCsmMaterial } from '../shadow-csm'
 
 export const cache = new Map<string, THREE.MeshStandardMaterial>()
 
@@ -13,6 +14,7 @@ export const std = (color: string, o: Partial<{ r: number; m: number; e: string;
       emissive: o.e ?? '#000',
       emissiveIntensity: o.ei ?? 1,
     })
+    setupCsmMaterial(m)
     cache.set(key, m)
   }
   return m

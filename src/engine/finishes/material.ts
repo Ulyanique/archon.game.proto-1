@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setupCsmMaterial } from '../shadow-csm'
 import { finishPixels, type Finish } from './pixels'
 
 export function texture(data: Uint8Array, size: number, color: boolean) {
@@ -40,6 +41,7 @@ export function finishMaterial(kind: Finish, tint = '#ffffff') {
     bumpScale: kind === 'paintedSteel' ? 0.0007 : kind === 'limePlaster' ? 0.012 : 0.008,
   })
   m.name = key
+  setupCsmMaterial(m)
   finishes.set(key, m)
   return m
 }

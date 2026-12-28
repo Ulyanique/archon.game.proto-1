@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mat } from '../materials'
+import { setupCsmMaterial } from '../shadow-csm'
 import type { MineMaterial } from './geometry'
 
 /** World-space bedding survives chunk seams. Scallops are dissolution relief, not
@@ -33,6 +34,7 @@ function carbonate(cut: boolean) {
     )
   }
   m.customProgramCacheKey = () => (cut ? 'mine-cut-v1' : 'mine-karst-v1')
+  setupCsmMaterial(m)
   return m
 }
 let cache: Record<MineMaterial, THREE.MeshStandardMaterial> | undefined

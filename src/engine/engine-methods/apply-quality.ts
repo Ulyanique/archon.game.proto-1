@@ -5,6 +5,7 @@ import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { QUALITY } from '../engine-config'
 import { applyAnisotropyToScene, qualityAnisotropy } from '../textures/anisotropy'
+import { setupCsmOnScene } from '../shadow-csm'
 export function EngineApplyQuality(this: Engine): void {
   const q = QUALITY[G().settings.quality]
   X.renderer.setPixelRatio(adaptivePixelRatio(window.devicePixelRatio, q.pr, this.adaptiveQuality.scale))
@@ -21,6 +22,8 @@ export function EngineApplyQuality(this: Engine): void {
   if (X.scene) {
     const maxAniso = X.renderer.capabilities?.getMaxAnisotropy?.() ?? 4
     applyAnisotropyToScene(X.scene, qualityAnisotropy(q.aniso, maxAniso))
+    // Страховка CSM: материалы, созданные в обход фабрик после инициализации.
+    setupCsmOnScene(X.scene)
   }
   X.camera.fov = G().settings.fov
   this.worldPipeline?.configure(G().settings.quality)

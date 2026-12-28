@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setupCsmMaterial } from '../../shadow-csm'
 import type { CoverKind } from './kinds'
 
 /** Ветер и игрок общие для всех растений: одно обновление на кадр. */
@@ -42,5 +43,6 @@ export function coverMaterial(kind: CoverKind, coarse = false) {
   #endif`)
   }
   material.customProgramCacheKey = () => `cover-v1:${plant}`
+  setupCsmMaterial(material)
   return material
 }

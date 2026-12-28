@@ -4,6 +4,7 @@ import type { Engine } from '../engine'
 import { materials } from '../materials'
 import { prewarmScene, warmGroup } from '../render-pipeline/prewarm'
 import { currentBuggy } from '../vehicles/buggy'
+import { setupCsmOnScene } from '../shadow-csm'
 import { warmWaterMaterials } from '../water/render'
 import { stormWallMaterial } from '../weather/wall'
 import { lampMats } from '../world'
@@ -55,6 +56,8 @@ export async function EngineWarmMaterials(this: Engine) {
 /** Содержимое конкретного места: до первого кадра после старта, загрузки или перехода. */
 export function EngineWarmWorld(this: Engine) {
   if (!canCompile()) return
+  // CSM: добираем материалы места до прогрева, чтобы программы собрались уже с каскадами.
+  setupCsmOnScene(X.scene)
   const ticket = ++this.warmTicket
   this.warming = true
   X.lightBudget?.settle(X.player.pos)

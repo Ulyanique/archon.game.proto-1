@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setupCsmMaterial } from '../shadow-csm'
 import { noiseMap } from '../textures/noise-map'
 import { reliefMap, type Relief } from '../textures/relief'
 import { STRATA_GLSL } from './land-surface'
@@ -102,5 +103,8 @@ vec3 sTilt; float sDusty;
   // Three не копирует onBeforeCompile: без этого перекрашенная копия теряла рельеф и пятна.
   const clone = material.clone
   material.clone = (() => surfaceDetail(clone.call(material) as T, look)) as typeof clone
+  // При включённом CSM обработчик компонуется поверх этого, а не вместо него
+  // (повторный вызов на клонах — через рекурсию surfaceDetail выше).
+  setupCsmMaterial(material)
   return material
 }

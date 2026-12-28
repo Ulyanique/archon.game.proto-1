@@ -1,3 +1,4 @@
+import { setupCsmMaterial } from '../shadow-csm'
 import { createClothTexture } from '../textures/cloth'
 import { createCeramicTileTextures } from '../textures/ceramic-tile'
 import { createConcreteTexture } from '../textures/concrete'
@@ -69,6 +70,7 @@ function groundMaterial() {
   material.name = 'ground'
   material.onBeforeCompile = groundDetail
   material.customProgramCacheKey = () => GROUND_KEY
+  setupCsmMaterial(material)
   return material
 }
 

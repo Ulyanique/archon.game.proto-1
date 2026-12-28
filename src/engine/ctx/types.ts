@@ -7,6 +7,7 @@ import type { Physics } from '../physics'
 import type { Atmosphere, MegaManager, World } from '../world'
 import type { LightBudget } from '../world/light-budget'
 import type { CaveLayer } from '../volume/world-caves'
+import type { CsmSun } from '../shadow-csm'
 
 export interface Prop {
   id: string
@@ -120,6 +121,8 @@ export interface Ctx {
   cover?: GroundCover
   /** Объёмные пещеры за флагом `?volumeCaves=1`; без флага отсутствуют. */
   caves?: CaveLayer | null
+  /** Каскадные тени за флагом `?csm=1`; без флага null, тени ведёт Atmosphere как раньше. */
+  csmSun?: CsmSun | null
   props: Prop[]
   actors: Actor[]
   interactables: Interactable[]

@@ -10,7 +10,8 @@ import { G } from '../../game/store'
 import { X } from '../ctx'
 import { clearActorSpatialIndex } from '../actors/spatial-index'
 import type { Engine } from '../engine'
-import { DYN, MAX_LIGHTS } from '../engine-config'
+import { DYN, MAX_LIGHTS, QUALITY } from '../engine-config'
+import { CSM_STORAGE_KEY, CsmSun, activateCsm, csmEnabled } from '../shadow-csm'
 import type { Chunk } from '../world/chunk'
 import { despawnChunk, spawnSpec } from '../interact'
 import { Physics } from '../physics'
@@ -113,6 +114,17 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   report(38, 'Сборка атмосферы и освещения')
   await yieldToFrame()
   X.atmo = new Atmosphere(scene, 1024)
+  // Каскадные тени за флагом `?csm=1`: драйвер создаётся до первого построения мира,
+  // чтобы фабрики материалов успели подключить свои материалы при рождении.
+  X.csmSun?.dispose()
+  activateCsm(null)
+  X.csmSun = null
+  if (csmEnabled(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(CSM_STORAGE_KEY) ?? null)) {
+    const csm = new CsmSun(scene, camera, { shadowMapSize: QUALITY[s.quality].shadow || 1024 })
+    activateCsm(csm)
+    X.atmo.attachCsm(csm)
+    X.csmSun = csm
+  }
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
   X.far = new FarTerrain(scene)

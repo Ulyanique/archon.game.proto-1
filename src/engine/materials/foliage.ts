@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setupCsmMaterial } from '../shadow-csm'
 import { grassTex } from './grass'
 
 /**
@@ -15,5 +16,6 @@ export function foliageMaterial(color: THREE.ColorRepresentation) {
     )
   }
   material.customProgramCacheKey = () => 'foliage-v1'
+  setupCsmMaterial(material)
   return material
 }
