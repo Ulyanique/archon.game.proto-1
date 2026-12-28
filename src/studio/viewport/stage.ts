@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { X } from '../../engine/ctx'
+import { registerKtx2Renderer } from '../../utils/decoders'
 import { MaterialBaker } from '../../engine/material-graph/bake'
 import { WorldRenderPipeline } from '../../engine/render-pipeline/pipeline'
 import { applyLook } from '../../engine/scene-look/apply'
@@ -53,6 +54,7 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.info.autoReset = false
     X.renderer = this.renderer
+    registerKtx2Renderer(this.renderer)
     X.scene = this.scene
     X.camera = this.camera
     this.atmosphere = new Atmosphere(this.scene, quality === 'low' ? 1024 : 2048)

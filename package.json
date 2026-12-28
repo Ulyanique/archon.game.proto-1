@@ -62,7 +62,7 @@
     "test:hub": "tsx --tsconfig tsconfig.test.json tests/hub.ts",
     "shot:hub": "node tools/hub-qa.mjs",
     "shot:arrival": "node tools/arrival-route-qa.mjs",
-    "test:render": "tsx --tsconfig tsconfig.test.json tests/render-pipeline.ts && tsx --tsconfig tsconfig.test.json tests/perf.ts && tsx --tsconfig tsconfig.test.json tests/shadow-csm.ts && tsx --tsconfig tsconfig.test.json tests/webgpu-probe.ts",
+    "test:render": "tsx --tsconfig tsconfig.test.json tests/render-pipeline.ts && tsx --tsconfig tsconfig.test.json tests/perf.ts && tsx --tsconfig tsconfig.test.json tests/shadow-csm.ts && tsx --tsconfig tsconfig.test.json tests/webgpu-probe.ts && tsx --tsconfig tsconfig.test.json tests/asset-decoders.ts",
     "test:ground": "tsx --tsconfig tsconfig.test.json tests/ground.ts",
     "test:square": "tsx --tsconfig tsconfig.test.json tests/square.ts",
     "test:modularity": "tsx --tsconfig tsconfig.test.json tests/modularity.ts",

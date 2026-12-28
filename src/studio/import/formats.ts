@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import { attachKtx2, configureDraco } from '../../utils/decoders'
 
 type Parse = (bytes: ArrayBuffer, resolve: (name: string) => string) => Promise<THREE.Object3D>
 const text = (bytes: ArrayBuffer) => new TextDecoder().decode(bytes)
@@ -16,13 +17,10 @@ export const FORMATS: Record<string, { name: string; parse: Parse }> = {
   glb: { name: 'glTF', parse: async (bytes, resolve) => {
     const [{ GLTFLoader }, { DRACOLoader }, { MeshoptDecoder }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/loaders/DRACOLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js')])
     const draco = new DRACOLoader()
-    if (typeof document !== 'undefined' && document.baseURI) {
-      draco.setDecoderPath({
-        js: new URL('./decoders/draco/draco_wasm_wrapper.js', document.baseURI).href,
-        wasm: new URL('./decoders/draco/draco_decoder.wasm', document.baseURI).href,
-      })
-    }
-    try { const gltf = await new GLTFLoader(await manager(resolve)).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, ''); return gltf.scene } finally { draco.dispose() }
+    configureDraco(draco)
+    const loader = new GLTFLoader(await manager(resolve)).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder)
+    await attachKtx2(loader)
+    try { const gltf = await loader.parseAsync(bytes, ''); return gltf.scene } finally { draco.dispose() }
   } },
   fbx: { name: 'FBX', parse: async (bytes, resolve) => { const [{ FBXLoader }, value] = await Promise.all([import('three/examples/jsm/loaders/FBXLoader.js'), manager(resolve)]); return settled(value, () => new FBXLoader(value).parse(bytes, '')) } },
   obj: { name: 'OBJ', parse: async (bytes, resolve) => {

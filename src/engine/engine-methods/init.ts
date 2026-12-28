@@ -13,6 +13,7 @@ import type { Engine } from '../engine'
 import { DYN, MAX_LIGHTS, QUALITY } from '../engine-config'
 import { CSM_STORAGE_KEY, CsmSun, activateCsm, csmEnabled } from '../shadow-csm'
 import { startWebGPUProbe } from '../webgpu-probe'
+import { registerKtx2Renderer } from '../../utils/decoders'
 import type { Chunk } from '../world/chunk'
 import { despawnChunk, spawnSpec } from '../interact'
 import { Physics } from '../physics'
@@ -73,6 +74,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
     this.contextLost = false
     G().note('Графика восстановлена', 'good')
   })
+  // glTF-текстуры KTX2 транскодируются под расширения именно этого рендерера.
+  registerKtx2Renderer(renderer)
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(s.fov, 1, 0.08, 6500)
   // Вторая камера только для view-model: у мира FOV 75°, и оружие на близком плане
