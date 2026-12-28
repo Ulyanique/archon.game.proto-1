@@ -13,6 +13,7 @@ export function buildBunkerAirlock(g: BunkerGeometry) {
     g.box('bunker:airlock-wheel-spoke', 'metal', [0.035, 0.34, 0.035], [2.0, BUNKER_FLOOR + 1.32 + Math.sin(angle) * 0.16, 9.1 + Math.cos(angle) * 0.16], [angle, 0, Math.PI / 2])
   }
   for (let i = 0; i < 7; i++) g.box('bunker:airlock-hazard-mark', i % 2 ? 'dark' : 'orange', [0.08, 0.04, 0.18], [2.06, BUNKER_FLOOR + 0.16, 8.58 + i * 0.17])
-  addBunkerLamp(g, 'airlock', 3.6, 9.1, 1.8, 4.2, 0xffbd66)
+  // Светильник перенесён в коридор: над шахтой лифт проходит через высоту 3 м.
+  addBunkerLamp(g, 'airlock', 4.7, 9.1, 1.8, 4.2, 0xffbd66)
 
 }

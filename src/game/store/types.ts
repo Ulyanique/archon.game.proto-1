@@ -14,7 +14,6 @@ export type TabId =
   | 'archive'
   | 'guide'
   | 'system'
-  | 'debug'
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
 

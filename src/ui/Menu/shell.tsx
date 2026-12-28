@@ -5,7 +5,6 @@ import { useFocusTrap } from '../hooks/useFocusTrap'
 import { ArchiveTab } from './tabs/archive'
 import { CharacterTab } from './tabs/character'
 import { CompanionTab } from './tabs/companion'
-import { DebugTab } from './tabs/debug'
 import { FactionsTab } from './tabs/factions'
 import { GuideTab } from './tabs/guide'
 import { InventoryTab } from './tabs/inventory'
@@ -29,8 +28,6 @@ export const TABS: { id: TabId; name: string; key: string }[] = [
   { id: 'archive', name: 'Архив', key: 'B' },
   { id: 'guide', name: 'Справочник', key: '' },
   { id: 'system', name: 'Настройки и система', key: '' },
-  // Телепорт к значимым местам и транспорту: во всех сборках.
-  { id: 'debug' as TabId, name: 'Телепорт', key: '' },
 ]
 
 export function Menu() {
@@ -74,7 +71,6 @@ export function Menu() {
           {tab === 'archive' && <ArchiveTab />}
           {tab === 'guide' && <GuideTab />}
           {tab === 'system' && <SystemTab />}
-          {tab === 'debug' && <DebugTab />}
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-// Chromium: вкладка «Телепорт (dev)» в меню переносит игрока к точке. node tools/teleport-qa.mjs [outDir]
+// Chromium: телепорт в разделе «Настройки и система» переносит игрока к точке. node tools/teleport-qa.mjs [outDir]
 import puppeteer from 'puppeteer-core'
 import chromium from '@sparticuz/chromium'
 import assert from 'node:assert/strict'
@@ -40,9 +40,13 @@ try {
   const { capturePointerForQA } = await import('./browser-session.mjs')
   await capturePointerForQA(page)
   // Открыть меню на вкладке телепорта, как игрок: кнопка вкладки.
-  await page.evaluate(() => window.__archon.G().set({ menu: 'debug' }))
+  await page.evaluate(() => window.__archon.G().set({ menu: 'system' }))
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Телепорт'), { timeout: 20000 })
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Телепорт').click())
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.includes('Устье реки')), { timeout: 20000 })
   await page.screenshot({ path: join(out, 'menu.png') })
+  // Выход на поверхность и шахта есть в том же разделе.
+  for (const name of ['Выход на поверхность', 'Выход из бункера']) assert.ok(await page.evaluate((n) => [...document.querySelectorAll('button')].some((b) => b.textContent?.includes(n)), name), `в телепорте есть: ${name}`)
   const clicked = await page.evaluate(() => {
     const b = [...document.querySelectorAll('button')].find((x) => x.textContent?.includes('Устье реки'))
     b.click()

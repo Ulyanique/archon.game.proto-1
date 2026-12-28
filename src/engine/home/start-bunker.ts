@@ -3,6 +3,7 @@ import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { objs } from '../interact/registry'
 import { buildBunkerAirlock } from './bunker/airlock'
+import { buildShaftCurb, spawnBunkerShaft } from './bunker/shaft'
 import { buildBunkerCabins } from './bunker/cabins'
 import { buildBunkerHallControls } from './bunker/controls'
 import { buildBunkerGalley } from './bunker/galley'
@@ -58,6 +59,8 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
 
   buildBunkerLayout(geometry)
   buildBunkerAirlock(geometry)
+  spawnBunkerShaft(key)
+  buildShaftCurb(geometry)
   buildBunkerGalley(geometry, O)
   buildBunkerGalleyDressing(geometry)
   bunkerShowerFlow = buildBunkerWashroom(geometry, O)

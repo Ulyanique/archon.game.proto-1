@@ -4,6 +4,7 @@ import { HARBORS, berth } from '../harbor/layout'
 import { BUGGY } from '../vehicles/buggy/config'
 import { subBerth } from '../vehicles/submarine/config'
 import { HELIPAD } from '../vehicles/helicopter/config'
+import { BUNKER_SHAFT } from '../home/bunker/shaft-geometry'
 import { BUNKER_SPAWN, SURFACE_ENTRY_SPAWN } from '../../game/home'
 import { heightAt } from '../terrain/height'
 
@@ -39,7 +40,9 @@ export function teleportPoints(): TeleportPoint[] {
     land('hub', 'Приёмная-9: площадь', 0, 0),
     { id: 'bunker', name: 'Приёмная-9: бункер (старт)', group: 'суша', x: BUNKER_SPAWN.x, y: BUNKER_SPAWN.y + LAND_LIFT, z: BUNKER_SPAWN.z, yaw: BUNKER_SPAWN.yaw },
     land('residential', 'Приёмная-9: жилблок', -24, 26),
-    land('south-gate', 'Южные ворота Приёмной-9', SURFACE_ENTRY_SPAWN.x, SURFACE_ENTRY_SPAWN.z, SURFACE_ENTRY_SPAWN.yaw),
+    land('south-gate', 'Выход на поверхность: южные ворота', SURFACE_ENTRY_SPAWN.x, SURFACE_ENTRY_SPAWN.z, SURFACE_ENTRY_SPAWN.yaw),
+    // Служебная шахта бункера: точка рядом с выходом платформы на землю.
+    land('shaft-top', 'Выход из бункера: шахтный лифт', BUNKER_SHAFT.x, BUNKER_SHAFT.z + 2.2, 0),
     land('south-post', 'Южный промерный пост', south.x, south.z),
     land('harbor-pier', 'Береговая стоянка: причал', harbor.x, harbor.z),
     land('river-source', 'Исток реки (сухое русло)', RIVER_SOURCE, riverZ(RIVER_SOURCE)),

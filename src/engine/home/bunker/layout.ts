@@ -1,17 +1,17 @@
 import { BUNKER_FLOOR } from './geometry'
 import { HALL_Z0, HALL_Z1, ROOM_X0, ROOM_X1, ROOM_Z0, ROOM_Z1, CABIN_RANGES } from './config'
 import type { BunkerGeometry } from './geometry'
+import { buildSlabWithShaft } from './shaft'
 
 export function buildBunkerLayout(g: BunkerGeometry) {
   // Reinforced outer shell and sealed bulkhead hatch; no doorway opens to the streamed surface world.
-  g.box('bunker:floor:reinforced-slab', 'castConcrete', [24, 0.3, 20], [14, BUNKER_FLOOR - 0.15, 10])
-  g.box('bunker:roof:reinforced-slab', 'castConcrete', [24, 0.3, 20], [14, BUNKER_FLOOR + 3.45, 10])
+  // Пол и крыша с проёмом служебной шахты (лифт на поверхность).
+  buildSlabWithShaft(g, 'bunker:floor:reinforced-slab', 'castConcrete', BUNKER_FLOOR - 0.15, 0.3)
+  buildSlabWithShaft(g, 'bunker:roof:reinforced-slab', 'castConcrete', BUNKER_FLOOR + 3.45, 0.3)
   g.box('bunker:outer-wall:west', 'castConcrete', [0.3, 3.2, 20], [ROOM_X0, BUNKER_FLOOR + 1.6, 10])
   g.box('bunker:outer-wall:east', 'castConcrete', [0.3, 3.2, 20], [ROOM_X1, BUNKER_FLOOR + 1.6, 10])
   g.box('bunker:outer-wall:north', 'castConcrete', [24, 3.2, 0.3], [14, BUNKER_FLOOR + 1.6, ROOM_Z0])
   g.box('bunker:outer-wall:south', 'castConcrete', [24, 3.2, 0.3], [14, BUNKER_FLOOR + 1.6, ROOM_Z1])
-  g.collider(14, BUNKER_FLOOR - 0.15, 10, 24, 0.3, 20)
-  g.collider(14, BUNKER_FLOOR + 3.45, 10, 24, 0.3, 20)
   g.collider(ROOM_X0, BUNKER_FLOOR + 1.6, 10, 0.3, 3.2, 20)
   g.collider(ROOM_X1, BUNKER_FLOOR + 1.6, 10, 0.3, 3.2, 20)
   g.collider(14, BUNKER_FLOOR + 1.6, ROOM_Z0, 24, 3.2, 0.3)

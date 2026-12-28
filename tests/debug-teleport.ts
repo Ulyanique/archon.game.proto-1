@@ -9,6 +9,8 @@ import { BUNKER_SPAWN } from '../src/game/home'
 const points = teleportPoints()
 // Основной транспорт обязан быть в меню: багги, катер, подлодка, вертолёт.
 for (const id of ['buggy', 'boat', 'sub', 'helicopter']) assert.ok(points.some((p) => p.id === id && p.group === 'транспорт'), `транспорт ${id} в меню`)
+// Выход на поверхность: из бункера наружу есть и шахта, и южные ворота.
+for (const id of ['south-gate', 'shaft-top']) assert.ok(points.some((p) => p.id === id), `выход ${id} в меню`)
 const ids = new Set(points.map((p) => p.id))
 assert.equal(ids.size, points.length, 'id уникальны')
 assert.ok(points.length >= 8, 'есть основные места')

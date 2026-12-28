@@ -1,4 +1,5 @@
 import { createMineTerrainCut, type MineTerrainCut } from '../../subsurface/terrain-cut'
+import { cutShaftFromTerrain } from '../../home/bunker/shaft-terrain'
 import * as THREE from 'three'
 import { createTunnelTerrainClip } from '../../roads/terrain-cut'
 import { hubGroundMaterial } from '../../ground-surfaces'
@@ -111,7 +112,10 @@ function createTerrainIndices() {
   return indices
 }
 
-function publishTerrain(c: Chunk, state: TerrainBuildState, cut: MineTerrainCut | null) {
+function publishTerrain(c: Chunk, state: TerrainBuildState, mineCut: MineTerrainCut | null) {
+  // Проём служебной шахты бункера: применяется поверх вырезки штольни (если она есть).
+  const base = mineCut ?? { vertices: state.vertices, indices: state.terrainIndices!, colors: state.colors, uv: state.uv }
+  const cut = cutShaftFromTerrain(base.vertices, base.indices, base.colors, base.uv) ?? mineCut
   c.verts = cut?.vertices ?? state.vertices
   // Входы в пещеры (провалы и трубки в скалах) вырезают треугольники рельефа; без флага входов нет.
   c.idx = filterEntranceTriangles(c.verts, cut?.indices ?? state.terrainIndices!, chunkEntrances(c.cx, c.cz))

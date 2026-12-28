@@ -9,6 +9,8 @@ import { X } from '../src/engine/ctx'
 import { Physics } from '../src/engine/physics'
 import { World } from '../src/engine/world'
 import { spawnSpec, despawnChunk, spawnHomeFixtures, updateDoors } from '../src/engine/interact'
+import { objs } from '../src/engine/interact/registry'
+import { spawnStartBunker } from '../src/engine/home/start-bunker'
 import { createPlayer } from '../src/engine/player'
 import { useGame, G, newCharacter } from '../src/game/store'
 import { withArchetype } from '../src/game/creation'
@@ -30,7 +32,8 @@ X.ctrl=X.phys.world.createCharacterController(.02);X.ctrl.setUp({x:0,y:1,z:0});X
 useGame.setState({character:withArchetype(newCharacter(),'fighter'),time:9.5,flags:{},screen:'game',locked:true,paused:false})
 createPlayer(0,1,40)
 X.world=new World(X.scene,X.phys)
-X.world.onActivate=c=>{for(const s of c.specs)if(s.k==='door'||s.k==='prop'||(s.k==='npc'&&HUB_ROUTINES[s.npc]))spawnSpec(s,c.key)}
+// Как в игре: стартовый бункер (с бордюром шахты) создаётся в чанке (0,0) при активации.
+X.world.onActivate=c=>{if(c.cx===0&&c.cz===0)spawnStartBunker(c.key,objs(c.key));for(const s of c.specs)if(s.k==='door'||s.k==='prop'||(s.k==='npc'&&HUB_ROUTINES[s.npc]))spawnSpec(s,c.key)}
 X.world.onDeactivate=c=>despawnChunk(c.key)
 X.world.warm(0,0,1)
 const actors=X.actors.filter(a=>HUB_ROUTINES[a.npcId??'']);assert.equal(actors.length,4)

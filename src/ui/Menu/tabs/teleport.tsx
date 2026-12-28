@@ -1,15 +1,12 @@
-import { engine } from '../../../engine/engine'
 import { teleportPoints, type TeleportPoint } from '../../../engine/debug/teleport-points'
+import { teleportToPoint } from '../../../engine/debug/teleport-go'
 import { Title } from '../../kit'
 
-/** Телепорт: переносит игрока к значимому месту или транспорту. Доступен во всех сборках. */
-export function DebugTab() {
+/** Телепорт в разделе «Настройки и система»: значимые места, транспорт и выход на поверхность. Доступен во всех сборках. */
+export function TeleportPane() {
   const points = teleportPoints()
   const groups = ['суша', 'вода', 'транспорт'] as const
-  const go = (p: TeleportPoint) => {
-    engine.closeUI()
-    engine.reset({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: 0 }, {})
-  }
+  const go = (p: TeleportPoint) => teleportToPoint(p)
   return (
     <div className="h-full overflow-y-auto">
       <Title>Телепорт</Title>
