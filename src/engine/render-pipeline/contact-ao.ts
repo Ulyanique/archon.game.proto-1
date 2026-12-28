@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { TemporalAO } from './temporal-ao'
+import { deepMeshesHiddenFromAO } from '../home/bunker/deep-shadow'
 
 export const CONTACT_AO = {
   low: { scale: 0, samples: 0, msaa: 0 },
@@ -70,6 +71,13 @@ export class ContactAOPass extends GTAOPass {
     // Beauty уже обновил тени. Нормалям не нужен второй проход shadow atlas.
     renderer.shadowMap.autoUpdate = false
     this.scene.traverse(this.hideExcluded)
+    // Глубокий бункер под поверхностью не влияет на AO улицы: не рисуем его
+    // в геометрии GTAO (основной проход выше уже отработал, меши на месте).
+    for (const mesh of deepMeshesHiddenFromAO()) {
+      if (!mesh.visible) continue
+      hidden.push(mesh)
+      mesh.visible = false
+    }
     try {
       if (this.temporalAO && this.depthTexture) {
         // Штатный бленд в этот кадр не применяем (intensity 0 — тождество): после
