@@ -109,7 +109,7 @@ try {
       const { currentSubmarine } = await import('/src/engine/vehicles/submarine/runtime.ts')
       const { X } = window.__archon
       const p = currentSubmarine().physics.body.translation()
-      X.camera.position.set(p.x, p.y + 28, p.z + 0.01)
+      X.camera.position.set(p.x, p.y + 9, p.z + 0.01)
       X.camera.lookAt(p.x, p.y, p.z)
       X.renderer.render(X.scene, X.camera)
       return X.renderer.domElement.toDataURL('image/png')
