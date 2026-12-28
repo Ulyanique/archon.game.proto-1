@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { TemporalAO } from './temporal-ao'
 
 export const CONTACT_AO = {
   low: { scale: 0, samples: 0, msaa: 0 },
@@ -19,6 +20,9 @@ export function contributesContactAO(object: THREE.Object3D): boolean {
 
 /** Composer задаёт размер beauty в пикселях; g-buffer/AO можно считать дешевле. */
 export class ContactAOPass extends GTAOPass {
+  /** Временная аккумуляция AO за флагом `?tao=1` (спайк, по умолчанию выключена). */
+  readonly temporalAO: TemporalAO | undefined
+  private readonly perspective: THREE.PerspectiveCamera
   private readonly hiddenObjects: THREE.Object3D[] = []
   private readonly hideExcluded = (object: THREE.Object3D) => {
     if (!object.visible) return
@@ -37,20 +41,27 @@ export class ContactAOPass extends GTAOPass {
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     public resolutionScale: number,
+    temporal = false,
   ) {
     super(scene, camera, 1, 1)
     this.blendIntensity = 0.55
     this.updateGtaoMaterial({ radius: 0.48, thickness: 0.18, scale: 1, distanceFallOff: 1, screenSpaceRadius: false })
     this.updatePdMaterial({ radius: 4, depthPhi: 4, normalPhi: 4, samples: 8 })
+    this.perspective = camera
+    this.temporalAO = temporal ? new TemporalAO() : undefined
   }
   override dispose() {
     // Three r187 не освобождает эти два материала в GTAOPass.dispose().
     super.dispose()
     this.gtaoMaterial.dispose()
     this.blendMaterial.dispose()
+    this.temporalAO?.dispose()
   }
   override setSize(width: number, height: number) {
-    super.setSize(Math.max(1, Math.ceil(width * this.resolutionScale)), Math.max(1, Math.ceil(height * this.resolutionScale)))
+    const w = Math.max(1, Math.ceil(width * this.resolutionScale))
+    const h = Math.max(1, Math.ceil(height * this.resolutionScale))
+    super.setSize(w, h)
+    this.temporalAO?.setSize(w, h)
   }
   override render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget, dt = 0, mask = false) {
     const hidden = this.hiddenObjects
@@ -60,7 +71,21 @@ export class ContactAOPass extends GTAOPass {
     renderer.shadowMap.autoUpdate = false
     this.scene.traverse(this.hideExcluded)
     try {
-      super.render(renderer, write, read, dt, mask)
+      if (this.temporalAO && this.depthTexture) {
+        // Штатный бленд в этот кадр не применяем (intensity 0 — тождество): после
+        // расчёта AO история обновится и накопленный AO подмешается своим блендом.
+        const intensity = this.blendIntensity
+        this.blendIntensity = 0
+        try {
+          super.render(renderer, write, read, dt, mask)
+        } finally {
+          this.blendIntensity = intensity
+        }
+        this.temporalAO.update(renderer, this.pdRenderTarget.texture, this.depthTexture, this.perspective)
+        this.temporalAO.blend(renderer, read.texture, intensity, this.renderToScreen ? null : write)
+      } else {
+        super.render(renderer, write, read, dt, mask)
+      }
     } finally {
       for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true
       hidden.length = 0

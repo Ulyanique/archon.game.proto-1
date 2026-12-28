@@ -6,6 +6,7 @@ import type { Quality } from '../../game/store'
 import { CONTACT_AO, ContactAOPass } from './contact-ao'
 import { FinishPass, GLOW_LEVELS } from './finish'
 import { FocusPass } from './focus'
+import { temporalAOEnabled } from './temporal-ao'
 
 export class WorldRenderPipeline {
   composer?: EffectComposer
@@ -43,7 +44,7 @@ export class WorldRenderPipeline {
     target.texture.name = 'world-linear-hdr'
     const composer = (this.composer = new EffectComposer(this.renderer, target))
     composer.addPass(new RenderPass(this.scene, this.camera))
-    const ao = (this.ao = new ContactAOPass(this.scene, this.camera, profile.scale))
+    const ao = (this.ao = new ContactAOPass(this.scene, this.camera, profile.scale, temporalAOEnabled()))
     ao.updateGtaoMaterial({ samples: profile.samples })
     composer.addPass(ao)
     const finish = (this.finish = new FinishPass(GLOW_LEVELS[quality]))
