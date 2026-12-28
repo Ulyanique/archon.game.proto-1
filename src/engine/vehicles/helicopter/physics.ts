@@ -73,11 +73,12 @@ export function helicopterPhysics(phys: Physics, x: number, y: number, z: number
       body.addTorque({ x: axis.x * m, y: axis.y * m, z: axis.z * m }, true)
     }
 
-    // Момент: реактивный момент несущего винта и педали — по оси Y тела.
+    // Момент по оси Y тела: реактивный момент несущего винта компенсируется автоматически (удержание курса),
+    // педали добавляют поворот поверх. Без компенсации корпус раскручивало бы при любом шаге.
     const yawAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(q)
-    const reaction = -collectiveNow * HELI.reactionTorque
+    const trim = collectiveNow * HELI.reactionTorque
     const pedal = Math.max(-1, Math.min(1, ctrl.pedal)) * HELI.pedalTorque
-    const yaw = reaction + pedal
+    const yaw = trim + pedal
     body.addTorque({ x: yawAxis.x * yaw, y: yawAxis.y * yaw, z: yawAxis.z * yaw }, true)
 
     // Сопротивление воздуха: горизонталь — квадратичное, F = −k·|v|·v.

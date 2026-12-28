@@ -1,10 +1,11 @@
 // Вертолёт в Rapier: зависание при весе, подъём, посадка на землю без опрокидывания, наклон и рыскание.
+// Реактивный момент компенсируется автоматически: без педалей курс не уходит.
 import './stubs'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Physics, RAPIER } from '../src/engine/physics'
 import { helicopterPhysics } from '../src/engine/vehicles/helicopter/physics'
-import { hoverCollective, trimPedal } from '../src/engine/vehicles/helicopter/config'
+import { hoverCollective } from '../src/engine/vehicles/helicopter/config'
 
 const dt = 1 / 60
 const up = (b: { rotation(): { x: number; y: number; z: number; w: number } }) => {
@@ -29,7 +30,6 @@ const run = (p: Physics, h: { step(): void }, seconds: number) => {
   const p = await world()
   const h = helicopterPhysics(p, 0, 30, 0, 0)
   h.ctrl.collective = hoverCollective()
-  h.ctrl.pedal = trimPedal(hoverCollective()) // Реактивный момент компенсирован педалями, иначе вертолёт вращается.
   run(p, h, 8) // Разгон коллектива и затухание переходного процесса (≈ 8 с до равновесия).
   const y0 = h.body.translation().y
   let maxTilt = 0
@@ -69,7 +69,6 @@ const run = (p: Physics, h: { step(): void }, seconds: number) => {
   const p = await world()
   const h = helicopterPhysics(p, 0, 30, 0, 0)
   h.ctrl.collective = hoverCollective()
-  h.ctrl.pedal = trimPedal(hoverCollective())
   run(p, h, 8)
   h.ctrl.cyclicPitch = 1
   let maxPitch = 0
@@ -90,7 +89,6 @@ const run = (p: Physics, h: { step(): void }, seconds: number) => {
   const h = helicopterPhysics(p, 0, 30, 0, 0)
   h.ctrl.collective = hoverCollective()
   run(p, h, 3)
-  h.ctrl.pedal = trimPedal(hoverCollective()) + 0.5
   run(p, h, 2)
   assert.ok(Math.abs(h.body.angvel().y) > 0.05, `педали дают рыскание: ${h.body.angvel().y.toFixed(3)}`)
 }

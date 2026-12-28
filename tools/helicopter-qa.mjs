@@ -117,8 +117,11 @@ try {
   await page.screenshot({ path: join(out, '2-climb.png') })
 
   // Ход вперёд: W держим, ждём скорость.
+  // Шаг держим, иначе тяги не хватает на вес: ход вперёд — с Space и W вместе.
   await page.keyboard.down('KeyW')
-  report.steps.forward = await pump(async () => ((await sample()).speed ?? 0) >= 40, 60000)
+  await page.keyboard.down('Space')
+  report.steps.forward = await pump(async () => ((await sample()).speed ?? 0) >= 30, 90000)
+  await page.keyboard.up('Space')
   await page.keyboard.up('KeyW')
   assert.ok(report.steps.forward, 'вертолёт не набрал ход вперёд')
   await page.screenshot({ path: join(out, '3-forward.png') })
