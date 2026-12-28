@@ -96,5 +96,6 @@ export function helicopterPhysics(phys: Physics, x: number, y: number, z: number
     collective: () => collectiveNow,
     /** Вес, Н, для расчётов в тестах и HUD. */
     weight: HELI.mass * G,
+    dispose: () => phys.removeBody(body),
   }
 }

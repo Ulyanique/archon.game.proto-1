@@ -7,6 +7,7 @@ import { MAX_AIR } from '../water/config'
 import * as THREE from 'three'
 import { clearBuggy, resetBuggy } from '../vehicles/buggy'
 import { clearSubmarine } from '../vehicles/submarine/runtime'
+import { clearHelicopter } from '../vehicles/helicopter/runtime'
 import { G, useGame } from '../../game/store'
 import { spawnCompanion } from '../actors'
 import { X } from '../ctx'
@@ -30,6 +31,7 @@ export function EngineReset(
   clearBuggy()
   // Подлодка пересоздаётся степпером, когда готова местность; без очистки её интерактив терялся.
   clearSubmarine()
+  clearHelicopter()
   // очистка мира
   this.chunkActivations.clear()
   X.world.clearAll()

@@ -24,6 +24,7 @@ import { CaveLayer, VOLUME_CAVES_STORAGE_KEY, volumeCavesEnabled } from '../volu
 import { EROSION_STORAGE_KEY, startErosionIfEnabled } from '../geography/erosion-runtime'
 import { FAR_EDGE } from '../world/far-terrain'
 import { startSubmarine, SUBMARINE_STORAGE_KEY } from '../vehicles/submarine/runtime'
+import { startHelicopter, HELICOPTER_STORAGE_KEY } from '../vehicles/helicopter/runtime'
 import { createErosionWorker } from '../geography/erosion-worker-factory'
 import type { ErosionWorkerLike } from '../geography/erosion-worker-client'
 import { chunkEntrances, setCaveEntrancesActive } from '../volume/entrance-world'
@@ -133,6 +134,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   )
   // Подлодка за флагом `?submarine=1`: появляется у гавани; без флага не создаётся.
   startSubmarine(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(SUBMARINE_STORAGE_KEY) ?? null)
+  // Вертолёт за флагом `?helicopter=1`: появляется на площадке у Приёмной-9.
+  startHelicopter(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(HELICOPTER_STORAGE_KEY) ?? null)
   // Входы меняют рельеф, поэтому включаются только вместе с флагом и до первого построения чанков.
   setCaveEntrancesActive(cavesOn)
   if (cavesOn) {

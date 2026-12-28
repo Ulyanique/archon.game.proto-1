@@ -44,3 +44,9 @@ export const hoverCollective = () => (HELI.mass * G) / HELI.maxThrust
  * Пилот держит эту долю педалей; в тестах она задаётся явно.
  */
 export const trimPedal = (collective: number) => (collective * HELI.reactionTorque) / HELI.pedalTorque
+
+/**
+ * Вертолётная площадка: ровное место у Приёмной-9 (рельеф 0 м в радиусе 7 м, проверено heightAt),
+ * в стороне от багги и здания. Центр корпуса стоит на 1.2 м над землёй: посадочные полозья ≈ 0.1 м.
+ */
+export const HELIPAD = { x: -40, z: -40, yaw: 0, clearance: 1.2 }

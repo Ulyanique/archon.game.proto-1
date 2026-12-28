@@ -1,18 +1,20 @@
 import * as buggy from './buggy'
 import * as boat from './boat/runtime'
 import * as sub from './submarine/runtime'
+import * as heli from './helicopter/runtime'
 import { BOAT } from './boat/config'
 import { SUB } from './submarine/config'
 import { SEA_LEVEL } from '../geography/region'
 import { contactStrength, setWaterContacts, type WaterContact } from '../water/contacts'
-export const isDriving = () => buggy.isDriving() || boat.isBoating() || sub.isSubmarineRide()
+export const isDriving = () => buggy.isDriving() || boat.isBoating() || sub.isSubmarineRide() || heli.isHelicopterRide()
 /** Герметичная кабина, где игрок дышит: подлодка. Катер и багги — на поверхности, там дыхание работает как обычно. */
 export const isSealedCabin = () => sub.isSubmarineRide()
-export const useVehicle = () => sub.exitSub() || boat.useBoat() || buggy.useBuggy()
+export const useVehicle = () => sub.exitSub() || heli.exitHeli() || boat.useBoat() || buggy.useBuggy()
 export const stepVehicles = (dt: number) => {
   buggy.stepBuggy(dt)
   boat.stepBoat(dt)
   sub.stepSubmarine(dt)
+  heli.stepHelicopter(dt)
 }
 export const syncVehicles = () => {
   buggy.syncBuggy()
@@ -43,15 +45,18 @@ export const renderVehicles = (alpha: number) => {
   buggy.renderBuggy(alpha)
   boat.renderBoat(alpha)
   sub.renderSubmarine(alpha)
+  heli.renderHelicopter(alpha)
 }
 export const vehicleCamera: typeof buggy.vehicleCamera = (cam, alpha) => {
   buggy.vehicleCamera(cam, alpha)
   boat.boatCamera(cam, alpha)
   sub.submarineCamera(cam, alpha)
+  heli.helicopterCamera(cam, alpha)
 }
 export const toggleVehicleCamera = () => boat.toggleBoatCamera() || buggy.toggleVehicleCamera()
-export const vehicleHud = () => sub.submarineHud() ?? boat.boatHud() ?? buggy.vehicleHud()
+export const vehicleHud = () => sub.submarineHud() ?? heli.helicopterHud() ?? boat.boatHud() ?? buggy.vehicleHud()
 export { toggleMooring, isBoating } from './boat/runtime'
 export { startSubmarine, clearSubmarine } from './submarine/runtime'
+export { startHelicopter, clearHelicopter } from './helicopter/runtime'
 
 export const toggleVehicleLights = () => buggy.toggleBuggyLights()
