@@ -29,8 +29,8 @@ export const TABS: { id: TabId; name: string; key: string }[] = [
   { id: 'archive', name: 'Архив', key: 'B' },
   { id: 'guide', name: 'Справочник', key: '' },
   { id: 'system', name: 'Настройки и система', key: '' },
-  // Телепорт к значимым местам: только в dev-сборке, в релиз не попадает.
-  ...(import.meta.env.DEV ? [{ id: 'debug' as TabId, name: 'Телепорт (dev)', key: '' }] : []),
+  // Телепорт к значимым местам и транспорту: во всех сборках.
+  { id: 'debug' as TabId, name: 'Телепорт', key: '' },
 ]
 
 export function Menu() {
@@ -74,7 +74,7 @@ export function Menu() {
           {tab === 'archive' && <ArchiveTab />}
           {tab === 'guide' && <GuideTab />}
           {tab === 'system' && <SystemTab />}
-          {import.meta.env.DEV && tab === 'debug' && <DebugTab />}
+          {tab === 'debug' && <DebugTab />}
         </div>
       </div>
     </div>

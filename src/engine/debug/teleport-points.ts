@@ -1,9 +1,10 @@
-// Точки телепорта для отладки: значимые места мира. Только для dev-сборки (см. вкладку меню).
+// Точки телепорта: значимые места мира и основной транспорт. Доступны в меню «Телепорт» во всех сборках.
 import { SEA_LEVEL, RIVER_MOUTH, RIVER_SOURCE, coastX, riverLevel, riverZ } from '../geography/region'
 import { HARBORS, berth } from '../harbor/layout'
 import { BUGGY } from '../vehicles/buggy/config'
 import { subBerth } from '../vehicles/submarine/config'
 import { HELIPAD } from '../vehicles/helicopter/config'
+import { BUNKER_SPAWN, SURFACE_ENTRY_SPAWN } from '../../game/home'
 import { heightAt } from '../terrain/height'
 
 export interface TeleportPoint {
@@ -19,28 +20,36 @@ export interface TeleportPoint {
 
 const LAND_LIFT = 1.2
 const WATER_LIFT = 1.5
+const VEHICLE_LIFT = 0.5
 
-/** Значимые места. Высота суши — по рельефу, на воде — чуть выше уровня моря или реки. */
+/** Значимые места и основной транспорт. Высота суши — по рельефу, на воде — чуть выше уровня моря или реки. */
 export function teleportPoints(): TeleportPoint[] {
   const land = (id: string, name: string, x: number, z: number, yaw = 0): TeleportPoint =>
     ({ id, name, group: 'суша', x, y: heightAt(x, z) + LAND_LIFT, z, yaw })
   const water = (id: string, name: string, x: number, z: number, level: number): TeleportPoint =>
     ({ id, name, group: 'вода', x, y: level + WATER_LIFT, z, yaw: -Math.PI / 2 })
+  const vehicle = (id: string, name: string, x: number, y: number, z: number, yaw: number): TeleportPoint =>
+    ({ id, name, group: 'транспорт', x, y, z, yaw })
   const harbor = HARBORS[0]!
   const south = HARBORS[1]!
   const boat = berth(harbor)
   const sub = subBerth()
   return [
+    // Суша: Приёмная-9 и её окрестности.
     land('hub', 'Приёмная-9: площадь', 0, 0),
+    { id: 'bunker', name: 'Приёмная-9: бункер (старт)', group: 'суша', x: BUNKER_SPAWN.x, y: BUNKER_SPAWN.y + LAND_LIFT, z: BUNKER_SPAWN.z, yaw: BUNKER_SPAWN.yaw },
     land('residential', 'Приёмная-9: жилблок', -24, 26),
-    land('gate', 'Ворота багги', BUGGY.spawn.x, BUGGY.spawn.z, BUGGY.spawn.yaw),
-    land('harbor-pier', 'Береговая стоянка: причал', harbor.x, harbor.z),
-    { id: 'boat', name: 'Катер у причала', group: 'транспорт', x: boat.x, y: boat.y + 0.5, z: boat.z, yaw: boat.yaw },
-    { id: 'sub', name: 'Стоянка подлодки', group: 'транспорт', x: sub.x, y: sub.y + 0.5, z: sub.z, yaw: sub.yaw },
+    land('south-gate', 'Южные ворота Приёмной-9', SURFACE_ENTRY_SPAWN.x, SURFACE_ENTRY_SPAWN.z, SURFACE_ENTRY_SPAWN.yaw),
     land('south-post', 'Южный промерный пост', south.x, south.z),
-    land('helipad', 'Вертолётная площадка', HELIPAD.x, HELIPAD.z, HELIPAD.yaw),
-    water('sea', 'Море у берега', coastX(0) + 60, 0, SEA_LEVEL),
+    land('harbor-pier', 'Береговая стоянка: причал', harbor.x, harbor.z),
     land('river-source', 'Исток реки (сухое русло)', RIVER_SOURCE, riverZ(RIVER_SOURCE)),
+    // Вода.
+    water('sea', 'Море у берега', coastX(0) + 60, 0, SEA_LEVEL),
     water('river-mouth', 'Устье реки', RIVER_MOUTH, riverZ(RIVER_MOUTH), riverLevel(RIVER_MOUTH)),
+    // Транспорт: багги, катер, подлодка, вертолёт.
+    vehicle('buggy', 'Багги у ворот', BUGGY.spawn.x, heightAt(BUGGY.spawn.x, BUGGY.spawn.z) + LAND_LIFT, BUGGY.spawn.z, BUGGY.spawn.yaw),
+    vehicle('boat', 'Катер у причала', boat.x, boat.y + VEHICLE_LIFT, boat.z, boat.yaw),
+    vehicle('sub', 'Подлодка на стоянке', sub.x, sub.y + VEHICLE_LIFT, sub.z, sub.yaw),
+    vehicle('helicopter', 'Вертолёт на площадке', HELIPAD.x, heightAt(HELIPAD.x, HELIPAD.z) + HELIPAD.clearance + VEHICLE_LIFT, HELIPAD.z, HELIPAD.yaw),
   ]
 }

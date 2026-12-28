@@ -2,7 +2,7 @@ import { engine } from '../../../engine/engine'
 import { teleportPoints, type TeleportPoint } from '../../../engine/debug/teleport-points'
 import { Title } from '../../kit'
 
-/** Отладочный телепорт: переносит игрока к значимому месту. В релизной сборке вкладки нет. */
+/** Телепорт: переносит игрока к значимому месту или транспорту. Доступен во всех сборках. */
 export function DebugTab() {
   const points = teleportPoints()
   const groups = ['суша', 'вода', 'транспорт'] as const
@@ -12,8 +12,8 @@ export function DebugTab() {
   }
   return (
     <div className="h-full overflow-y-auto">
-      <Title>Телепорт (dev)</Title>
-      <p className="text-xs text-stone-500 mb-3">Только для отладки. Перенос сбрасывает текущую сцену к точке, транспорт не сохраняется.</p>
+      <Title>Телепорт</Title>
+      <p className="text-xs text-stone-500 mb-3">Перенос сбрасывает текущую сцену к точке. Транспорт при переносе не сохраняется.</p>
       {groups.map((group) => (
         <div key={group} className="mb-4">
           <div className="text-[11px] tracking-widest uppercase text-amber-400 mb-1">{group}</div>
