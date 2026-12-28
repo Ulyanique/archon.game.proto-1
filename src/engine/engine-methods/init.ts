@@ -12,6 +12,7 @@ import { clearActorSpatialIndex } from '../actors/spatial-index'
 import type { Engine } from '../engine'
 import { DYN, MAX_LIGHTS, QUALITY } from '../engine-config'
 import { CSM_STORAGE_KEY, CsmSun, activateCsm, csmEnabled } from '../shadow-csm'
+import { startWebGPUProbe } from '../webgpu-probe'
 import type { Chunk } from '../world/chunk'
 import { despawnChunk, spawnSpec } from '../interact'
 import { Physics } from '../physics'
@@ -218,7 +219,12 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   this.applyQuality()
   this.bindEvents()
   ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G, audio }
-  this.resize()
+  // Разведка WebGPU для QA и будущего перехода: только читает возможности браузера,
+  // игру не трогает; итог — в __archon.webgpu (см. webgpu-probe.ts).
+  void startWebGPUProbe().then((result) => {
+    const archon = (window as any).__archon as Record<string, unknown> | undefined
+    if (archon) archon.webgpu = result
+  })
   report(88, 'Загрузка стартовой сцены')
   await yieldToFrame()
   await this.startTitleBackdrop()
