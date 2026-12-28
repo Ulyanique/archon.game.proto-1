@@ -1,5 +1,5 @@
 /**
- * Вертолёт в мире. Включается флагом `?helicopter=1` или `archon.helicopter` = '1'; без флага не создаётся.
+ * Вертолёт в мире. Включён по умолчанию; выключить: `?helicopter=0` или `archon.helicopter` = '0'.
  * Стартует на вертолётной площадке у Приёмной-9, сохранения пока нет: каждый запуск — на площадке.
  *
  * Клавиши на борту: W/S — тангаж (циклический шаг вперёд/назад), A/D — крен, Q/F — педали,
@@ -30,8 +30,11 @@ let suspended = false
 let enabled = false
 let collective = 0
 
+/** Вертолёт включён по умолчанию; выключается явно: `?helicopter=0` или `archon.helicopter` = '0'. */
 export function helicopterEnabled(search: string, stored: string | null): boolean {
-  return new URLSearchParams(search).get(HELICOPTER_FLAG) === '1' || stored === '1'
+  const flag = new URLSearchParams(search).get(HELICOPTER_FLAG)
+  if (flag === '0' || stored === '0') return false
+  return true
 }
 
 export function startHelicopter(search: string, stored: string | null) {

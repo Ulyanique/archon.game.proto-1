@@ -132,9 +132,9 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
     },
     FAR_EDGE,
   )
-  // Подлодка за флагом `?submarine=1`: появляется у гавани; без флага не создаётся.
+  // Подлодка включена по умолчанию (выключение: `?submarine=0`): появляется у гавани.
   startSubmarine(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(SUBMARINE_STORAGE_KEY) ?? null)
-  // Вертолёт за флагом `?helicopter=1`: появляется на площадке у Приёмной-9.
+  // Вертолёт включён по умолчанию (выключение: `?helicopter=0`): появляется на площадке у Приёмной-9.
   startHelicopter(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(HELICOPTER_STORAGE_KEY) ?? null)
   // Входы меняют рельеф, поэтому включаются только вместе с флагом и до первого построения чанков.
   setCaveEntrancesActive(cavesOn)

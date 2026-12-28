@@ -27,12 +27,12 @@ import { submarineEnabled } from '../src/engine/vehicles/submarine/runtime'
   assert.ok(formatSubmarineHud({ depth: 1, ballast: 0, speed: 0, planes: -1 }).includes('нос вверх'))
 }
 
-// 4. Флаг: по умолчанию выключен; адрес или хранилище включают.
+// 4. Флаг: по умолчанию включена; адрес или хранилище со значением 0 выключают.
 {
-  assert.equal(submarineEnabled('', null), false, 'по умолчанию выключено')
+  assert.equal(submarineEnabled('', null), true, 'по умолчанию включена')
   assert.equal(submarineEnabled('?submarine=1', null), true)
   assert.equal(submarineEnabled('?submarine=0', null), false)
-  assert.equal(submarineEnabled('', '1'), true)
+  assert.equal(submarineEnabled('', '0'), false)
 }
 
 console.log('submarine-hud: ok (HUD под водой и над водой, рули, флаг)')

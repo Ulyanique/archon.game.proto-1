@@ -1,5 +1,5 @@
 /**
- * Подлодка в мире. Включается флагом `?submarine=1` или `archon.submarine` = '1'; без флага не создаётся.
+ * Подлодка в мире. Включена по умолчанию; выключить: `?submarine=0` или `archon.submarine` = '0'.
  * Сохранение игры пока не подключено: подлодка появляется у гавани при каждом запуске.
  *
  * Клавиши на борту: W/S — ход, A/D — руль, Q/F — рули глубины, Space — набор балласта (погружение),
@@ -24,8 +24,11 @@ export const SUBMARINE_FLAG = 'submarine'
 export const SUBMARINE_STORAGE_KEY = 'archon.submarine'
 const SEAT: [number, number, number] = [0, 0.6, -1.2]
 
+/** Подлодка включена по умолчанию; выключается явно: `?submarine=0` или `archon.submarine` = '0'. */
 export function submarineEnabled(search: string, stored: string | null): boolean {
-  return new URLSearchParams(search).get(SUBMARINE_FLAG) === '1' || stored === '1'
+  const flag = new URLSearchParams(search).get(SUBMARINE_FLAG)
+  if (flag === '0' || stored === '0') return false
+  return true
 }
 
 let sub: Submarine | null = null
