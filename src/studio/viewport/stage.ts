@@ -49,7 +49,8 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' })
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFShadowMap
+    // Тот же тип теней, что в игре (см. engine-methods/init.ts).
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.info.autoReset = false
     X.renderer = this.renderer
     X.scene = this.scene

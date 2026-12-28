@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import { WorldRenderPipeline, ContactAOPass, CONTACT_AO, contributesContactAO } from '../src/engine/render-pipeline'
 import type { FinishPass } from '../src/engine/render-pipeline/finish'
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { shadowAnchor } from '../src/engine/shadow-anchor'
+import { shadowAnchor, shadowHalfSpanForSize, shadowTexelMeters } from '../src/engine/shadow-anchor'
+import { applyAnisotropyToScene, qualityAnisotropy } from '../src/engine/textures/anisotropy'
 import { Atmosphere } from '../src/engine/world'
 import { Engine } from '../src/engine/engine'
 import { X } from '../src/engine/ctx'
@@ -23,7 +24,7 @@ for (const quality of ['medium', 'high', 'ultra'] as const) {
   pipeline.configure(quality)
   const composer: EffectComposer = pipeline.composer!, ao: ContactAOPass = pipeline.ao!, profile = CONTACT_AO[quality]
   assert.equal(pipeline.status, 'active')
-  assert.deepEqual(composer.passes.map((p) => p.constructor.name), ['RenderPass', 'ContactAOPass', 'FinishPass'])
+  assert.deepEqual(composer.passes.map((p) => p.constructor.name), ['RenderPass', 'ContactAOPass', 'FinishPass', 'SMAAPass'])
   assert.equal(composer.renderTarget1.texture.type, THREE.HalfFloatType)
   assert.equal(composer.renderTarget1.texture.colorSpace, THREE.NoColorSpace)
   assert.equal(composer.renderTarget1.samples, 2, 'MSAA ограничен возможностями устройства')
@@ -114,9 +115,10 @@ const offset = new THREE.Vector3(80, 120, 45), dir = offset.clone().normalize()
 const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize()
 const up = new THREE.Vector3().crossVectors(dir, right).normalize()
 for (const size of [1024, 2048, 4096]) {
-  const texel = 140 / size
+  const span = shadowHalfSpanForSize(size)
+  const texel = (span * 2) / size
   for (const pos of [new THREE.Vector3(), new THREE.Vector3(120.125, 6, -90.25), new THREE.Vector3(-800.3, -20, 1020.7)]) {
-    const anchor = shadowAnchor(pos, offset, size, 70, new THREE.Vector3())
+    const anchor = shadowAnchor(pos, offset, size, span, new THREE.Vector3())
     for (const axis of [right, up]) {
       const grid = anchor.dot(axis) / texel
       assert.ok(Math.abs(grid - Math.round(grid)) < 1e-8)
@@ -136,6 +138,30 @@ const first = atmosphere.sun.position.clone().sub(atmosphere.sun.target.position
 atmosphere.update(new THREE.Vector3(10.2, 1.7, 20.1), 9.5, 0, 1)
 assert.ok(atmosphere.sun.position.clone().sub(atmosphere.sun.target.position).distanceTo(first) < 1e-8, 'ходьба не меняет направление солнца')
 console.log('ok   тени: привязка в плоскости света, ошибка ≤ половины текселя, отрицательные координаты и вертикальный свет')
+
+// Глубина резкости встаёт перед FinishPass даже с SMAA последним; при blur=0 проход выгружается.
+pipeline.configure('medium')
+const passNames = () => pipeline.composer!.passes.map((p) => p.constructor.name)
+pipeline.setFocus(12, 0.6)
+assert.deepEqual(passNames(), ['RenderPass', 'ContactAOPass', 'FocusPass', 'FinishPass', 'SMAAPass'])
+pipeline.setFocus(0, 0)
+assert.deepEqual(passNames(), ['RenderPass', 'ContactAOPass', 'FinishPass', 'SMAAPass'])
+pipeline.dispose()
+console.log('ok   SMAA/фокус: SMAA последний после FinishPass, фокус — перед ним и выгружается при blur=0')
+
+// Анизотропия по качеству: предел устройства, общая текстура считается один раз, повтор не трогает GPU.
+const texA = new THREE.Texture(); texA.anisotropy = 4
+const texB = new THREE.Texture(); texB.anisotropy = 16
+const anisoScene = new THREE.Scene()
+anisoScene.add(new THREE.Mesh(new THREE.BoxGeometry(), [
+  new THREE.MeshStandardMaterial({ map: texA, normalMap: texA }),
+  new THREE.MeshStandardMaterial({ map: texB }),
+]))
+assert.equal(applyAnisotropyToScene(anisoScene, qualityAnisotropy(16, 8)), 2)
+assert.equal(texA.anisotropy, 8); assert.equal(texB.anisotropy, 8)
+assert.equal(applyAnisotropyToScene(anisoScene, 8), 0, 'повторная установка не перезагружает текстуры')
+assert.equal(qualityAnisotropy(0, 16), 1); assert.equal(qualityAnisotropy(64, 4), 4)
+console.log('ok   анизотропия: предел устройства, уникальные текстуры, идемпотентность')
 
 // Загруженная титульная иллюстрация не должна скрывать работающий WebGL-pass.
 const oldRAF=globalThis.requestAnimationFrame, previousScreen=useGame.getState().screen

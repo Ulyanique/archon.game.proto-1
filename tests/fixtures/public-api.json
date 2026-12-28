@@ -244,7 +244,9 @@
     "writeSave"
   ],
   "engine/shadow-anchor.ts": [
-    "shadowAnchor"
+    "shadowAnchor",
+    "shadowHalfSpanForSize",
+    "shadowTexelMeters"
   ],
   "engine/sites.ts": [
     "Spec",

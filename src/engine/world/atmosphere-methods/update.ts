@@ -47,7 +47,7 @@ export function AtmosphereUpdate(this: Atmosphere, cam: THREE.Vector3, hours: nu
   const ld = moon ? dir.clone().negate().setY(Math.abs(dir.y)) : dir
   const lightOffset = ld.clone().multiplyScalar(150)
   lightOffset.y += 40
-  shadowAnchor(cam, lightOffset, this.sun.shadow.mapSize.x, 70, this.sun.target.position)
+  shadowAnchor(cam, lightOffset, this.sun.shadow.mapSize.x, this.shadowHalfSpan, this.sun.target.position)
   this.sun.position.copy(this.sun.target.position).add(lightOffset)
   this.sun.target.updateMatrixWorld()
   // туман

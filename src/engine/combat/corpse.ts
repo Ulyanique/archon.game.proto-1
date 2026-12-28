@@ -30,7 +30,8 @@ export function makeCorpse(a: Actor, dir: THREE.Vector3, impulse: number) {
     .setRestitution(0.05)
   const pos = a.pos.clone()
   pos.y += h * 0.5 + 0.05
-  const { rb, col } = P.dynamicBody(pos.x, pos.y, pos.z, desc, { kind: 'prop' }, { ld: 0.3, ad: 0.8, rot: a.yaw })
+  // CCD: тело, отброшенное взрывом, не уходит под пол и сквозь стену за один шаг физики.
+  const { rb, col } = P.dynamicBody(pos.x, pos.y, pos.z, desc, { kind: 'prop' }, { ld: 0.3, ad: 0.8, ccd: true, rot: a.yaw })
   const loot = a.rollLoot()
   const prop: Prop = {
     id: 'corpse:' + a.id,

@@ -16,3 +16,11 @@ if (typeof globalThis.localStorage === 'undefined') {
   }
 }
 ;(globalThis as any).addEventListener = () => {}
+// SMAAPass из three грузит свои текстуры через Image().src (data URI, onload асинхронный):
+// в Node загрузка не завершается, рендера здесь всё равно нет — нужен только конструктор.
+if (typeof (globalThis as any).Image === 'undefined') {
+  ;(globalThis as any).Image = class {
+    src = ''
+    onload: (() => void) | null = null
+  }
+}

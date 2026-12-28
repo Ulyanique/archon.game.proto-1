@@ -6,6 +6,7 @@ import { buildAtmosphereLighting } from './atmosphere-build/lighting'
 import { buildAtmosphereStars } from './atmosphere-build/stars'
 import { AtmosphereUpdate } from './atmosphere-methods/update'
 import { AtmosphereRuntime } from './atmosphere-state'
+import { shadowHalfSpanForSize, shadowTexelMeters } from '../shadow-anchor'
 import { installAir, syncAir } from '../shaders/air'
 import { noiseMap } from '../textures/noise-map'
 import { clearHaze } from './air-density'
@@ -68,12 +69,23 @@ export class Atmosphere {
     buildAtmosphereEnvironment.call(this, scene)
     buildAtmosphereLighting.call(this, scene, shadowSize)
   }
+  /** Полуохват камеры тени, метры: та же величина, что получает shadowAnchor в update. */
+  shadowHalfSpan = 70
   setShadow(size: number) {
     this.sun.castShadow = size > 0
     if (size > 0) {
       this.sun.shadow.mapSize.set(size, size)
       this.sun.shadow.map?.dispose()
       this.sun.shadow.map = null
+      // Охват и нормальное смещение — от размера карты: тексель мельче на старших профилях,
+      // а normalBias остаётся долей текселя (≈0,75), а не фиксированными сантиметрами.
+      const span = (this.shadowHalfSpan = shadowHalfSpanForSize(size))
+      const sc = this.sun.shadow.camera as THREE.OrthographicCamera
+      sc.left = sc.bottom = -span
+      sc.right = sc.top = span
+      sc.updateProjectionMatrix()
+      this.sun.shadow.bias = -0.0004
+      this.sun.shadow.normalBias = shadowTexelMeters(size) * 0.75
     }
   }
 

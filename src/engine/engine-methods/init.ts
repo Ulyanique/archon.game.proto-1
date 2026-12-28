@@ -60,7 +60,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  // PCFSoft: мягкое ядро без радиуса — края теней не «шагают» при ходьбе (привязка в shadow-anchor.ts).
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     this.contextLost = true
