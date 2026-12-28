@@ -1,7 +1,8 @@
 import { mineApronHeight } from '../subsurface/layout'
 import { roadbedHeight } from '../roads/earthworks'
-import { naturalHeightAt } from './natural'
+import { baseHeightAt } from './base-override'
+import { runwayHeight } from './runway'
 
 export function heightAt(x: number, z: number): number {
-  return mineApronHeight(x, z, roadbedHeight(x, z, naturalHeightAt(x, z)))
+  return runwayHeight(x, z, mineApronHeight(x, z, roadbedHeight(x, z, baseHeightAt(x, z))))
 }

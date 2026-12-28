@@ -6,11 +6,11 @@ export type WeaponMeshAdder = (mesh: THREE.Mesh) => THREE.Mesh
 
 type WearProfile = { halfWidth: number; top: number; centerZ: number }
 const profiles: Partial<Record<WeaponDef['type'], WearProfile>> = {
-  pistol: { halfWidth: 0.018, top: 0.052, centerZ: -0.12 },
-  auto: { halfWidth: 0.019, top: 0.047, centerZ: -0.24 },
-  rifle: { halfWidth: 0.019, top: 0.047, centerZ: -0.24 },
-  shotgun: { halfWidth: 0.02, top: 0.051, centerZ: -0.08 },
-  sniper: { halfWidth: 0.019, top: 0.047, centerZ: -0.3 },
+  pistol: { halfWidth: 0.0135, top: 0.0496, centerZ: -0.045 },
+  auto: { halfWidth: 0.0135, top: 0.0355, centerZ: -0.27 },
+  rifle: { halfWidth: 0.0105, top: 0.0496, centerZ: -0.1 },
+  shotgun: { halfWidth: 0.0165, top: 0.0462, centerZ: -0.1 },
+  sniper: { halfWidth: 0.017, top: 0.0045, centerZ: -0.33 },
 }
 
 /** Small exposed-metal scuffs on painted receiver tops; merged into the steel batch. */

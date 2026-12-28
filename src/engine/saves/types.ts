@@ -9,4 +9,10 @@ export interface SaveMeta {
   ok: boolean
   /** Whether loading this save would place the player inside the sealed starter bunker. */
   bunkerMode: boolean
+  /** Open-world save or authored-scene save. */
+  kind?: 'world' | 'scene'
+  /** Authored scene identifier when `kind === 'scene'`. */
+  sceneId?: string
+  /** Human-readable scene name when `kind === 'scene'`. */
+  sceneName?: string
 }

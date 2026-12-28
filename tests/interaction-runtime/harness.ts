@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import * as THREE from 'three'
 import { audio } from '../../src/engine/audio'
 import { X } from '../../src/engine/ctx'
+import { materials } from '../../src/engine/materials'
 import { mulberry } from '../../src/engine/noise'
 import { Physics } from '../../src/engine/physics'
 import { createPlayer } from '../../src/engine/player/body'
@@ -18,6 +19,9 @@ const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).dige
 const originalRandom = Math.random,
   originalEmit = bus.emit
 const originalAudio = { sfx: audio.sfx, footstep: audio.footstep, shot: audio.shot, explosion: audio.explosion }
+// Three.js берёт идентификаторы текстур и материалов из Math.random. Создаём библиотеку заранее,
+// иначе число вызовов в отпечатке первой двери зависело бы от состава материалов, а не от двери.
+materials()
 const initial = useGame.getInitialState()
 const data = Object.fromEntries(Object.entries(initial).filter(([, v]) => typeof v !== 'function'))
 let calls: unknown[] = [],

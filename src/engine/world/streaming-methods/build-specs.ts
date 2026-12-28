@@ -8,6 +8,7 @@ import { buildBush } from '../chunk-build/bush'
 import { buildFurn } from '../chunk-build/furn'
 import { buildGable } from '../chunk-build/gable'
 import { buildLamp } from '../chunk-build/lamp'
+import { buildModel } from '../chunk-build/model'
 import { buildPaving } from '../chunk-build/paving'
 import { buildPole } from '../chunk-build/pole'
 import { buildRock } from '../chunk-build/rock'
@@ -89,6 +90,9 @@ export function buildSpecBatch(c: Chunk, state: BuildState) {
       case 'kit':
       case 'furn':
         buildFurn(args)
+        break
+      case 'landmark':
+        buildModel(args)
         break
       case 'bush':
         buildBush(args)

@@ -6,6 +6,7 @@ import { initReverb } from '../initialization/reverb'
 import { initRouting } from '../initialization/routing'
 import { initVoices } from '../initialization/voices'
 import { initWind } from '../initialization/wind'
+import { SoundBank, workerSource } from '../bank/bank'
 import type { AudioManager } from '../manager'
 export function AudioManagerInit(this: AudioManager): void {
   if (this.ready) {
@@ -32,6 +33,8 @@ export function AudioManagerInit(this: AudioManager): void {
   initHum.call(this, mk)
   initVoices.call(this, mk)
   initMetal.call(this, mk)
+  const source = workerSource()
+  if (source) this.bank = new SoundBank(c, source)
   this.ready = true
   this.timer = setInterval(() => this.synthesis.schedule(), 100)
   this.nextT = c.currentTime + 0.2

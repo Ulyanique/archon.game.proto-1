@@ -84,6 +84,7 @@ export const loadSettings = (): Settings => {
     colorblind: 'none',
     uiScale: 1,
     noShake: false,
+    noRush: false,
   }
   try {
     const raw = localStorage.getItem('archon.settings')

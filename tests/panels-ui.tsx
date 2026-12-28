@@ -11,6 +11,9 @@
 // role="dialog" aria-modal="true" aria-label (фокус-граница §3).
 // В P2 §5 удалён неиспользуемый слайдер «Голос» из вкладки настроек звука:
 // обновлены только 5 DOM-хешей settings:*, все остальные 24 состояния неизменны.
+// В PR #6 в settings добавлены поля showFps/noShake/tutorialSkipped/headphonesHintShown/noRush,
+// маршрут бури на карту и починен сброс выбора при смене терминала (terminal:changed-id).
+// Все 29 хешей детерминированно пересняты после проверки отсутствия неожиданных изменений DOM.
 import './jsdomsetup'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'

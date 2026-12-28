@@ -12,6 +12,7 @@ export type TabId =
   | 'factions'
   | 'companion'
   | 'archive'
+  | 'guide'
   | 'system'
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
@@ -58,6 +59,8 @@ export interface Settings {
   uiScale: number
   /** отключить покачивание и тряску камеры */
   noShake: boolean
+  /** решения на время ждут сколько нужно */
+  noRush: boolean
 }
 
 export interface DialogueState {
@@ -76,7 +79,7 @@ export interface ShopState {
   npcName: string
 }
 
-export type HomeUi = 'sleep' | 'stash' | null
+export type HomeUi = 'sleep' | 'stash' | 'radio' | null
 
 export interface GameState {
   screen: 'title' | 'create' | 'game'

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { engine } from './engine/engine'
 import { watchReducedMotion } from './engine/motion-prefs'
+import { usePhoto } from './engine/photo/state'
 import { useGame } from './game/store'
 import { registerServiceWorker, type SwUpdateHandle } from './sw-client'
 import { Hud } from './ui/Hud'
@@ -10,15 +11,22 @@ import { Title } from './ui/Title'
 import { isLevelDocument } from './engine/level-editor/document'
 import { readSave } from './engine/saves'
 import { isGameRecoveryActive, setGameRecoveryActive } from './engine/saves/session-recovery'
+import { clearSceneRecoveryActive, getSceneRecoveryActive, sceneRecoverySlotKey } from './engine/scene/save-state'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PlayGate } from './ui/PlayGate'
 import { LoadingOverlay } from './ui/LoadingOverlay'
+import { connectStudioPlay, isStudioPlay } from './project/play-session'
 import { DialogueUI, ShopUI, TerminalUI, PauseUI, DeathUI, JobsUI, HomeUI } from './ui/Overlays'
+import { PhotoUI } from './ui/Overlays/photo'
 
 let started = false
+const studioPlay = isStudioPlay()
+/** Студия показывает настоящее меню: кадр не открывает редактор внутри себя и не продолжает прошлую игру. */
+const menuPreview = window.parent !== window && new URLSearchParams(window.location.search).has('menuPreview')
 const EDITOR_OPEN_KEY = 'archon.editor.open.v1'
 
 function readEditorOpenState(): boolean {
+  if (studioPlay || menuPreview) return false
   try { return localStorage.getItem(EDITOR_OPEN_KEY) === 'true' } catch { return false }
 }
 function writeEditorOpenState(open: boolean) {
@@ -87,15 +95,31 @@ export default function App() {
     void (async () => {
       try {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        engine.embedded = studioPlay
         await engine.init(ref.current!)
-        const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview')
-        if (!isEditorPreview && !readEditorOpenState() && isGameRecoveryActive()) {
+        const isEditorPreview = new URLSearchParams(window.location.search).has('levelPreview') || studioPlay
+        const sceneMarker = !isEditorPreview && !menuPreview && !readEditorOpenState() ? getSceneRecoveryActive() : null
+        if (sceneMarker) {
+          try {
+            reportLoading(94, 'Проверка checkpoint авторской сцены')
+            const slot = sceneRecoverySlotKey(sceneMarker.sceneId)
+            const checkpoint = await readSave(slot)
+            if (!checkpoint) throw new Error('Целостный checkpoint сцены не найден')
+            reportLoading(97, `Восстановление сцены «${sceneMarker.sceneName ?? sceneMarker.sceneId}»`)
+            const { ensureSceneSessionFactory } = await import('./project/play-session')
+            ensureSceneSessionFactory()
+            if (!await engine.loadGame(slot, { keepRecoveryActive: true })) throw new Error('Не удалось применить checkpoint сцены')
+          } catch (error) {
+            clearSceneRecoveryActive()
+            useGame.getState().note(`Сцену не удалось восстановить автоматически: ${error instanceof Error ? error.message : 'ошибка сохранения'}`, 'bad')
+          }
+        } else if (!isEditorPreview && !menuPreview && !readEditorOpenState() && isGameRecoveryActive()) {
           try {
             reportLoading(94, 'Проверка checkpoint игровой сессии')
             const checkpoint = await readSave('recovery')
             if (!checkpoint) throw new Error('Целостный checkpoint не найден')
             reportLoading(97, 'Восстановление мира, персонажа и транспорта')
-            if (!await engine.loadGame('recovery')) throw new Error('Не удалось применить checkpoint')
+            if (!await engine.loadGame('recovery', { keepRecoveryActive: true })) throw new Error('Не удалось применить checkpoint')
           } catch (error) {
             setGameRecoveryActive(false)
             useGame.getState().note(`Сессию не удалось восстановить автоматически: ${error instanceof Error ? error.message : 'ошибка сохранения'}`, 'bad')
@@ -120,7 +144,9 @@ export default function App() {
     void (async () => {
       try {
         reportLoading(94, 'Проверка документа уровня')
-        const response = await fetch(`/__level-editor/api/level?name=${encodeURIComponent(levelName)}`)
+        const apiUrl = typeof window !== 'undefined' ? new URL('./__level-editor/api/level', window.location.href) : new URL('http://local/__level-editor/api/level')
+        apiUrl.searchParams.set('name', levelName)
+        const response = await fetch(apiUrl.href)
         const payload = await response.json() as { document?: unknown; error?: string }
         if (!response.ok || !isLevelDocument(payload.document)) throw new Error(payload.error ?? 'Некорректный файл уровня')
         reportLoading(97, 'Подготовка физики и геометрии уровня')
@@ -136,6 +162,11 @@ export default function App() {
         finishLoading()
       }
     })()
+  }, [ready])
+  useEffect(() => {
+    if (!ready || !studioPlay) return
+    finishLoading()
+    return connectStudioPlay()
   }, [ready])
   useEffect(() => {
     const suspendGameAudio = (suspend: boolean) => {
@@ -192,6 +223,7 @@ export default function App() {
     }
   }, [uiScale])
   const game = screen === 'game'
+  const shooting = usePhoto((state) => state.on)
   const filter = colorblind === 'none' ? undefined : `url(#cb-${colorblind})`
   return (
     <div className="fixed inset-0" style={filter ? { filter } : undefined}>
@@ -210,18 +242,18 @@ export default function App() {
       </svg>
       <canvas id="game" ref={ref} />
       <ErrorBoundary>
-        {game && <div className="vignette" />}
-        {game && <Hud />}
+        {game && !shooting && <div className="vignette" />}
+        {game && !shooting && <Hud />}
         {game && menu && <Menu />}
         {game && dialogue && <DialogueUI />}
         {game && shop && <ShopUI />}
         {game && terminal && <TerminalUI />}
         {game && jobsOpen && <JobsUI />}
         {game && homeUi && <HomeUI />}
-        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && <PauseUI />}
+        {game && paused && !menu && !dialogue && !terminal && !shop && !jobsOpen && !homeUi && !gameOver && (shooting ? <PhotoUI /> : <PauseUI />)}
         {game && gameOver && <DeathUI />}
         {game && <PlayGate />}
-        <Title ready={ready} />
+        {!studioPlay && <Title ready={ready} />}
         {swUpdate && (
           <div
             role="status"
@@ -245,7 +277,12 @@ export default function App() {
       </ErrorBoundary>
       {editorOpen && (
         <section className="fixed inset-0 z-[90] bg-[#0d1116]" aria-label="Редактор ARCHON">
-          <iframe title="Редактор ARCHON" src="/tools/level-editor.html" allow="fullscreen; gamepad" className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]" />
+          <iframe
+            title="Редактор ARCHON"
+            src={typeof window !== 'undefined' ? new URL('./tools/studio.html', window.location.href).href : './tools/studio.html'}
+            allow="fullscreen; gamepad"
+            className="absolute inset-0 h-full w-full border-0 bg-[#0d1116]"
+          />
         </section>
       )}
       {loading.visible && <LoadingOverlay progress={loading.progress} label={loading.label} leaving={loading.leaving} />}

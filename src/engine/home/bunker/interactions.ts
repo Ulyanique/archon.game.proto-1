@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BUNKER_BED, BUNKER_STASH } from '../../../game/home'
+import { canGoOnAir, onAirHours, stormReport } from '../../../game/radio'
 import { G, useGame } from '../../../game/store'
 import { audio } from '../../audio'
 import { X } from '../../ctx'
@@ -81,7 +82,22 @@ export function registerBunkerInteractions(key: string) {
       const mode = (Number(G().flags['bunker:radio'] ?? 0) + 1) % 4
       useGame.setState({ flags: { ...G().flags, 'bunker:radio': mode } })
       audio.sfx('click')
-      G().note(['Приёмник выключен', 'Настроен сигнал убежища', 'Метеосводка', 'Неизвестная несущая'][mode], 'info')
+      G().note(['Приёмник выключен', 'Настроен сигнал убежища', stormReport(G().time), 'Неизвестная несущая'][mode], 'info')
+    },
+  })
+
+  const airPos = new THREE.Vector3(9.6, BUNKER_FLOOR + 1.15, 8.55)
+  addInteract(key, {
+    id: 'bunker:air', kind: 'device', radius: 1.1, pos: () => airPos,
+    prompt: () => canGoOnAir() ? 'Выйти в эфир «Ночной линии»' : onAirHours(G().time) ? 'Смена в эфире закончена' : '«Ночная линия» выходит с 20:00 до 05:00',
+    act: () => {
+      if (!canGoOnAir()) {
+        audio.sfx('dry')
+        G().note(onAirHours(G().time) ? 'На сегодня эфир закончен. Плёнка остывает' : 'Днём вас никто не слушает: все заняты', 'info')
+        return
+      }
+      audio.sfx('use')
+      useGame.setState({ homeUi: 'radio' })
     },
   })
 }

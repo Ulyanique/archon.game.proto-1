@@ -3,6 +3,7 @@ import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { objs } from '../interact/registry'
 import { buildBunkerAirlock } from './bunker/airlock'
+import { buildShaftCurb, spawnBunkerShaft } from './bunker/shaft'
 import { buildBunkerCabins } from './bunker/cabins'
 import { buildBunkerHallControls } from './bunker/controls'
 import { buildBunkerGalley } from './bunker/galley'
@@ -58,6 +59,8 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
 
   buildBunkerLayout(geometry)
   buildBunkerAirlock(geometry)
+  spawnBunkerShaft(key)
+  buildShaftCurb(geometry)
   buildBunkerGalley(geometry, O)
   buildBunkerGalleyDressing(geometry)
   bunkerShowerFlow = buildBunkerWashroom(geometry, O)
@@ -75,6 +78,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
 
   X.scene.add(shell)
   O.meshes.push(shell)
+  X.lightBudget?.adopt(shell)
   registerBunkerInteractions(key)
   updateBunkerLighting(X.now, Number(G().flags.power ?? 0.35), G().flags.bunker_lights_off === true)
 }

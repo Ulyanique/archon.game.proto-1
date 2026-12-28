@@ -27,6 +27,12 @@
 .title-art.is-ready {
   opacity: 1;
 }
+.title-veil {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+}
 .title-grade {
   background: linear-gradient(90deg, #03070670, #03070620 44%, transparent 80%), linear-gradient(0deg, #030606ed, #03060614 55%, #03060652);
 }

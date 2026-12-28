@@ -3,6 +3,7 @@ import { bus, skillNow } from '../../../game/logic'
 import { G } from '../../../game/store'
 import type { Actor } from '../../actors'
 import { audio } from '../../audio'
+import { impactKind } from '../../surfaces/contact'
 import { impulseProp } from '../../combat'
 import { breakProp } from '../../combat/prop-break'
 import { damagePropHealth } from '../../interact/prop-parts/durability'
@@ -37,7 +38,7 @@ export function meleeHit(w: WeaponDef) {
       2,
     )
     bus.emit('hitmarker', a.dead, false, final)
-    audio.impact(hit.point, 'flesh')
+    audio.impact(hit.point, impactKind(o))
   } else if (o?.kind === 'prop') {
     const pr = o.ref as Prop
     impulseProp(pr, _f, (10 + S * 4) * Math.min(pr.mass, 25) * 0.15 + S * 6, hit.point)
@@ -46,7 +47,7 @@ export function meleeHit(w: WeaponDef) {
       if (pr.hp <= 0) pr.fuse = 0.05
     }
     if (damagePropHealth(pr, dmg)) breakProp(pr, hit.point, _f)
-    else audio.impact(hit.point, 'wood')
-  } else audio.impact(hit.point, 'stone')
+    else audio.impact(hit.point, impactKind(o))
+  } else audio.impact(hit.point, impactKind(o))
   makeNoise(P.pos, 30)
 }

@@ -6,7 +6,7 @@ import { cycleWeapon, releaseHeld, reload, setTactical, throwGrenade, tryGrab } 
 import { bind, Input, resetTouchInput } from '../../engine/player/input'
 import { isBoating, isDriving, toggleMooring, toggleVehicleCamera, toggleVehicleLights } from '../../engine/vehicles'
 import { currentBoat } from '../../engine/vehicles/boat/runtime'
-import { currentBuggy } from '../../engine/vehicles/buggy'
+import { currentBuggy } from '../../engine/vehicles/buggy/runtime'
 import { FISTS, WEAPONS } from '../../game/data'
 import { worldPaused } from '../../game/session'
 import { G, useGame, type GameState } from '../../game/store'

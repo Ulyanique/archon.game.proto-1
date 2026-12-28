@@ -1,18 +1,11 @@
 import * as THREE from 'three'
-import { createCloudTexture } from '../../textures/clouds'
-
+import { createCloudMaterial } from '../../shaders/clouds'
 import type { Atmosphere } from '../atmosphere'
+
+/** Полусфера чуть больше неба над горизонтом: облака сходятся вдаль, а не обрываются краем плоскости. */
 export function buildAtmosphereClouds(this: Atmosphere, scene: THREE.Scene): void {
-  // Тонкие волокна облаков в небе: без них верх кадра — ровная заливка.
-  const cloudTex = createCloudTexture()
-  // Плоский слой, а не сегмент сферы: у сферы на зените текстура сходится в «круги».
-  this.clouds = new THREE.Mesh(
-    new THREE.PlaneGeometry(14000, 14000),
-    new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.42, depthWrite: false, fog: false }),
-  )
-  this.clouds.rotation.x = -Math.PI / 2
-  this.clouds.position.y = 2600
-  this.clouds.renderOrder = -9
+  this.clouds = new THREE.Mesh(new THREE.SphereGeometry(4300, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2), createCloudMaterial(this.sky))
+  this.clouds.renderOrder = -8
   this.clouds.frustumCulled = false
   scene.add(this.clouds)
 }

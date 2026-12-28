@@ -50,6 +50,7 @@ export const RECIPES: Recipe[] = [
   { id: 'r_frag', name: 'Осколочная граната', needs: { c_scrap: 3, c_powder: 3 }, gives: ['g_frag', 1], skill: ['engineering', 30] },
   { id: 'r_lockpick', name: 'Набор отмычек', needs: { c_scrap: 2 }, gives: ['t_lockpick', 1], skill: ['lockpick', 20] },
   { id: 'r_hack', name: 'Взломщик «Червь»', needs: { c_circuit: 3, e_battery: 1 }, gives: ['t_hackkit', 1], skill: ['electronics', 40] },
+  { id: 'r_lantern', name: 'Фонарь-времянка', needs: { c_scrap: 2, c_circuit: 1, e_battery: 1 }, gives: ['t_lantern', 1], note: 'Света на 10 часов, батарею можно заменить' },
 ]
 
 export const SCRAP_YIELD: Record<string, [string, number][]> = {

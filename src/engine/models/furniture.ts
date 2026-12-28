@@ -8,7 +8,7 @@ import { buildShelf } from './furniture-parts/shelf'
 import { buildStove } from './furniture-parts/stove'
 import { buildTable } from './furniture-parts/table'
 import * as THREE from 'three'
-import { std } from './primitives'
+import { fabric, painted, timber } from './finish'
 
 /** Интерьерная мебель. Статичная геометрия, сливается в чанк — без коллайдеров
  *  у мелочи, крупные предметы получают коробку отдельно (см. world.ts). */
@@ -20,12 +20,12 @@ export function furnitureMesh(kind: string): THREE.Group | null {
     l.userData.lampKind = kind
     g.add(l)
   }
-  const wood = std('#5a4632', { r: 0.92 })
-  const woodDark = std('#3d3024', { r: 0.95 })
-  const steel = std('#5c636a', { r: 0.6, m: 0.35 })
-  const dark = std('#26282b', { r: 0.85, m: 0.2 })
-  const cloth = std('#6b6350', { r: 0.98 })
-  const rust = std('#7a5340', { r: 0.9, m: 0.1 })
+  const wood = timber('#7a5c3e')
+  const woodDark = timber('#54402d')
+  const steel = painted('#5c636a', 0.6, 0.35)
+  const dark = painted('#26282b', 0.8, 0.2)
+  const cloth = fabric('#6b6350')
+  const rust = painted('#66544a', 0.85, 0.1)
   switch (kind) {
     case 'table':
       buildTable({ g, wood, woodDark, steel, dark, cloth, rust, markLight })

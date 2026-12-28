@@ -1,6 +1,7 @@
 import { ENEMIES } from '../../../game/data'
 import { G } from '../../../game/store'
 import type { Spec } from '../../sites'
+import { lookOf } from '../../models/actors/stock'
 import { Actor } from '../actor'
 import { scaleEnemy } from '../difficulty'
 
@@ -16,7 +17,7 @@ export function spawnEnemy(spec: Spec, chunk: string): Actor | null {
   const scaled = scaleEnemy(base, spec)
   const actorScale = spec.scale ?? scaled.def.scale ?? 1
   const def = { ...scaled.def, scale: actorScale, ...(spec.hp ? { hp: spec.hp } : {}) }
-  const model = enemyModel(def)
+  const model = enemyModel(def, lookOf(spec.id, 4))
   const y = spec.y + (spec.pad ? 1.2 : 0.15) + (def.kind === 'drone' ? 2.4 : 0)
   const a = makeActor('enemy', spec.id, spec.name || def.name, model, actorScale, spec.x, y, spec.z, def.hp)
   a.def = def

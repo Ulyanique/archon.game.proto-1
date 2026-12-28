@@ -99,6 +99,7 @@ export function placePlayerApartmentContent(context: ResidentialPlacementContext
   radioGlow.name = 'res:f3:radio-glow'
   X.scene.add(radioGlow)
   O.meshes.push(radioGlow)
+  X.lightBudget?.adopt(radioGlow)
   const radioDialMat = mat('green').clone() as THREE.MeshStandardMaterial
   radioDialMat.emissiveIntensity = 0
   const radioDial = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, 0.012), radioDialMat)

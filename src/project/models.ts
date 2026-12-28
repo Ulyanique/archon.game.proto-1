@@ -1,0 +1,20 @@
+import type * as THREE from 'three'
+import { projectStorage } from './storage'
+
+const cache = new Map<string, Promise<THREE.Object3D>>()
+
+/** Модель разбирается один раз; каждый объект получает копию узлов с общей геометрией и материалами. */
+export async function loadModelAsset(id: string): Promise<THREE.Object3D> {
+  let source = cache.get(id)
+  if (!source) {
+    source = (async () => {
+      const [{ GLTFLoader }, { MeshoptDecoder }, bytes] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js'), projectStorage.asset(id)])
+      return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, '')).scene
+    })()
+    cache.set(id, source)
+    source.catch(() => cache.delete(id))
+  }
+  const { clone } = await import('three/examples/jsm/utils/SkeletonUtils.js')
+  return clone(await source)
+}
+export const forgetModelAsset = (id: string) => cache.delete(id)

@@ -5,8 +5,9 @@ import { updateMineLampMaterial } from '../subsurface/materials'
 import { G } from '../../game/store'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
-import { MAX_LIGHTS } from '../engine-config'
+import { updatePlayerLight } from '../light/exposure'
 import { lampColor, lampEnabled, lampIntensity, lampMats, lampPriority } from '../world'
+import { updateWindowGlow } from '../world/window-glow'
 export function EngineUpdateLights(this: Engine, dt: number): void {
   const s = G()
   const P = X.player
@@ -19,6 +20,7 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
   lampMats.hub.emissiveIntensity = 0.15 + 2.2 * power * flick
   lampMats.red.emissiveIntensity = Math.max(0.1, 0.8 + Math.sin(X.now * 3) * 0.9)
   lampMats.amber.emissiveIntensity = 1.8 + Math.sin(X.now * 9) * 0.15
+  updateWindowGlow(X.atmo?.night ?? 0, power, flick)
   this.lightT -= dt
   if (this.lightT <= 0) {
     this.lightT = 0.25
@@ -27,13 +29,18 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     // Приоритет локального рабочего света. Полной окклюзии у пула нет:
     // расстояние и признак помещения лишь снижают влияние внешних фонарей.
     const indoor = this.isIndoor()
+    this.lightShare = indoor ? 1 : 0.5
     const near = lamps.map((l) => ({ ...l, score: lampPriority(l, indoor) })).sort((a, b) => a.score - b.score)
-    this.assigned = near.filter((l) => lampEnabled(l, power, circuits)).slice(0, this.maxLights)
+    this.assigned = near.filter((l) => lampEnabled(l, power, circuits))
   }
-  for (let i = 0; i < MAX_LIGHTS; i++) {
+  this.lanterns.update(dt)
+  X.lightBudget?.update(dt, X.camera.position, this.lightShare)
+  let next = 0
+  for (let i = 0; i < this.lamps.length; i++) {
+    if (X.lightBudget?.holds(i)) continue
     const L = this.lamps[i]
-    const a = this.assigned[i]
-    if (!a || i >= this.maxLights) {
+    const a = i < this.maxLights ? this.assigned[next++] : undefined
+    if (!a) {
       L.intensity += (0 - L.intensity) * Math.min(1, dt * 10)
       continue
     }
@@ -43,5 +50,6 @@ export function EngineUpdateLights(this: Engine, dt: number): void {
     L.intensity += (I - L.intensity) * Math.min(1, dt * 8)
     L.distance = a.distance ?? (a.kind === 'amber' ? 30 : 26)
   }
+  updatePlayerLight(dt, this.lamps, () => this.isIndoor())
   this.flash.intensity = X.player.flash && !isBuggyDriving() ? 120 : 0
 }

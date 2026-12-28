@@ -14,6 +14,7 @@ import {
 import { derived, fmtTime } from '../../game/rules'
 import { useGame } from '../../game/store'
 import { useFocusTrap } from '../hooks/useFocusTrap'
+import { RadioDialog } from './radio'
 
 function SleepDialog() {
   const s = useGame()
@@ -258,5 +259,6 @@ export function HomeUI() {
   const mode = useGame((s) => s.homeUi)
   if (mode === 'sleep') return <SleepDialog />
   if (mode === 'stash') return <StashDialog />
+  if (mode === 'radio') return <RadioDialog />
   return null
 }

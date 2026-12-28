@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { bulbFixture } from '../../assemblies'
 import { boxGeo } from '../../materials'
-import { indoorHubMat, lampMats, type LampKind } from '../lighting'
+import { circuitLook, HOME_LAMP, indoorHubMat, lampMats, type LampKind } from '../lighting'
 import { _m } from '../streaming-resources'
 import type { StaticBuildContext } from './context'
 export function buildLamp(ctx: StaticBuildContext) {
@@ -53,5 +53,5 @@ export function buildLamp(ctx: StaticBuildContext) {
     lampBatch.push(gg)
   }
 
-  c.lamps.push({ x: s.x, y: s.y - 0.2, z: s.z, kind: s.kind, indoor: !!s.ceil, circuit: s.circuit })
+  c.lamps.push({ x: s.x, y: s.y - 0.2, z: s.z, kind: s.kind, indoor: !!s.ceil, circuit: s.circuit, ...(s.circuit ? circuitLook[s.circuit] : s.room ? HOME_LAMP : undefined) })
 }

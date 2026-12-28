@@ -10,14 +10,27 @@ import { useDialogFocus } from './hooks/dialog-focus'
 import { useMenuNavigation } from './hooks/menu-navigation'
 import { useReducedMotion } from './hooks/reduced-motion'
 import { useSaveList } from './hooks/save-list'
+import { titleRows } from './menu-model'
 import { qualityName } from './menu-row'
+import { useProject } from '../../project/use-project'
 import { runWithLoadingTransition } from '../loading-transition'
 import type { Mode } from './types'
 
+function startNewGame(startScene: string | null) {
+  if (!startScene) return startStandardGame()
+  void runWithLoadingTransition('Загрузка сцены', async () => {
+    const [{ projectStorage }, { startScene: play }] = await Promise.all([import('../../project/storage'), import('../../project/play-session')])
+    const document = await projectStorage.scene(startScene)
+    if (!document) throw new Error(`Стартовая сцена «${startScene}» не найдена`)
+    await play(document)
+    engine.lock()
+  }).catch((error) => console.error('Не удалось начать новую игру', error))
+}
 function startStandardGame() {
-  void runWithLoadingTransition('Создание нового мира', () => {
+  void runWithLoadingTransition('Создание нового мира', async () => {
     engine.newGame(standardCharacter())
     engine.lock()
+    await engine.warmed
   }).catch((error) => console.error('Не удалось начать новую игру', error))
 }
 function loadSave(slot: string) {
@@ -27,6 +40,7 @@ function loadBunkerSaveToSurface(slot: string) {
   void runWithLoadingTransition('Выход на поверхность', async () => {
     const loaded = await engine.loadGame(slot)
     if (loaded && useGame.getState().flags.bunker_mode === true) engine.exitBunkerToSurface()
+    await engine.warmed
   }).catch((error) => console.error('Не удалось выйти из бункера', error))
 }
 
@@ -58,28 +72,36 @@ export function useTitleController(ready: boolean) {
   useReducedMotion({ screen, titleReady })
 
   const lastSave = saves[0]
-  const bunkerSave = saves.find((save) => save.ok && save.bunkerMode)
+  const bunkerSave = saves.find((save) => save.ok && save.bunkerMode && save.kind !== 'scene')
 
   const saveHint = lastSave
-    ? /ур\./i.test(lastSave.label)
-      ? lastSave.label
-      : `${lastSave.label} · ур. ${lastSave.level}`
+    ? lastSave.kind === 'scene'
+      ? `Сцена «${lastSave.sceneName ?? lastSave.sceneId}» · ${lastSave.label}`
+      : /ур\./i.test(lastSave.label)
+        ? lastSave.label
+        : `${lastSave.label} · ур. ${lastSave.level}`
     : 'Нет сохранённого путешествия'
+
+  const savesHint = saves.length ? `Доступно сохранений: ${saves.length}` : 'Архив сохранений пуст'
 
   const editorAvailable = typeof __ARCHON_EDITOR_AVAILABLE__ !== 'undefined' && __ARCHON_EDITOR_AVAILABLE__
   const surfaceExitAvailable = ready && !!bunkerSave
+  const { menu, startScene } = useProject()
   const rows = useMemo(
-    () => [
-      { code: 'KeyN', need: ready, act: startStandardGame },
-      { code: 'KeyC', need: ready && !!lastSave, act: () => lastSave && loadSave(lastSave.slot) },
-      { code: 'KeyL', need: ready && !!saves.length, act: () => setMode('load') },
-      { code: 'KeyO', need: true, act: () => setMode('settings') },
-      { code: 'KeyH', need: true, act: () => setMode('controls') },
-      { code: 'KeyA', need: true, act: () => setMode('about') },
-      ...(surfaceExitAvailable ? [{ code: 'KeyB', need: true, act: () => bunkerSave && loadBunkerSaveToSurface(bunkerSave.slot) }] : []),
-      ...(editorAvailable ? [{ code: 'KeyE', need: true, act: () => window.dispatchEvent(new CustomEvent('archon:open-editor')) }] : []),
-    ],
-    [saves.length, lastSave, bunkerSave, ready, editorAvailable, surfaceExitAvailable],
+    () =>
+      titleRows(menu, [
+        { action: 'new', code: 'KeyN', need: ready, act: () => startNewGame(startScene), ...(ready ? {} : { label: 'Подготовка мира…', hint: 'Инициализация физики и мира' }), context: menu.status },
+        { action: 'continue', code: 'KeyC', need: ready && !!lastSave, act: () => lastSave && loadSave(lastSave.slot), hint: saveHint, context: saveHint },
+        { action: 'load', code: 'KeyL', need: ready && !!saves.length, act: () => setMode('load'), hint: savesHint, context: savesHint },
+        { action: 'settings', code: 'KeyO', need: true, act: () => setMode('settings'), hint: `Графика: ${qualityName(quality)}`, context: `Графика: ${qualityName(quality)}` },
+        { action: 'controls', code: 'KeyH', need: true, act: () => setMode('controls'), context: 'Клавиатура, мышь и основные действия' },
+        { action: 'about', code: 'KeyA', need: true, act: () => setMode('about'), context: 'Мир и возможности ARCHON' },
+        ...(surfaceExitAvailable
+          ? [{ action: 'surface' as const, code: 'KeyB', need: true, act: () => bunkerSave && loadBunkerSaveToSurface(bunkerSave.slot), label: 'Выйти из бункера на поверхность', hint: 'Загрузить последнее сохранение и появиться у южных ворот Приёмной-9', context: 'Загрузить последнее сохранение и сразу выйти к южным воротам' }]
+          : []),
+        ...(editorAvailable ? [{ action: 'editor' as const, code: 'KeyE', need: true, act: () => window.dispatchEvent(new CustomEvent('archon:open-editor')), context: 'Любая сцена · сразу в игру' }] : []),
+      ]),
+    [menu, startScene, saves.length, lastSave, saveHint, savesHint, quality, bunkerSave, ready, editorAvailable, surfaceExitAvailable],
   )
 
   useMenuNavigation({ screen, mode, sel, setSel, nav, rows })
@@ -91,16 +113,7 @@ export function useTitleController(ready: boolean) {
 
   const back = () => setMode('menu')
 
-  const selectionHint = [
-    'ПРИЁМНАЯ-9 / СЕКТОР 07 · АЛЬФА 01',
-    saveHint,
-    saves.length ? `Доступно сохранений: ${saves.length}` : 'Архив сохранений пуст',
-    `Графика: ${qualityName(quality)}`,
-    'Клавиатура, мышь и основные действия',
-    'Мир и возможности ARCHON',
-    ...(surfaceExitAvailable ? ['Загрузить последнее сохранение и сразу выйти к южным воротам'] : []),
-    ...(editorAvailable ? ['Процедурный редактор сцен · сохранение в репозиторий'] : []),
-  ][sel]
+  const selectionHint = rows[sel]?.context
 
   const dialogName = {
     menu: '',
@@ -130,6 +143,7 @@ export function useTitleController(ready: boolean) {
     saveHint,
     surfaceExitAvailable,
     rows,
+    menu,
     back,
     selectionHint,
     dialogName,

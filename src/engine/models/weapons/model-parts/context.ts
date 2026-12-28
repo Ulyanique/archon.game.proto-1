@@ -7,7 +7,6 @@ export interface WeaponModelContext {
   dark: THREE.Material
   steel: THREE.Material
   wood: THREE.Material
-  skin: THREE.Material
   add: (o: THREE.Mesh) => THREE.Mesh
   muzzle: THREE.Object3D
 }

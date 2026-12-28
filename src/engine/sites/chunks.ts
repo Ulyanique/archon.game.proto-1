@@ -12,6 +12,7 @@ import { scatterEncounters } from './chunk-parts/encounters'
 import { scatterRocks } from './chunk-parts/rocks'
 import { scatterRuins } from './chunk-parts/ruins'
 import { scatterSalvage } from './chunk-parts/salvage'
+import { scatterFlora, scatterLandmarks } from '../lands/place'
 export function chunkSpecs(cx: number, cz: number): Spec[] {
   const out: Spec[] = []
   const x0 = cx * CHUNK,
@@ -48,13 +49,16 @@ export function chunkSpecs(cx: number, cz: number): Spec[] {
   scatterSalvage(context)
   scatterEncounters(context)
   scatterRuins(context)
+  // Новое идёт последним и со своими случайными числами: прежние предметы, их имена и сохранения не сдвигаются.
+  scatterFlora(context)
+  scatterLandmarks(context)
   return [
     ...out.filter(
       (s) =>
         !atMineEntrance(s.x, s.z, 5) &&
         !(['prop', 'container', 'pickup'].includes(s.k) && aboveMine(s.x, s.z, 15)) &&
         habitable(s.x, s.z, 3) &&
-        (!/^(r-?\d+_|w-?\d+_|p-?\d+_|c-?\d+_|pk-?\d+_)/.test(s.id) || !roadAt(s.x, s.z, 8)),
+        (!/^(r-?\d+_|w-?\d+_|p-?\d+_|c-?\d+_|pk-?\d+_|fl-?\d+_)/.test(s.id) || !roadAt(s.x, s.z, 8)),
     ),
     ...harborSpecs(cx, cz),
   ]

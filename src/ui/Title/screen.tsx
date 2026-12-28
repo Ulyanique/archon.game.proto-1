@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { TitleArt } from './art'
 import { Dialog } from './dialog'
 import { Footer } from './footer'
@@ -11,8 +12,9 @@ export function Title({ ready }: { ready: boolean }) {
   const { mode } = ctx
   if (ctx.screen === 'game') return null
   return (
-    <div className="fixed inset-0 z-20 title-root">
+    <div className="fixed inset-0 z-20 title-root" style={{ '--title-gold': ctx.menu.accent } as CSSProperties}>
       <TitleArt ctx={ctx} />
+      {ctx.menu.veil > 0 && <div className="title-veil" aria-hidden="true" style={{ opacity: ctx.menu.veil }} />}
       <div className="title-shell" inert={mode !== 'menu'}>
         <Header ctx={ctx} />
         <main className="title-main">

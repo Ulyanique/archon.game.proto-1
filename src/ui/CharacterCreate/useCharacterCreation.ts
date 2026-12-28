@@ -3,6 +3,7 @@ import { engine } from '../../engine/engine'
 import { canCreate, creationPoints, startingKit, withArchetype } from '../../game/creation'
 import { ARCHETYPES, BACKGROUNDS, derived, type SkillId, type SpecialKey } from '../../game/rules'
 import { newCharacter } from '../../game/store'
+import { runWithLoadingTransition } from '../loading-transition'
 
 export function useCharacterCreation() {
   const [ch, setCh] = useState(() => withArchetype({ ...newCharacter(), name: '' }, 'fighter'))
@@ -48,6 +49,8 @@ export function useCharacterCreation() {
     started.current = true
     engine.newGame({ ...ch, name: ch.name.trim() || 'Безымянный' })
     engine.lock()
+    // Мир уже создан; экран загрузки закрывает только сборку шейдеров.
+    if (engine.warming) void runWithLoadingTransition('Подготовка мира', () => engine.warmed)
   }
   const status = !valid
     ? `Распределите очки: осталось ${free}`

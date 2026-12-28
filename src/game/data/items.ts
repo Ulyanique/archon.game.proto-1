@@ -70,5 +70,6 @@ export const ITEMS: Record<string, Item> = Object.fromEntries(
     electronics.e_scope,
     armor.ar_plate_carrier,
     document.doc_keeper_log,
+    tool.t_lantern,
   ].map((i) => [i.id, i]),
 )

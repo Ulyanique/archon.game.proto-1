@@ -19,10 +19,11 @@ export function surfaceForOwner(owner?: Owner): FootstepSurface {
 export const down = new THREE.Vector3(0, -1, 0)
 
 /** Короткий луч до подошвы; акторы не могут подменять покрытие пола. */
-export function footstepSurface(phys: Physics, pos: THREE.Vector3, body: RAPIER.RigidBody, halfHeight: number): FootstepSurface {
+export function footstepContact(phys: Physics, pos: THREE.Vector3, body: RAPIER.RigidBody, halfHeight: number): { surface: FootstepSurface; terrain: boolean } {
   const hit = phys.raycast(pos, down, halfHeight + 0.35 + 0.2, body, (c) => {
     const kind = phys.owners.get(c.handle)?.kind
     return kind !== 'actor' && kind !== 'player'
   })
-  return surfaceForOwner(hit?.owner)
+  return { surface: surfaceForOwner(hit?.owner), terrain: hit?.owner?.kind === 'terrain' }
 }
+export const footstepSurface = (...args: Parameters<typeof footstepContact>): FootstepSurface => footstepContact(...args).surface

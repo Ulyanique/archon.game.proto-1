@@ -9,9 +9,11 @@ import { playDry } from './dry'
 import { playHit } from './hit'
 import { playHurt } from './hurt'
 import { playLevel } from './level'
+import { playMurmur } from './murmur'
 import { playOk } from './ok'
 import { playPickup } from './pickup'
 import { playReload } from './reload'
+import { playSplice } from './splice'
 import { playStep } from './step'
 import { playTerm } from './term'
 import { playUse } from './use'
@@ -32,4 +34,6 @@ export const sfxRecipes: ReadonlyMap<string, (this: AudioManager, o: GainNode) =
   ['hit', playHit],
   ['level', playLevel],
   ['alarm', playAlarm],
+  ['murmur', playMurmur],
+  ['splice', playSplice],
 ])

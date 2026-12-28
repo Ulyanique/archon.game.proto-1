@@ -5,6 +5,7 @@ import { NPCS } from '../../../game/story'
 import { X } from '../../ctx'
 import { invalidateActorSpatialIndex } from '../spatial-index'
 import { humanoid } from '../../models'
+import { NPC_LOOKS } from '../../models/actors/looks'
 import { Actor } from '../actor'
 
 import { makeActor } from './factory'
@@ -19,7 +20,7 @@ export function spawnCompanion(): Actor | null {
   const sx = atHome ? HOME_COMPANION_SPOT.x : P.pos.x + 2
   const sy = atHome ? HOME_COMPANION_SPOT.y : P.pos.y
   const sz = atHome ? HOME_COMPANION_SPOT.z : P.pos.z + 2
-  const model = humanoid({ color: def.color, accent: '#b090d0', skin: def.skin })
+  const model = humanoid({ color: def.color, accent: '#b090d0', skin: def.skin, who: 'kira', look: NPC_LOOKS.kira })
   const a = makeActor('companion', 'kira', def.name, model, 1, sx, sy, sz, 120)
   if (atHome) a.yaw = HOME_COMPANION_SPOT.yaw
   a.npc = def

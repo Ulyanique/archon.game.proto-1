@@ -5,6 +5,8 @@ import { X } from '../../ctx'
 import type { Actor } from '../actor'
 import { angDiff } from '../shared'
 import { advanceImpactStop } from '../impact-stop'
+/** Дальше этого расстояния пуговицы и пальцы меньше пикселя. */
+const DISTANT = 17
 export function ActorRender(this: Actor, alpha: number, dt: number): void {
   const g = this.group
   g.position.lerpVectors(this.prev, this.pos, alpha)
@@ -40,4 +42,8 @@ export function ActorRender(this: Actor, alpha: number, dt: number): void {
   g.position.x += hitOffset.x
   g.position.z += hitOffset.z
   this.dist = this.pos.distanceTo(X.player.pos)
+  // Запас в три метра не даёт модели мигать на границе. Прицел приближает: в оптику видна подробная.
+  const border = X.player.aiming ? DISTANT * 3 : DISTANT
+  if (this.dist > border + 3) m.distant?.(true)
+  else if (this.dist < border) m.distant?.(false)
 }

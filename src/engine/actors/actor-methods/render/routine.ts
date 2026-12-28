@@ -1,7 +1,11 @@
 import * as THREE from 'three'
+import { reach } from '../../../anim/reach'
 import { std, type ActorModel } from '../../../models'
+import { FIGURE } from '../../../models/actors/parts/figure'
 import type { Actor } from '../../actor'
 import { ROUTINE_BOARD, ROUTINE_PAPER, routineCargo } from '../../actor-resources'
+
+const hand = new THREE.Vector3(), POLE = new THREE.Vector3(), rest = new THREE.Quaternion(), held = new THREE.Quaternion()
 
 export function renderRoutinePose(this: Actor, m: ActorModel, armed: boolean, dt: number) {
   const g = this.group
@@ -17,7 +21,20 @@ export function renderRoutinePose(this: Actor, m: ActorModel, armed: boolean, dt
       pulse = Math.sin(t * (action === 'sort' ? 5 : 2))
     this.runtime.routineArm = carry ? -0.8 : action === 'inspect' ? -0.87 : action === 'lift' ? -0.7 : -1.05 + pulse * 0.12
   }
-  if (blend > 0.001 && !armed) for (const a of m.arms) a.rotation.x = THREE.MathUtils.lerp(a.rotation.x, this.runtime.routineArm, blend)
+  if (blend > 0.001 && !armed) {
+    if (m.elbows) m.arms.forEach((arm, i) => {
+      // Ладони ложатся на бока ящика, на планшет и карандаш, а при сортировке ходят по прилавку в противоходе.
+      const side = i ? 1 : -1, stir = action === 'sort' ? Math.sin((r?.elapsed ?? 0) * 5 + i * Math.PI) * 0.07 : 0, elbow = m.elbows![i]!, fold = elbow.rotation.x
+      if (action === 'inspect' && !carry) hand.set(i ? 0.13 : -0.05 + Math.sin((r?.elapsed ?? 0) * 6) * 0.02, i ? 1.05 : 1.11, 0.36)
+      else hand.set(side * 0.17 + stir, 1.03 + (action === 'lift' ? -0.12 : 0), 0.38 + stir)
+      rest.copy(arm.quaternion)
+      reach(arm, elbow, hand, FIGURE.upperArm, FIGURE.foreArm, POLE.set(side * 0.6, -1, -0.2))
+      held.copy(arm.quaternion)
+      arm.quaternion.slerpQuaternions(rest, held, blend)
+      elbow.rotation.x = THREE.MathUtils.lerp(fold, elbow.rotation.x, blend)
+    })
+    else for (const arm of m.arms) arm.rotation.x = THREE.MathUtils.lerp(arm.rotation.x, this.runtime.routineArm, blend)
+  }
   if (!this.runtime.cargo && r?.def.id === 'market-supply') {
     this.runtime.cargo = routineCargo()
     this.runtime.cargo.name = 'routine-cargo'

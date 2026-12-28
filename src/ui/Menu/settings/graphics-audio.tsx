@@ -1,6 +1,7 @@
 import { engine } from '../../../engine/engine'
 import { Title } from '../../kit'
 import { Slider, Toggle } from '../controls'
+import { Benchmark } from './benchmark'
 import type { SettingsControllerState } from './useSettingsController'
 export function GraphicsAudio({ ctx }: { ctx: SettingsControllerState }) {
   const { st, upd } = ctx
@@ -20,6 +21,7 @@ export function GraphicsAudio({ ctx }: { ctx: SettingsControllerState }) {
       </div>
       <Toggle label="Тени" value={st.shadows} onChange={(v) => upd({ shadows: v }, true)} />
       <Slider label="Поле зрения" value={st.fov} min={60} max={110} step={1} onChange={(v) => upd({ fov: v }, true)} />
+      <Benchmark />
       <Title>Звук</Title>
       <Slider
         label="Общая"

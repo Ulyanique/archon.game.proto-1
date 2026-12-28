@@ -2,6 +2,7 @@ import { buildSubsurface } from '../../subsurface/render'
 import { buildWater } from '../../water/render'
 import { buildRoads } from '../../roads/render'
 import { Chunk } from '../chunk'
+import { chunkGateOpen } from '../chunk-gate'
 import { buildFire } from '../chunk-build/fire'
 import { buildTerrain, prepareTerrain } from '../chunk-build/terrain'
 import { type LampKind } from '../lighting'
@@ -14,6 +15,8 @@ const states = new WeakMap<Chunk, BuildState>()
  * preserves synchronous construction at explicit startup/load boundaries. */
 export function WorldBuild(this: World, c: Chunk, operationBudget = Infinity): boolean {
   let state = states.get(c)
+  // Шлюз закрыт (участки эрозии не готовы): возвращаем управление, а не крутим цикл с бесконечным бюджетом.
+  if (!state && !chunkGateOpen(c.cx, c.cz)) return false
   if (!state) {
     state = createBuildState(c)
     states.set(c, state)

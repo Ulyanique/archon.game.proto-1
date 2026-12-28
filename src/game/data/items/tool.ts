@@ -12,3 +12,4 @@ export const t_hackkit: Item = I('t_hackkit', 'Взломщик «Червь»',
 export const t_scanner: Item = I('t_scanner', 'Полевой сканер', 'tool', 0.6, 160, '+10 к Науке и Наблюдательности.', {
   tags: ['bonus:science:10', 'bonus:perception:10'],
 })
+export const t_lantern: Item = I('t_lantern', 'Фонарь-времянка', 'tool', 0.9, 70, 'Ставится на землю, света на 10 часов. Звери и «Эхо» не заходят в его круг, зато на свету вас видно издалека.')

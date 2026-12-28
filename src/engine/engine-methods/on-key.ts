@@ -3,6 +3,7 @@ import { isDriving, toggleVehicleCamera, toggleVehicleLights } from '../vehicles
 import { equipWeapon } from '../../game/logic'
 import { G, useGame, type TabId } from '../../game/store'
 import { audio } from '../audio'
+import { photo } from '../photo/state'
 import { X } from '../ctx'
 import type { Engine } from '../engine'
 import { Input, quickSlot, reload, setTactical, throwGrenade, tryGrab } from '../player'
@@ -21,7 +22,8 @@ export function EngineOnKey(this: Engine, e: KeyboardEvent): void {
   Input.keys.add(e.code)
   if (s.gameOver) return
   if (e.code === 'Escape') {
-    if (uiOpen) this.closeUI()
+    if (photo().on) this.photo.stop()
+    else if (uiOpen) this.closeUI()
     else if (s.paused) this.resume()
     else {
       useGame.setState({ paused: true })

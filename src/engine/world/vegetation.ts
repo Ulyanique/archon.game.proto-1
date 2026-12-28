@@ -1,12 +1,11 @@
-import * as THREE from 'three'
-import { mat } from '../materials'
+import type * as THREE from 'three'
+import { foliageMaterial } from '../materials/foliage'
 
 export let greenBushMat: THREE.MeshStandardMaterial | undefined
 
 export function greenBushMaterial() {
   if (!greenBushMat) {
-    greenBushMat = mat('bush').clone() as THREE.MeshStandardMaterial
-    greenBushMat.color.set('#73985a')
+    greenBushMat = foliageMaterial('#73985a')
   }
   return greenBushMat
 }

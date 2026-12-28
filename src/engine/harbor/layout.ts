@@ -1,5 +1,5 @@
 import { coastX, SEA_LEVEL } from '../geography/region'
-import { naturalHeightAt } from '../terrain/natural'
+import { baseHeightAt } from '../terrain/base-override'
 import type { Spec } from '../sites/types'
 /** Two low-water work landings, not a fabricated coastal city. Coordinates in metres.
  * 2.4 m walking deck / 180 mm piles / 0.65 m freeboard are authored small-pier assumptions. */
@@ -28,7 +28,7 @@ export function harborSpecs(cx: number, cz: number): Spec[] {
     extra = {},
   ) => out.push({ id: `${h.id}:${id}`, k: 'box', x, y, z, sx, sy, sz, mat, solid: true, ...extra })
   for (const h of HARBORS) {
-    const start = naturalHeightAt(h.x - 8, h.z) + 0.1,
+    const start = baseHeightAt(h.x - 8, h.z) + 0.1,
       dy = h.y - start,
       len = Math.hypot(10, dy)
     box(h, 'gangway', h.x - 3, (start + h.y) / 2 - 0.07, h.z, len, 0.14, 2.4, 'wood', { rz: Math.atan2(dy, 10) })
@@ -37,7 +37,7 @@ export function harborSpecs(cx: number, cz: number): Spec[] {
       for (const side of [-1, 1]) {
         const wx = h.x + x,
           z = h.z + side * 1.05,
-          bed = naturalHeightAt(wx, z),
+          bed = baseHeightAt(wx, z),
           top = h.y + 0.85
         box(h, `pile:${x}:${side}`, wx, (bed - 0.8 + top) / 2, z, 0.18, top - bed + 0.8, 0.18, 'metal')
       }

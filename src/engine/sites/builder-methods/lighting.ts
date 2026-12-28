@@ -12,7 +12,7 @@ export function siteLamp(this: B, lx: number, lz: number, kind: 'hub' | 'amber' 
   })
 }
 
-export function siteCeilLamp(this: B, lx: number, lz: number, ly: number, kind: 'hub' | 'amber' | 'red' | 'green' | 'white' = 'amber', circuit?: string) {
+export function siteCeilLamp(this: B, lx: number, lz: number, ly: number, kind: 'hub' | 'amber' | 'red' | 'green' | 'white' = 'amber', circuit?: string, room = false) {
   return this.add({
     k: 'lamp',
     x: this.s.x + lx,
@@ -21,5 +21,6 @@ export function siteCeilLamp(this: B, lx: number, lz: number, ly: number, kind: 
     kind,
     ceil: true,
     circuit,
+    ...(room ? { room } : {}),
   })
 }

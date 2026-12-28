@@ -1,4 +1,6 @@
+import * as THREE from 'three'
 import type { AnimClip, Pose } from '../../../anim'
+import { holdWeapon } from '../../../anim/hold'
 import { X } from '../../../ctx'
 import type { ActorModel } from '../../../models'
 import type { Actor } from '../../actor'
@@ -17,14 +19,16 @@ export function renderHumanoidPose(this: Actor, m: ActorModel, pose: Pose, clip:
     m.knees[1].rotation.x = Math.max(0, sw) * 0.55
   }
   if (armed) {
-    // прицеливание: обе руки к оружию, отдача/перезарядка добавляют движение
-    const kick = pose.recoil * 0.22
-    const drop = pose.reload * 0.5
-    m.arms[0].rotation.x = -1.1 + kick - drop * 0.6
-    m.arms[1].rotation.x = -1.35 + kick * 1.4 - drop
+    // Вскидывает оружие тот, кто видит цель; на бегу ствол опущен. Отдача и перезарядка двигают само оружие, руки за ним тянутся.
+    const raised = clip === 'aim' || clip === 'fire' || clip === 'hit' || (this.state === 'engage' && clip !== 'run')
+    m.aim = THREE.MathUtils.damp(m.aim ?? (raised ? 1 : 0), raised ? 1 : 0, 9, dt)
+    holdWeapon(m, m.aim, pose.recoil, pose.reload)
   } else {
-    m.arms[0].rotation.x = -pose.armSwing
-    m.arms[1].rotation.x = pose.armSwing
+    m.arms[0].rotation.set(-pose.armSwing, 0, -0.1)
+    m.arms[1].rotation.set(pose.armSwing, 0, 0.1)
+    // Рука, вынесенная вперёд, согнута сильнее; на бегу локти прижаты.
+    const tuck = clip === 'run' ? 1.05 : 0.22
+    m.elbows?.forEach((elbow, i) => { elbow.rotation.x = -tuck - Math.max(0, i ? -pose.armSwing : pose.armSwing) * 0.5 })
   }
   if (this.meleeWindup > 0) {
     const tell = Math.min(1, this.meleeWindup / MELEE_WINDUP_SECONDS)

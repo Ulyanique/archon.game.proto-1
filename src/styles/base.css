@@ -224,3 +224,10 @@ canvas#game {
 .crt .t-sel {
   background: rgba(93, 255, 154, 0.18);
 }
+
+/* Ночной эфир: полоса задержки показывает, сколько осталось до выхода реплики. */
+@keyframes air-delay {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.air-delay { animation: air-delay linear forwards; }

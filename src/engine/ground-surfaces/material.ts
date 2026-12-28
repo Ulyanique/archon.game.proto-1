@@ -2,6 +2,7 @@ import { groundBumpPixels } from './bump'
 import * as THREE from 'three'
 import { groundLayerPixels } from './layers'
 import { groundMaskPixels } from './mask'
+import { GROUND_KEY, groundDetail } from '../shaders/ground-detail'
 
 export function texture(data: Uint8Array, size: number, color: boolean, repeat = true) {
   const t = new THREE.DataTexture(data, size, size)
@@ -53,6 +54,9 @@ export function hubGroundMaterial(base: THREE.MeshStandardMaterial) {
       vec3 hubG=texture2D(hubGravel,vHubXZ/1.3).rgb;
       vec3 hubColor=mix(mix(hubD,hubP,hubW.r),hubG,hubW.g);
       hubColor=mix(hubColor,hubColor*vec3(.72,.78,.61),hubW.b);
+      // Крупный рисунок двора — пятнами поверх общей земли: камешки и трещины остаются.
+      float hubLight=dot(diffuseColor.rgb,vec3(.33))/.24;
+      hubColor*=1.3*mix(.75,1.25,clamp(hubLight,0.,1.));
       diffuseColor.rgb=mix(diffuseColor.rgb,hubColor,hubW.a);`,
     )
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -63,7 +67,8 @@ export function hubGroundMaterial(base: THREE.MeshStandardMaterial) {
       '#include <normal_fragment_maps>',
       'vec3 hubBaseNormal=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(hubBaseNormal,normal,hubW.a));',
     )
+    groundDetail(shader)
   }
-  material.customProgramCacheKey = () => 'hub-ground-splat-v1'
+  material.customProgramCacheKey = () => `hub-ground-splat-v2:${GROUND_KEY}`
   return material
 }

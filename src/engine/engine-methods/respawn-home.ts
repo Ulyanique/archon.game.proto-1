@@ -41,4 +41,5 @@ export function EngineRespawnAtHome(this: Engine): void {
   this.reset({ ...(surfaceExit ? SURFACE_ENTRY_SPAWN : HOME_RESPAWN) }, mods)
   G().note(surfaceExit ? 'Вы очнулись у южных ворот Приёмной-9' : 'Вы очнулись у себя дома в «Приёмной-9»', 'info')
   this.lock()
+  this.warmWorld()
 }

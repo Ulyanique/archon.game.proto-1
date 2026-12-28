@@ -87,7 +87,8 @@ export function useHudState() {
     }
   }, [])
   const quest = Object.entries(quests).filter(([, q]) => q.status === 'active')
-  const site = siteAt(pose.x, pose.z)
+  // В авторской сцене мест открытого мира нет, даже если координаты совпали.
+  const site = engine.sceneRuntime ? null : siteAt(pose.x, pose.z)
   const near = site && Math.hypot(pose.x - site.x, pose.z - site.z) < site.r + 25
   const wr = weightOf() / carryMax()
   const spreadPx = aiming ? 2 : 8

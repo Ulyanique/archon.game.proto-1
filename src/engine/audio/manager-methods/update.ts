@@ -1,5 +1,8 @@
+import { updateBeds } from '../ambience/beds'
+import { updateCalls } from '../ambience/calls'
 import { updateGeiger } from '../ambience/geiger'
 import { updateListener } from '../ambience/listener'
+import { updateSpace } from '../ambience/space'
 import { updateVillage } from '../ambience/village'
 import { updateStorm } from '../ambience/storm'
 import { ambienceLevels, type AudioState } from '../levels'
@@ -28,6 +31,9 @@ export function AudioManagerUpdate(this: AudioManager, dt: number, st: AudioStat
   if (this.voicesFilter) this.voicesFilter.frequency.setTargetAtTime(560 + Math.sin(T * 0.17) * 90 + Math.sin(T * 0.43) * 45, T, 0.8)
   updateVillage.call(this, dt, st, inSet)
   updateStorm.call(this, dt, st)
+  updateSpace.call(this, st)
+  updateBeds.call(this, st)
+  updateCalls.call(this, dt, st)
   // Короткие, редкие комнатные звуки: мягкое оседание дерева в спальне и капля/труба в санузле.
   if (st.indoor && st.homeRoom && !st.combat) {
     if (this.homeSoundRoom !== st.homeRoom) {

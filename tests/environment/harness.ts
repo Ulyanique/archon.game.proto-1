@@ -20,6 +20,9 @@ export const bytes = (v: ArrayBufferView) =>
   createHash('sha256')
     .update(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))
     .digest('hex')
+/** Текстуру описываем, а не выписываем: её пиксели в JSON занимали гигабайты памяти. */
+const uniform = (value: any): unknown =>
+  value?.isTexture ? { texture: value.name, width: value.image?.width, height: value.image?.height, wrapS: value.wrapS, wrapT: value.wrapT } : value?.toArray ? value.toArray() : value
 export function node(o: THREE.Object3D): unknown {
   const m = o as THREE.Mesh,
     light = o as THREE.Light,
@@ -39,7 +42,7 @@ export function node(o: THREE.Object3D): unknown {
       vertexShader: p.vertexShader,
       fragmentShader: p.fragmentShader,
       uniforms:
-        p.uniforms && Object.fromEntries(Object.entries(p.uniforms).map(([k, { value }]) => [k, value.toArray ? value.toArray() : value])),
+        p.uniforms && Object.fromEntries(Object.entries(p.uniforms).map(([k, { value }]) => [k, uniform(value)])),
       map: p.map && {
         wrapS: p.map.wrapS,
         wrapT: p.map.wrapT,

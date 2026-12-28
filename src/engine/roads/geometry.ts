@@ -1,5 +1,5 @@
 import type { RoadJunction } from './junctions'
-import { naturalHeightAt } from '../terrain/natural'
+import { baseHeightAt } from '../terrain/base-override'
 import type { RoadSegment } from './types'
 import { emitRoadJunctionTriangle, emitRoadSegment, type RoadMaterial } from './geometry-steps'
 
@@ -15,7 +15,7 @@ export type RoadGeometryStepObserver = (phase: string, elapsedMs: number, detail
 /** Pure mesh builder shared by renderer, Rapier and synthetic engineering tests. Coordinates are world metres. */
 export function* createRoadGeometrySteps(
   segments: readonly RoadSegment[],
-  height: (x: number, z: number) => number = naturalHeightAt,
+  height: (x: number, z: number) => number = baseHeightAt,
   junctions: readonly RoadJunction[] = [],
   ownsJunction: (j: RoadJunction) => boolean = () => true,
   observer?: RoadGeometryStepObserver,
@@ -68,7 +68,7 @@ export function* createRoadGeometrySteps(
 /** Synchronous facade retained for explicit startup boundaries and equivalence tests. */
 export function roadGeometry(
   segments: readonly RoadSegment[],
-  height = naturalHeightAt,
+  height = baseHeightAt,
   junctions: readonly RoadJunction[] = [],
   ownsJunction: (j: RoadJunction) => boolean = () => true,
 ): RoadGeometry[] {

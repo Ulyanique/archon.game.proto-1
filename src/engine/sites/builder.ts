@@ -58,8 +58,8 @@ export class B {
   lamp(lx: number, lz: number, kind: 'hub' | 'amber' | 'red' | 'green' | 'white' = 'amber', h = 4.4) {
     return siteLamp.call(this, lx, lz, kind, h) as this
   }
-  ceilLamp(lx: number, lz: number, ly: number, kind: 'hub' | 'amber' | 'red' | 'green' | 'white' = 'amber', circuit?: string) {
-    return siteCeilLamp.call(this, lx, lz, ly, kind, circuit) as this
+  ceilLamp(lx: number, lz: number, ly: number, kind: 'hub' | 'amber' | 'red' | 'green' | 'white' = 'amber', circuit?: string, room = false) {
+    return siteCeilLamp.call(this, lx, lz, ly, kind, circuit, room) as this
   }
   container(lx: number, lz: number, ly: number, ry: number, name: string, loot: [string, number][], o: any = {}) {
     return siteContainer.call(this, lx, lz, ly, ry, name, loot, o) as this

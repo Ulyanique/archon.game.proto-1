@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { engine } from '../../engine/engine'
 import { SystemTab } from '../Menu'
 import { useFocusTrap } from '../hooks/useFocusTrap'
+import { PauseHelp } from './pause-help'
 
 // ───────────────────────── Пауза и смерть ─────────────────────────
 export function PauseUI() {
@@ -17,6 +18,7 @@ export function PauseUI() {
             Продолжить
           </button>
         </div>
+        <PauseHelp />
         <div className="flex-1 overflow-hidden">
           <SystemTab pause />
         </div>

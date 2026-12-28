@@ -3,6 +3,7 @@ import { kitMesh } from '../../assemblies'
 import { type KitKind } from '../../kit-contract'
 import { furnitureMesh } from '../../models'
 import { lampMats } from '../lighting'
+import { windowGlowFor } from '../window-glow'
 import type { StaticBuildContext } from './context'
 export function buildFurn(ctx: StaticBuildContext) {
   const { s, c, lx, lz, ox, oz, furnMats, fireSpots, push } = ctx
@@ -45,10 +46,12 @@ export function buildFurn(ctx: StaticBuildContext) {
     }
     const m = o as THREE.Mesh
     if (!m.isMesh) return
+    const glow = m.name === 'window-glow' ? windowGlowFor(s.x, s.y, s.z) : undefined
+    if (glow === null) return
     const gg = (m.geometry as THREE.BufferGeometry).clone()
     gg.applyMatrix4(m.matrixWorld)
     // в мебели материалы общие (std кеширует по цвету) — ключ по uuid материала
-    const fm = s.kind === 'streetLamp' && m.name === 'frosted-bulb' ? lampMats.hub : (m.material as THREE.Material)
+    const fm = glow ?? (s.kind === 'streetLamp' && m.name === 'frosted-bulb' ? lampMats.hub : (m.material as THREE.Material))
     furnMats.set(fm.uuid, fm)
     push('furn:' + fm.uuid, gg)
   })

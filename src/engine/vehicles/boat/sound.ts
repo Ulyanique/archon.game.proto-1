@@ -3,7 +3,7 @@ import { worldPaused } from '../../../game/session'
 import { G } from '../../../game/store'
 import { X } from '../../ctx'
 import type { EngineSound } from '../../audio/vehicle-engine'
-import { waterAt } from '../../water/column'
+import { waterSurfaceAt } from '../../water/column'
 import { BOAT } from './config'
 import type { currentBoat } from './runtime'
 
@@ -14,7 +14,7 @@ export function boatEngineSound(b: ReturnType<typeof currentBoat>): EngineSound 
   const s = G()
   if (!b?.occupied || b.suspended || !b.physics.wet || X.player.dead || s.screen !== 'game' || worldPaused(s) || s.gameOver) return null
   const head = b.local(0, 0.65, -2.56),
-    water = waterAt(head.x, head.z)
+    water = waterSurfaceAt(head.x, head.z)
   if (water && water.level > head.y) return null
   const command = b.moored ? 0 : Math.min(1, Math.abs(b.physics.signals.throttle)),
     load = b.moored ? 0 : Math.min(1, Math.abs(b.physics.signals.thrust) / BOAT.thrust),

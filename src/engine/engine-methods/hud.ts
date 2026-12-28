@@ -74,7 +74,7 @@ export function EngineHud(this: Engine, dt: number): void {
   }
   const driving = vehicleHud()
   if (driving) patch.hudMsg = driving
-  else if (!P.dead && !X.world.physicsCoverageReady(P.pos.x, P.pos.z, 0.4)) patch.hudMsg = 'ГОТОВИТСЯ МЕСТНОСТЬ'
+  else if (!P.dead && !this.sceneRuntime && !X.world.physicsCoverageReady(P.pos.x, P.pos.z, 0.4)) patch.hudMsg = 'ГОТОВИТСЯ МЕСТНОСТЬ'
   else if (s.hudMsg === 'ГОТОВИТСЯ МЕСТНОСТЬ') patch.hudMsg = null
   // Не публикуем новый pose/radar-объект без изменений: иначе подписчики
   // (HUD и его поддерево) перерендериваются 10–20 Гц даже на месте.

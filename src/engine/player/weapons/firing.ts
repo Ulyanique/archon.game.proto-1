@@ -5,7 +5,7 @@ import { X, flashLight, makeNoise } from '../../ctx'
 import { _o } from '../vectors'
 import { currentWeapon, magOf } from './current'
 import { reload } from './reload'
-import { flashMuzzle } from './view-model'
+import { flashMuzzle, vm } from './view-model'
 
 import { meleeHit } from './melee'
 import { fireVolley } from './volley'
@@ -52,6 +52,8 @@ export function tryFire() {
     s.note('Заклинило! Перезарядите (R) — или отремонтируйте оружие', 'bad')
     return
   }
+  // Модель оружия появляется с первым нарисованным кадром: до него выстрел не тратит патрон.
+  if (!vm) return
   P.fireCd = 60 / w.rpm
   useGame.setState({
     mags: { ...s.mags, [id]: mag - 1 },

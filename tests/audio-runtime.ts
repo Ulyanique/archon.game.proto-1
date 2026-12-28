@@ -1,5 +1,6 @@
 // Эталон d7ae0a7, записан до декомпозиции процедурных аудиорецептов.
 import './stubs'
+import type { ImpactKind } from '../src/engine/audio/synth/contact'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -121,7 +122,7 @@ try {
       run('shot:' + kind + ':' + spatial, (a) => a.shot(kind, spatial ? new THREE.Vector3(8, 1, -3) : null))
   for (const visible of [false, true]) {
     X.phys = { los: () => visible } as any
-    for (const kind of ['flesh', 'wood', 'metal', 'unknown'])
+    for (const kind of ['flesh', 'wood', 'metal', 'unknown'] as ImpactKind[])
       run('impact:' + kind + ':' + visible, (a) => a.impact(new THREE.Vector3(9, 2, 4), kind))
     run('explosion:' + visible, (a) => a.explosion(new THREE.Vector3(9, 2, 4)))
   }
