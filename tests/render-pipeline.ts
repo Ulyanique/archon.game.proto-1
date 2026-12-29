@@ -64,7 +64,9 @@ const decal = new THREE.Mesh(opaque.geometry, new THREE.MeshStandardMaterial({ t
 const excluded = opaque.clone(); excluded.userData.contactAO = false
 const hidden = opaque.clone(); hidden.visible = false
 const sprite = new THREE.Sprite(), points = new THREE.Points(), line = new THREE.Line()
-scene.add(opaque, glass, sky, decal, excluded, hidden, sprite, points, line)
+const far = opaque.clone(); far.position.set(100, 0, 0)
+const hugeFar = opaque.clone(); hugeFar.position.set(100, 0, 0); hugeFar.scale.setScalar(100)
+scene.add(opaque, glass, sky, decal, excluded, hidden, sprite, points, line, far, hugeFar)
 assert.ok(contributesContactAO(opaque) && contributesContactAO(opaqueMulti))
 assert.ok(!contributesContactAO(mixedMulti), 'multi-material meshes exclude AO if any material is transparent')
 for (const o of [glass, sky, decal, excluded, sprite]) assert.ok(!contributesContactAO(o))
@@ -74,7 +76,7 @@ const ao = pipeline.ao! as typeof pipeline.ao & { _renderOverride: () => void; _
 let sawGBuffer = false
 // GTAOPass скрывает ещё и points/lines; нормальные меши должны остаться видимы.
 ao!._renderOverride = () => {
-  assert.ok(opaque.visible && !glass.visible && !sky.visible && !decal.visible && !excluded.visible && !sprite.visible)
+  assert.ok(opaque.visible && hugeFar.visible && !far.visible && !glass.visible && !sky.visible && !decal.visible && !excluded.visible && !sprite.visible)
   assert.ok(!points.visible && !line.visible); assert.equal(hidden.visible, false); sawGBuffer = true
 }
 ao!._renderPass = () => {}
@@ -84,7 +86,7 @@ const hiddenScratch = (ao as unknown as { hiddenObjects: THREE.Object3D[] }).hid
 camera.updateMatrixWorld(); ao!.render(drawRenderer, rt, rt)
 assert.ok(sawGBuffer && drawRenderer.shadowMap.autoUpdate)
 assert.equal(hiddenScratch.length, 0, 'reused visibility scratch buffer is emptied after each pass')
-assert.ok(glass.visible && sky.visible && decal.visible && excluded.visible && sprite.visible && !hidden.visible)
+assert.ok(glass.visible && sky.visible && decal.visible && excluded.visible && sprite.visible && far.visible && hugeFar.visible && !hidden.visible)
 ao!._renderOverride = () => { throw new Error('test draw failure') }
 assert.throws(() => ao!.render(drawRenderer, rt, rt), /test draw failure/)
 assert.strictEqual((ao as unknown as { hiddenObjects: THREE.Object3D[] }).hiddenObjects, hiddenScratch, 'visibility scratch storage is reused')

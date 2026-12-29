@@ -10,6 +10,30 @@ export const CONTACT_AO = {
   ultra: { scale: 1, samples: 16, msaa: 4 },
 } as const
 
+/**
+ * Дальше этой дистанции от камеры меш не участвует в геометрии GTAO: радиус
+ * захвата AO — доли метра, на 40+ м контактное затемнение субпиксельно, а
+ * проход рисует весь фрустум (на arrival это ~600 вызовов из ~2600). Отсечка
+ * по сфере меша (мировой центр минус радиус), поэтому крупные меши и террейн
+ * с далёким центром, но близкой геометрией не страдают.
+ */
+export const CONTACT_AO_CULL_DISTANCE = 40
+
+const geometryRadius = new WeakMap<THREE.BufferGeometry, number>()
+function worldRadius(object: THREE.Object3D): number {
+  const geometry = (object as THREE.Mesh).geometry
+  let radius = geometryRadius.get(geometry)
+  if (radius === undefined) {
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+    radius = geometry.boundingSphere ? geometry.boundingSphere.radius : 0
+    geometryRadius.set(geometry, radius)
+  }
+  object.getWorldScale(tmpScale)
+  return radius * Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z))
+}
+
+const tmpScale = new THREE.Vector3(), tmpPosition = new THREE.Vector3()
+
 /** Прозрачные стёкла, декали, небо/облака и FX не превращаются в глухие AO-стенки. */
 export function contributesContactAO(object: THREE.Object3D): boolean {
   if (!(object instanceof THREE.Mesh) || object.userData.contactAO === false) return false
@@ -27,11 +51,17 @@ export class ContactAOPass extends GTAOPass {
   private readonly hiddenObjects: THREE.Object3D[] = []
   private readonly hideExcluded = (object: THREE.Object3D) => {
     if (!object.visible) return
-    const excluded =
-      (object instanceof THREE.Mesh && !contributesContactAO(object)) ||
+    let excluded =
       object instanceof THREE.Points ||
       object instanceof THREE.Line ||
       object instanceof THREE.Sprite
+    if (!excluded && object instanceof THREE.Mesh) {
+      if (!contributesContactAO(object)) excluded = true
+      else {
+        object.getWorldPosition(tmpPosition)
+        excluded = tmpPosition.distanceTo(this.perspective.position) - worldRadius(object) > CONTACT_AO_CULL_DISTANCE
+      }
+    }
     if (excluded) {
       this.hiddenObjects.push(object)
       object.visible = false
