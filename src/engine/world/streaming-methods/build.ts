@@ -22,6 +22,9 @@ export function WorldBuild(this: World, c: Chunk, operationBudget = Infinity): b
     states.set(c, state)
     c.group.position.set(state.ox, 0, state.oz)
     this.scene.add(c.group)
+    // Недостроенный чанк не виден: иначе пропсы и меши появляются посреди постройки
+    // (висящие обломки зданий). Показываем после террейна — дыру до этого закрывает дальний рельеф.
+    c.group.visible = false
   }
   let remaining = operationBudget
   while (remaining > 0) {
@@ -34,6 +37,7 @@ export function WorldBuild(this: World, c: Chunk, operationBudget = Infinity): b
         case 'terrain':
           if (!prepareTerrain(c, state.ox, state.oz, 8)) break
           buildTerrain(c, state.ox, state.oz)
+          c.group.visible = true
           state.stage = 'roads'
           break
         case 'roads':

@@ -119,8 +119,10 @@ export class WorldRenderPipeline {
     this.jitterScratch.copy(this.camera.projectionMatrix)
     const [jx, jy] = jitterOffset(resolve.frame)
     const elements = this.camera.projectionMatrix.elements
-    elements[8] += (jx * 2) / Math.max(1, Math.round(this.width * this.pixelRatio * TAAU_SCALE))
-    elements[9] += (jy * 2) / Math.max(1, Math.round(this.height * this.pixelRatio * TAAU_SCALE))
+    // Амплитуда 0.5px: полная полупиксельная сетка на истории с глубиной ниже
+    // дисплейного разрешения даёт ползущие края в покое (замер стенда: 2.54% пикселей).
+    elements[8] += jx / Math.max(1, Math.round(this.width * this.pixelRatio * TAAU_SCALE))
+    elements[9] += jy / Math.max(1, Math.round(this.height * this.pixelRatio * TAAU_SCALE))
     this.composer.render(dt)
     this.camera.projectionMatrix.copy(this.jitterScratch)
   }
