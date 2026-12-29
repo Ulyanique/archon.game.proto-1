@@ -71,6 +71,8 @@ assert.ok(contributesContactAO(opaque) && contributesContactAO(opaqueMulti))
 assert.ok(!contributesContactAO(mixedMulti), 'multi-material meshes exclude AO if any material is transparent')
 for (const o of [glass, sky, decal, excluded, sprite]) assert.ok(!contributesContactAO(o))
 // Вызов настоящего ContactAOPass, только внутренние GL draw заменены наблюдением.
+// Временная история отключена флагом: её проходы требуют настоящего GL-рендерера.
+;(globalThis as { location?: unknown }).location = { search: '?tao=0' }
 pipeline.configure('medium')
 const ao = pipeline.ao! as typeof pipeline.ao & { _renderOverride: () => void; _renderPass: () => void }
 let sawGBuffer = false
@@ -93,6 +95,7 @@ assert.strictEqual((ao as unknown as { hiddenObjects: THREE.Object3D[] }).hidden
 assert.equal(hiddenScratch.length, 0)
 assert.ok(glass.visible && excluded.visible && points.visible && line.visible && drawRenderer.shadowMap.autoUpdate, 'видимость и shadow state восстановлены даже после ошибки')
 pipeline.dispose(); rt.dispose()
+delete (globalThis as { location?: unknown }).location
 console.log('ok   AO: небо/стекло/декали/FX не пишутся в g-buffer, видимость и shadow state восстанавливаются')
 
 // Оружие рисуется после композиции мира, своим FOV и без world depth/AO.

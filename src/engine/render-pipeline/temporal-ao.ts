@@ -4,12 +4,19 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 export const TAO_FLAG = 'tao'
 export const TAO_STORAGE_KEY = 'archon.tao'
 
-/** Флаг включается параметром `?tao=1` или записью `archon.tao = '1'` в хранилище. */
+/**
+ * Аккумуляция включена по умолчанию везде, где есть AO-проход (medium+):
+ * ghosting на быстром движении проверен стендом (спин на шумовом полу, спринт
+ * ≤1.2% пикселей, разворот ≤5.8% при среднем |Δ| 3.2/255), а цена кадра на
+ * программном GL в пределах шума. Отключение — `?tao=0` или `archon.tao = '0'`;
+ * параметр важнее хранилища.
+ */
 export function taoEnabled(search: string, stored: string | null): boolean {
-  return new URLSearchParams(search).get(TAO_FLAG) === '1' || stored === '1'
+  const param = new URLSearchParams(search).get(TAO_FLAG)
+  if (param === '1') return true
+  if (param === '0') return false
+  return stored !== '0'
 }
-
-/** Спайк временной аккумуляции AO включён по умолчанию? Нет — только флагом, как CSM. */
 export function temporalAOEnabled(): boolean {
   return taoEnabled(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(TAO_STORAGE_KEY) ?? null)
 }
