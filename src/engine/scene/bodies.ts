@@ -22,16 +22,27 @@ export function collisionMesh(view: ObjectView): { vertices: Float32Array; indic
   view.root.matrixWorld.decompose(tmpPosition, tmpRotation, tmpScale)
   const inverse = new THREE.Matrix4().compose(tmpPosition, tmpRotation, new THREE.Vector3(1, 1, 1)).invert()
   const vertices: number[] = [], indices: number[] = [], point = new THREE.Vector3(), matrix = new THREE.Matrix4()
+  const visit = (node: THREE.Object3D) => {
+    // LOD: в коллайдер идёт только полный уровень 0, упрощённые — нет.
+    if (node instanceof THREE.LOD) {
+      const level0 = node.levels[0]?.object
+      if (level0) visit(level0)
+      return
+    }
+    if (node instanceof THREE.Mesh) {
+      const position = node.geometry.getAttribute('position'), index = node.geometry.index, base = vertices.length / 3
+      if (!position) return
+      matrix.multiplyMatrices(inverse, node.matrixWorld)
+      const flip = matrix.determinant() < 0
+      for (let i = 0; i < position.count; i++) { point.fromBufferAttribute(position, i).applyMatrix4(matrix); vertices.push(point.x, point.y, point.z) }
+      const count = index ? index.count : position.count
+      for (let i = 0; i + 2 < count; i += 3) { const [a, b, c] = [0, 1, 2].map((offset) => base + (index ? index.getX(i + offset) : i + offset)); indices.push(a, flip ? c : b, flip ? b : c) }
+      return
+    }
+    for (const child of node.children) visit(child)
+  }
   const source = view.model ?? view.mesh
-  source?.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return
-    const position = node.geometry.getAttribute('position'), index = node.geometry.index, base = vertices.length / 3
-    matrix.multiplyMatrices(inverse, node.matrixWorld)
-    const flip = matrix.determinant() < 0
-    for (let i = 0; i < position.count; i++) { point.fromBufferAttribute(position, i).applyMatrix4(matrix); vertices.push(point.x, point.y, point.z) }
-    const count = index ? index.count : position.count
-    for (let i = 0; i + 2 < count; i += 3) { const [a, b, c] = [0, 1, 2].map((offset) => base + (index ? index.getX(i + offset) : i + offset)); indices.push(a, flip ? c : b, flip ? b : c) }
-  })
+  if (source) visit(source)
   return indices.length ? { vertices: Float32Array.from(vertices), indices: Uint32Array.from(indices) } : null
 }
 

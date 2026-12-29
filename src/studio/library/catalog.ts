@@ -20,6 +20,8 @@ export interface LibraryItem {
   id: string
   tab: LibraryTab
   name: string
+  /** Строка происхождения под именем (источник и лицензия ассета), если известна. */
+  caption?: string
   group?: string
   tags?: string
   preview: Preview

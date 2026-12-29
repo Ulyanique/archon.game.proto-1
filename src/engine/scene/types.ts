@@ -82,8 +82,10 @@ export interface SceneDocument {
   objects: SceneObject[]
   materials: SceneMaterial[]
   meshes: Record<string, PolyMesh>
-  /** Импортированные модели: содержимое хранится отдельно, в сцене только имя. */
-  assets: { id: string; name: string }[]
+  /** Импортированные модели: содержимое хранится отдельно, в сцене только имя.
+   *  `source` — исходный файл (или `игра: <id>`), `license` — лицензия ассета:
+   *  фиксируются при импорте, чтобы каталог честно показывал происхождение. */
+  assets: { id: string; name: string; source?: string; license?: string }[]
   look: SceneLook
   sound: SceneSound
   logic: Graph

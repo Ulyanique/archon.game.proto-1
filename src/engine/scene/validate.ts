@@ -59,7 +59,7 @@ export function sceneProblem(value: unknown): string | null {
     let cursor: SceneObject | undefined = item
     for (let depth = 0; cursor?.parent; depth++) { if (depth > 64) return `«${item.name}»: группа вложена сама в себя`; cursor = byId.get(cursor.parent) }
   }
-  if (!Array.isArray(value.assets) || !value.assets.every((item) => record(item) && typeof item.id === 'string' && ID.test(item.id) && text(item.name))) return 'повреждён список моделей'
+  if (!Array.isArray(value.assets) || !value.assets.every((item) => record(item) && typeof item.id === 'string' && ID.test(item.id) && text(item.name) && (item.source === undefined || text(item.source)) && (item.license === undefined || text(item.license)))) return 'повреждён список моделей'
   const look = value.look
   if (!record(look) || !num(look.time, 0, 24) || !num(look.timeSpeed, 0, 240) || !['exposure', 'sun', 'ambient', 'fog', 'sky', 'storm', 'dust'].every((key) => num(look[key], 0, 20)) || !['sunColor', 'ambientColor', 'fogColor', 'skyColor'].every((key) => COLOR.test(String(look[key])))) return 'неверные настройки мира'
   const water = look.water

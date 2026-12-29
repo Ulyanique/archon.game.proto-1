@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import { projectStorage } from './storage'
 import { attachKtx2, configureDraco } from '../utils/decoders'
+import { restoreLOD } from '../utils/lod'
 
 const cache = new Map<string, Promise<THREE.Object3D>>()
 
@@ -20,7 +21,9 @@ export async function loadModelAsset(id: string): Promise<THREE.Object3D> {
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(draco)
       await attachKtx2(loader)
       try {
-        return (await loader.parseAsync(bytes, '')).scene
+        const scene = (await loader.parseAsync(bytes, '')).scene
+        restoreLOD(scene)
+        return scene
       } finally {
         draco.dispose()
       }
