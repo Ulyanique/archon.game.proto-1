@@ -17,6 +17,8 @@ const renderer = {
   extensions: { has: () => true }, capabilities: { maxSamples: 2 },
   getPixelRatio: () => 1, render: () => { direct++ },
 } as unknown as THREE.WebGLRenderer
+// TAAU включён по умолчанию на ультра; структуру цепочки здесь проверяем без него (покрыт tests/temporal-aa.ts).
+;(globalThis as { location?: unknown }).location = { search: '?taau=0' }
 const pipeline = new WorldRenderPipeline(renderer, scene, camera)
 pipeline.resize(1024, 640, 1)
 pipeline.configure('low'); assert.equal(pipeline.composer, undefined); pipeline.render(.016); assert.equal(direct, 1)

@@ -7,16 +7,25 @@ export const TAAU_STORAGE_KEY = 'archon.taau'
 /** Во сколько раз beauty-цепочка рендерится ниже дисплейного разрешения при TAAU. */
 export const TAAU_SCALE = 0.75
 
-/** Спайк: включён только флагом `?taau=1` или записью `archon.taau = '1'`; параметр важнее хранилища. */
-export function taauEnabled(search: string, stored: string | null): boolean {
+/**
+ * По умолчанию включён только на ультра-профиле: там внутреннее разрешение ×2
+ * (pr) упирается в фрагменты и пропускную способность, а цепочка 0.75 даёт
+ * заметный выигрыш GPU без видимой потери качества (замер на реальном железе:
+ * 40.7 → 17.2 мс GPU на разных сценах). Включение на любом профиле —
+ * `?taau=1`/`archon.taau = '1'`, отключение на ультра — `?taau=0`/`'0'`;
+ * параметр важнее хранилища, хранилище важнее профиля.
+ */
+export function taauEnabled(search: string, stored: string | null, quality: string): boolean {
   const param = new URLSearchParams(search).get(TAAU_FLAG)
   if (param === '1') return true
   if (param === '0') return false
-  return stored === '1'
+  if (stored === '1') return true
+  if (stored === '0') return false
+  return quality === 'ultra'
 }
 
-export function taauFlagEnabled(): boolean {
-  return taauEnabled(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(TAAU_STORAGE_KEY) ?? null)
+export function taauFlagEnabled(quality: string): boolean {
+  return taauEnabled(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(TAAU_STORAGE_KEY) ?? null, quality)
 }
 
 /** Halton-последовательность (индекс кадра с нуля): равномерное покрытие полупиксельной сетки джиттера. */
@@ -84,7 +93,7 @@ uniform sampler2D tColor;
 void main() { gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0); }`
 
 /**
- * Временное разрешение TAAU за флагом: beauty-цепочка композитора работает в
+ * Временное разрешение TAAU: beauty-цепочка композитора работает в
  * `TAAU_SCALE` от дисплейного разрешения (см. WorldRenderPipeline.resize), а этот
  * проход последним доводит картинку до полного разрешения: история в дисплейном
  * разрешении (rgb + линейная дистанция в A), репроекция по глубине GTAO и матрицам

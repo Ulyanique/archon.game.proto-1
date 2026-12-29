@@ -13,14 +13,17 @@ import {
 } from '../src/engine/render-pipeline/temporal-aa'
 import { WorldRenderPipeline } from '../src/engine/render-pipeline/pipeline'
 
-// Флаг спайка: по умолчанию выключен, параметр важнее хранилища.
+// Флаг: по умолчанию включён только на ультра; параметр важнее хранилища, хранилище важнее профиля.
 assert.equal(TAAU_FLAG, 'taau')
-assert.equal(taauEnabled('?taau=1', null), true)
-assert.equal(taauEnabled('?taau=0', '1'), false)
-assert.equal(taauEnabled('?taau=1', '0'), true)
-assert.equal(taauEnabled('', '1'), true)
-assert.equal(taauEnabled('', '0'), false)
-assert.equal(taauEnabled('', null), false)
+assert.equal(taauEnabled('?taau=1', null, 'high'), true)
+assert.equal(taauEnabled('?taau=0', '1', 'ultra'), false)
+assert.equal(taauEnabled('?taau=1', '0', 'ultra'), true)
+assert.equal(taauEnabled('', '1', 'high'), true)
+assert.equal(taauEnabled('', '0', 'ultra'), false)
+assert.equal(taauEnabled('', null, 'ultra'), true)
+assert.equal(taauEnabled('', null, 'high'), false)
+assert.equal(taauEnabled('', null, 'medium'), false)
+assert.equal(taauEnabled('', null, 'low'), false)
 assert.equal(TAAU_SCALE, 0.75)
 
 // taauFlagEnabled читает глобалёты так же, как TAO/CSM в init.
@@ -28,12 +31,13 @@ assert.equal(TAAU_SCALE, 0.75)
   const g = globalThis as { location?: unknown; localStorage?: unknown }
   g.location = { search: '?taau=1' }
   g.localStorage = { getItem: () => null }
-  assert.equal(taauFlagEnabled(), true)
+  assert.equal(taauFlagEnabled('high'), true)
   g.location = { search: '' }
   g.localStorage = { getItem: (key: string) => (key === TAAU_STORAGE_KEY ? '1' : null) }
-  assert.equal(taauFlagEnabled(), true)
+  assert.equal(taauFlagEnabled('high'), true)
   g.localStorage = { getItem: () => null }
-  assert.equal(taauFlagEnabled(), false)
+  assert.equal(taauFlagEnabled('high'), false)
+  assert.equal(taauFlagEnabled('ultra'), true)
   delete g.location
   delete g.localStorage
 }
@@ -101,6 +105,24 @@ for (let frame = 0; frame < 64; frame++) {
   )
   assert.equal(plain.composer!.renderTarget1.width, 800)
   plain.dispose()
+  // Ультра без флага: TAAU по умолчанию; явный ?taau=0 возвращает SMAA.
+  const ultra = new WorldRenderPipeline(renderer, scene, camera)
+  ultra.resize(800, 600, 1)
+  ultra.configure('ultra')
+  assert.deepEqual(
+    ultra.composer!.passes.map((p) => p.constructor.name),
+    ['RenderPass', 'ContactAOPass', 'FinishPass', 'TemporalAAResolvePass'],
+  )
+  assert.equal(ultra.composer!.renderTarget1.width, 600)
+  ultra.dispose()
+  g.location = { search: '?taau=0' }
+  const ultraOff = new WorldRenderPipeline(renderer, scene, camera)
+  ultraOff.resize(800, 600, 1)
+  ultraOff.configure('ultra')
+  assert.equal(ultraOff.composer!.passes.at(-1)!.constructor.name, 'SMAAPass')
+  assert.equal(ultraOff.composer!.renderTarget1.width, 800)
+  ultraOff.dispose()
+  delete g.location
 }
 
 console.log('TEMPORAL AA OK')

@@ -52,8 +52,8 @@ export class WorldRenderPipeline {
     composer.addPass(ao)
     const finish = (this.finish = new FinishPass(GLOW_LEVELS[quality]))
     composer.addPass(finish)
-    if (taauFlagEnabled()) {
-      // Спайк TAAU: цепочка ниже дисплейного разрешения, временное разрешение последним.
+    if (taauFlagEnabled(quality)) {
+      // TAAU: цепочка ниже дисплейного разрешения, временное разрешение последним.
       const resolve = (this.taaResolve = new TemporalAAResolvePass(this.camera))
       resolve.setDepthSource(ao)
       composer.addPass(resolve)
