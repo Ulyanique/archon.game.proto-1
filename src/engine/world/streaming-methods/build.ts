@@ -11,21 +11,39 @@ import { type BuildState, buildSpecBatch, createBuildState, mergeOneLamp, mergeO
 
 const states = new WeakMap<Chunk, BuildState>()
 
+function ensureBuildState(self: World, c: Chunk): BuildState | null {
+  let state = states.get(c)
+  if (state) return state
+  // Шлюз закрыт (участки эрозии не готовы): возвращаем управление, а не крутим цикл с бесконечным бюджетом.
+  if (!chunkGateOpen(c.cx, c.cz)) return null
+  state = createBuildState(c)
+  states.set(c, state)
+  c.group.position.set(state.ox, 0, state.oz)
+  self.scene.add(c.group)
+  // Недостроенный чанк не виден: иначе пропсы и меши появляются посреди постройки
+  // (висящие обломки зданий). Показываем после террейна — дыру до этого закрывает дальний рельеф.
+  c.group.visible = false
+  return state
+}
+
+/** Синхронно достраивает только террейн чанка (спавн/телепорт): физике и глазу
+ * земля нужна сразу, пропсы/слияния/лампы дождутся стриминга следующих кадров. */
+export function WorldBuildTerrainStage(this: World, c: Chunk): boolean {
+  const state = ensureBuildState(this, c)
+  if (!state) return false
+  if (state.stage !== 'terrain') return true
+  if (!prepareTerrain(c, state.ox, state.oz, Infinity)) return false
+  buildTerrain(c, state.ox, state.oz)
+  c.group.visible = true
+  state.stage = 'roads'
+  return true
+}
+
 /** One call advances at most `operationBudget` bounded build phases. Passing Infinity
  * preserves synchronous construction at explicit startup/load boundaries. */
 export function WorldBuild(this: World, c: Chunk, operationBudget = Infinity): boolean {
-  let state = states.get(c)
-  // Шлюз закрыт (участки эрозии не готовы): возвращаем управление, а не крутим цикл с бесконечным бюджетом.
-  if (!state && !chunkGateOpen(c.cx, c.cz)) return false
-  if (!state) {
-    state = createBuildState(c)
-    states.set(c, state)
-    c.group.position.set(state.ox, 0, state.oz)
-    this.scene.add(c.group)
-    // Недостроенный чанк не виден: иначе пропсы и меши появляются посреди постройки
-    // (висящие обломки зданий). Показываем после террейна — дыру до этого закрывает дальний рельеф.
-    c.group.visible = false
-  }
+  const state = ensureBuildState(this, c)
+  if (!state) return false
   let remaining = operationBudget
   while (remaining > 0) {
     remaining--

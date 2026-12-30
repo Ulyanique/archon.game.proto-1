@@ -639,6 +639,17 @@ console.log('ok   стартовый бункер + выход на поверх
 
 // Этап 4: контент жилблока — убранство этажей, домовая книга, ордер №3-В, жильцы Марта и Ян и их диалоги/предыстории.
 X.world.warm(-24, 26, 2)
+// warm() готовит только физику и террейн; визуал (включая лампы с цепями) достраивает стриминг.
+for (let i = 0; i < 4000; i++) {
+  X.world.update(-24, 26, Infinity)
+  let done = true
+  for (let j = -2; j <= 2; j++)
+    for (let k = -2; k <= 2; k++) {
+      const c = X.world.chunks.get(`${Math.floor(-24 / 64) + k},${Math.floor(26 / 64) + j}`)
+      if (c && !c.rendered) done = false
+    }
+  if (done) break
+}
 const martaActor = X.actors.find((a) => a.id === 'npc:marta')!
 const yanActor = X.actors.find((a) => a.id === 'npc:yan')!
 assert.ok(martaActor && Math.abs(martaActor.pos.y) < 0.4, 'Марта Клин дежурит в холле 1-го этажа')

@@ -51,6 +51,11 @@ world.onActivate = (c) => spawnMineWorksite(c.cx, c.cz, c.key)
 world.onDeactivate = (c) => despawnChunk(c.key)
 const start = mineSections[0]
 world.warm(start.x, start.z, 2)
+// warm() готовит физику и террейн; подземные меши достраивает стриминг.
+for (let i = 0; i < 20000; i++) {
+  world.update(start.x, start.z, Infinity)
+  if ([...world.chunks.values()].every((c) => c.rendered)) break
+}
 phys.step()
 let triangles = 0,
   caveMeshes = 0

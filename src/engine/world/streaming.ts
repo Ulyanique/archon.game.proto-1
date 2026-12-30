@@ -1,6 +1,6 @@
 import { physicsChunkBounds } from './physics-footprint'
 import { COLLIDER_ACTIVATION_SOFT_BUDGET_MS, WorldActivatePhys } from './streaming-methods/activate-phys'
-import { WorldBuild } from './streaming-methods/build'
+import { WorldBuild, WorldBuildTerrainStage } from './streaming-methods/build'
 import { WorldBuildPhysicsData } from './streaming-methods/build-physics'
 import { WorldDeactivatePhys } from './streaming-methods/deactivate-phys'
 import { effectiveStreamingRadius, planChunkUpdates, type PreparationPin } from './streaming-methods/update-plan'
@@ -101,7 +101,8 @@ export class World {
     for (const f of c.fires ?? []) (f.sparks.material as THREE.PointsMaterial).dispose()
   }
 
-  /** синхронно строит окрестность — для старта/телепорта */
+  /** Синхронно готовит окрестность для старта/телепорта: физика и террейн —
+   * сразу, полная визуальная постройка — стримингом следующих кадров. */
   warm(px: number, pz: number, r = 1) {
     const pc = Math.floor(px / CHUNK),
       pz2 = Math.floor(pz / CHUNK)
@@ -124,9 +125,14 @@ export class World {
     let c = this.chunks.get(key)
     if (!c) {
       c = new Chunk(cx, cz)
-      this.build(c)
       this.chunks.set(key, c)
-    } else this.build(c)
+    }
+    // Синхронно в точке спавна/телепорта нужно только то, без чего нельзя стоять:
+    // физические данные с коллайдерами и видимый террейн. Полная визуальная
+    // постройка (пропсы, слияния, лампы) остаётся стримингу ближайших кадров —
+    // иначе загрузка платит полную цену девяти чанков одним подвисанием.
+    WorldBuildPhysicsData.call(this, c)
+    WorldBuildTerrainStage.call(this, c)
     if (!c.phys) this.activatePhys(c)
   }
 
