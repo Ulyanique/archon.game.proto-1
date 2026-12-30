@@ -91,6 +91,11 @@ assert.equal(setupCsmOnScene(world), 0, 'второй обход ничего н
 assert.equal(shared.defines?.USE_CSM, 1)
 console.log('ok   setupScene: общие материалы не дублируются, повторный обход пуст')
 
+// ── клон фабричного материала теряет onBeforeCompile: paving подключает CSM сам ──
+const { pavingMaterial } = await import('../src/engine/paving')
+assert.equal(pavingMaterial().defines?.USE_CSM, 1, 'клон castConcrete повторно подключён к CSM')
+console.log('ok   paving: клон фабрики повторно подключает CSM')
+
 // ── Atmosphere с драйвером: солнце не светит само, свет уходит каскадам ──
 const calls = {
   sync: [] as { color: THREE.Color; intensity: number; dir: THREE.Vector3 }[],

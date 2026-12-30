@@ -2,9 +2,12 @@
 import * as THREE from 'three'
 import { finishMaterial } from './finishes'
 import { mulberry } from './noise'
+import { setupCsmMaterial } from './shadow-csm'
 let material:THREE.MeshStandardMaterial|undefined
 export function pavingMaterial(){
-  if(!material){material=finishMaterial('castConcrete').clone();material.name='salvaged-paving';material.vertexColors=true;material.userData.groundDetail=true}
+  // Клон не переносит onBeforeCompile фабрики — CSM-хук ставим заново, иначе
+  // при включённом CSM плиты освещаются всеми каскадами сразу и пересвечены.
+  if(!material){material=setupCsmMaterial(finishMaterial('castConcrete').clone());material.name='salvaged-paving';material.vertexColors=true;material.userData.groundDetail=true}
   return material
 }
 /** Нижняя кромка .002, верх .055 м. Коллизия — низкий консервативный конверт.

@@ -3,6 +3,7 @@ import { buildWater } from '../../water/render'
 import { buildRoads } from '../../roads/render'
 import { Chunk } from '../chunk'
 import { chunkGateOpen } from '../chunk-gate'
+import { setupCsmOnScene } from '../../shadow-csm'
 import { buildFire } from '../chunk-build/fire'
 import { buildTerrain, prepareTerrain } from '../chunk-build/terrain'
 import { type LampKind } from '../lighting'
@@ -94,6 +95,10 @@ export function WorldBuild(this: World, c: Chunk, operationBudget = Infinity): b
           for (; state.nextFire < end; state.nextFire++) buildFire(c, state.fireSpots[state.nextFire], state.ox, state.oz)
           if (state.nextFire >= state.fireSpots.length) {
             states.delete(c)
+            // Страховочный CSM-свип по готовому чанку: материалы, созданные после
+            // общего обхода сцены (клоны фабрик теряют onBeforeCompile), иначе
+            // при включённом CSM светятся всеми каскадами сразу. Без CSM — no-op.
+            setupCsmOnScene(c.group)
             return true
           }
           break
