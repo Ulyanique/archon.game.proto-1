@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { GTAOPass } from './vendor/gtao-pass'
 import { TemporalAO } from './temporal-ao'
 import { deepMeshesHiddenFromAO } from '../home/bunker/deep-shadow'
 
@@ -82,7 +82,7 @@ export class ContactAOPass extends GTAOPass {
     this.temporalAO = temporal ? new TemporalAO() : undefined
   }
   override dispose() {
-    // Three r187 не освобождает эти два материала в GTAOPass.dispose().
+    // Вендорный GTAOPass (r187) не освобождает эти два материала в dispose().
     super.dispose()
     this.gtaoMaterial.dispose()
     this.blendMaterial.dispose()
