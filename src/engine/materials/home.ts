@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setupCsmMaterial } from '../shadow-csm'
 import { surfaceDetail } from '../shaders/surface-detail'
 import { CARPET, carpetPixels, type CarpetPalette } from '../textures/carpet'
 import { parquetPixels } from '../textures/parquet'
@@ -44,6 +45,8 @@ export function homeMaterial(id: string): THREE.MeshStandardMaterial | undefined
   if (!Object.hasOwn(RECIPES, id)) return undefined
   const material = RECIPES[id as HomeMatId]()
   material.name = id
+  // Рецепты с surfaceDetail уже подключены там; паркет идёт мимо — подключаем здесь все.
+  setupCsmMaterial(material)
   ready.set(id, material)
   return material
 }

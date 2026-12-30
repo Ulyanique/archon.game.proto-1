@@ -5,6 +5,7 @@ import { baseObject, uniqueId } from '../../engine/scene/create'
 import { buildGraph } from '../../engine/material-graph/presets'
 import { loadModelAsset } from '../../project/models'
 import { projectStorage } from '../../project/storage'
+import { wrapMeshLOD } from '../../utils/lod'
 import type { NewObject } from '../state/commands'
 import { fileId } from '../state/session'
 import { edit, objectById, studio, toast } from '../state/store'
@@ -38,6 +39,9 @@ async function pack(root: THREE.Object3D): Promise<ArrayBuffer> {
     }
     node.material = Array.isArray(node.material) ? node.material.map(convert) : convert(node.material)
   })
+  // LOD генерируется при упаковке и едет в том же GLB (узлы __lodN_дистанция):
+  // игра и студия восстанавливают уровни при загрузке, см. utils/lod.ts.
+  await wrapMeshLOD(root)
   return await new GLTFExporter().parseAsync(root, { binary: true, maxTextureSize: 4096 }) as ArrayBuffer
 }
 
@@ -52,7 +56,7 @@ export async function importModel(files: readonly File[]): Promise<NewObject | n
     const { root, note } = normalize(await formatOf(main.name)!.parse(await main.arrayBuffer(), resolve), main.name)
     const name = main.name.replace(/\.[^.]+$/, ''), id = uniqueId(fileId(name), new Set(studio().document!.assets.map((item) => item.id)))
     await projectStorage.saveAsset(id, await pack(root))
-    edit('Импорт модели', (draft) => { draft.assets.push({ id, name }) })
+    edit('Импорт модели', (draft) => { draft.assets.push({ id, name, source: main.name, license: 'не указана' }) })
     if (note) toast(`«${name}».${note}`)
     return { object: { ...baseObject('', name.slice(0, 80), 'model'), asset: id, body: 'static' } }
   } catch (error) { toast(`«${main.name}» не импортирован: ${error instanceof Error ? error.message : String(error)}`, 'error'); return null } finally { for (const url of urls.values()) URL.revokeObjectURL(url) }
@@ -98,7 +102,7 @@ export async function adoptGameModel(source: string, name: string): Promise<NewO
       root.traverse((node) => { if (node instanceof THREE.Light) lights.push(node) })
       for (const node of lights) node.removeFromParent()
       await projectStorage.saveAsset(id, await pack(root))
-      edit('Модель игры', (draft) => { draft.assets.push({ id, name }) })
+      edit('Модель игры', (draft) => { draft.assets.push({ id, name, source: `игра: ${source}`, license: 'ARCHON (собственный)' }) })
     }
     return { object: { ...baseObject('', name.slice(0, 80), 'model'), asset: id, body: 'static' } }
   } catch (error) { toast(`«${name}» не добавлена: ${error instanceof Error ? error.message : String(error)}`, 'error'); return null }

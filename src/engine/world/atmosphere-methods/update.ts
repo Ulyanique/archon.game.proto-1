@@ -47,9 +47,16 @@ export function AtmosphereUpdate(this: Atmosphere, cam: THREE.Vector3, hours: nu
   const ld = moon ? dir.clone().negate().setY(Math.abs(dir.y)) : dir
   const lightOffset = ld.clone().multiplyScalar(150)
   lightOffset.y += 40
-  shadowAnchor(cam, lightOffset, this.sun.shadow.mapSize.x, 70, this.sun.target.position)
-  this.sun.position.copy(this.sun.target.position).add(lightOffset)
-  this.sun.target.updateMatrixWorld()
+  if (this.csm) {
+    // Каскады ставит CSM по камере сам; атмосфера отдаёт только свет и его направление
+    // полёта (от солнца к сцене — противоположно смещению солнца от цели).
+    this.csm.sync(this.sun.color, this.sun.intensity, lightOffset.clone().normalize().negate())
+    this.csm.update()
+  } else {
+    shadowAnchor(cam, lightOffset, this.sun.shadow.mapSize.x, this.shadowHalfSpan, this.sun.target.position)
+    this.sun.position.copy(this.sun.target.position).add(lightOffset)
+    this.sun.target.updateMatrixWorld()
+  }
   // туман
   this.runtime.tmp.copy(this.uniforms.hor.value).multiplyScalar(0.9)
   this.runtime.tmp.lerp(col('#7a9a3a'), rad * 0.5).lerp(col('#a09a8c'), this.storm * 0.4)

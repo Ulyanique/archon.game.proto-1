@@ -15,6 +15,7 @@ import { buildBunkerVentilation } from './bunker/ventilation'
 import { buildBunkerWashroom } from './bunker/washroom'
 import { resetBunkerLighting, updateBunkerLighting } from './bunker/lighting'
 import { updateHomeShowerFlow } from './fixtures/shower-flow'
+import { clearDeepMeshes, collectDeepMeshes, registerDeepMeshes, updateDeepSurfaceMode } from './bunker/deep-shadow'
 import { buildBunkerCirculationServices } from './bunker/environment/circulation-services'
 import { buildBunkerUtilityFittings } from './bunker/environment/utility-fittings'
 import { buildBunkerWashroomDrainage } from './bunker/environment/washroom-drainage'
@@ -27,14 +28,18 @@ import { buildBunkerWashroomAccessories } from './bunker/environment/washroom-ac
 type ChunkObjects = ReturnType<typeof objs>
 let bunkerShowerFlow: THREE.Group | null = null
 let bunkerVentRotors: THREE.Group[] = []
+// Глубокие меши оболочки живут в реестре bunker/deep-shadow.ts: без теней
+// и без геометрии GTAO при игре на поверхности, как раньше под землёй.
 
 export function updateStartBunkerEffects() {
   if (!X.scene.getObjectByName('bunker:architecture')) {
     bunkerShowerFlow = null
     bunkerVentRotors = []
+    clearDeepMeshes()
     resetBunkerLighting()
     return
   }
+  updateDeepSurfaceMode(X.camera?.position.y)
   const supply = Number(G().flags.power ?? 0.35)
   updateBunkerLighting(X.now, supply, G().flags.bunker_lights_off === true)
   const ventilationOn = G().flags.bunker_vent_off !== true && supply > 0.04
@@ -77,6 +82,7 @@ export function spawnStartBunker(key: string, O: ChunkObjects) {
   buildBunkerWashroomAccessories(geometry)
 
   X.scene.add(shell)
+  registerDeepMeshes(collectDeepMeshes(shell))
   O.meshes.push(shell)
   X.lightBudget?.adopt(shell)
   registerBunkerInteractions(key)

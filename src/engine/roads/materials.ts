@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mat } from '../materials'
+import { setupCsmMaterial } from '../shadow-csm'
 import type { RoadMaterial } from './geometry'
 let cached: Record<RoadMaterial, THREE.Material> | undefined
 export function roadMaterials() {
@@ -19,7 +20,7 @@ export function roadMaterials() {
   map.generateMipmaps = true
   map.minFilter = THREE.LinearMipmapLinearFilter
   map.needsUpdate = true
-  return (cached = {
+  const roadMats: Record<RoadMaterial, THREE.Material> = {
     asphalt: new THREE.MeshStandardMaterial({ map, color: '#777872', roughness: 0.96, metalness: 0 }),
     shoulder: new THREE.MeshStandardMaterial({ map, color: '#b4a180', roughness: 1 }),
     marking: new THREE.MeshStandardMaterial({
@@ -30,5 +31,7 @@ export function roadMaterials() {
     }),
     concrete: mat('concrete2'),
     steel: mat('metal'),
-  })
+  }
+  for (const roadMat of [roadMats.asphalt, roadMats.shoulder, roadMats.marking]) setupCsmMaterial(roadMat)
+  return (cached = roadMats)
 }

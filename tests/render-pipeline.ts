@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import { WorldRenderPipeline, ContactAOPass, CONTACT_AO, contributesContactAO } from '../src/engine/render-pipeline'
 import type { FinishPass } from '../src/engine/render-pipeline/finish'
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { shadowAnchor } from '../src/engine/shadow-anchor'
+import { shadowAnchor, shadowHalfSpanForSize, shadowTexelMeters } from '../src/engine/shadow-anchor'
+import { applyAnisotropyToScene, qualityAnisotropy } from '../src/engine/textures/anisotropy'
 import { Atmosphere } from '../src/engine/world'
 import { Engine } from '../src/engine/engine'
 import { X } from '../src/engine/ctx'
@@ -16,6 +17,8 @@ const renderer = {
   extensions: { has: () => true }, capabilities: { maxSamples: 2 },
   getPixelRatio: () => 1, render: () => { direct++ },
 } as unknown as THREE.WebGLRenderer
+// TAAU включён по умолчанию на ультра; структуру цепочки здесь проверяем без него (покрыт tests/temporal-aa.ts).
+;(globalThis as { location?: unknown }).location = { search: '?taau=0' }
 const pipeline = new WorldRenderPipeline(renderer, scene, camera)
 pipeline.resize(1024, 640, 1)
 pipeline.configure('low'); assert.equal(pipeline.composer, undefined); pipeline.render(.016); assert.equal(direct, 1)
@@ -23,7 +26,7 @@ for (const quality of ['medium', 'high', 'ultra'] as const) {
   pipeline.configure(quality)
   const composer: EffectComposer = pipeline.composer!, ao: ContactAOPass = pipeline.ao!, profile = CONTACT_AO[quality]
   assert.equal(pipeline.status, 'active')
-  assert.deepEqual(composer.passes.map((p) => p.constructor.name), ['RenderPass', 'ContactAOPass', 'FinishPass'])
+  assert.deepEqual(composer.passes.map((p) => p.constructor.name), ['RenderPass', 'ContactAOPass', 'FinishPass', 'SMAAPass'])
   assert.equal(composer.renderTarget1.texture.type, THREE.HalfFloatType)
   assert.equal(composer.renderTarget1.texture.colorSpace, THREE.NoColorSpace)
   assert.equal(composer.renderTarget1.samples, 2, 'MSAA ограничен возможностями устройства')
@@ -63,17 +66,21 @@ const decal = new THREE.Mesh(opaque.geometry, new THREE.MeshStandardMaterial({ t
 const excluded = opaque.clone(); excluded.userData.contactAO = false
 const hidden = opaque.clone(); hidden.visible = false
 const sprite = new THREE.Sprite(), points = new THREE.Points(), line = new THREE.Line()
-scene.add(opaque, glass, sky, decal, excluded, hidden, sprite, points, line)
+const far = opaque.clone(); far.position.set(100, 0, 0)
+const hugeFar = opaque.clone(); hugeFar.position.set(100, 0, 0); hugeFar.scale.setScalar(100)
+scene.add(opaque, glass, sky, decal, excluded, hidden, sprite, points, line, far, hugeFar)
 assert.ok(contributesContactAO(opaque) && contributesContactAO(opaqueMulti))
 assert.ok(!contributesContactAO(mixedMulti), 'multi-material meshes exclude AO if any material is transparent')
 for (const o of [glass, sky, decal, excluded, sprite]) assert.ok(!contributesContactAO(o))
 // Вызов настоящего ContactAOPass, только внутренние GL draw заменены наблюдением.
+// Временная история отключена флагом: её проходы требуют настоящего GL-рендерера.
+;(globalThis as { location?: unknown }).location = { search: '?tao=0' }
 pipeline.configure('medium')
 const ao = pipeline.ao! as typeof pipeline.ao & { _renderOverride: () => void; _renderPass: () => void }
 let sawGBuffer = false
 // GTAOPass скрывает ещё и points/lines; нормальные меши должны остаться видимы.
 ao!._renderOverride = () => {
-  assert.ok(opaque.visible && !glass.visible && !sky.visible && !decal.visible && !excluded.visible && !sprite.visible)
+  assert.ok(opaque.visible && hugeFar.visible && !far.visible && !glass.visible && !sky.visible && !decal.visible && !excluded.visible && !sprite.visible)
   assert.ok(!points.visible && !line.visible); assert.equal(hidden.visible, false); sawGBuffer = true
 }
 ao!._renderPass = () => {}
@@ -83,13 +90,14 @@ const hiddenScratch = (ao as unknown as { hiddenObjects: THREE.Object3D[] }).hid
 camera.updateMatrixWorld(); ao!.render(drawRenderer, rt, rt)
 assert.ok(sawGBuffer && drawRenderer.shadowMap.autoUpdate)
 assert.equal(hiddenScratch.length, 0, 'reused visibility scratch buffer is emptied after each pass')
-assert.ok(glass.visible && sky.visible && decal.visible && excluded.visible && sprite.visible && !hidden.visible)
+assert.ok(glass.visible && sky.visible && decal.visible && excluded.visible && sprite.visible && far.visible && hugeFar.visible && !hidden.visible)
 ao!._renderOverride = () => { throw new Error('test draw failure') }
 assert.throws(() => ao!.render(drawRenderer, rt, rt), /test draw failure/)
 assert.strictEqual((ao as unknown as { hiddenObjects: THREE.Object3D[] }).hiddenObjects, hiddenScratch, 'visibility scratch storage is reused')
 assert.equal(hiddenScratch.length, 0)
 assert.ok(glass.visible && excluded.visible && points.visible && line.visible && drawRenderer.shadowMap.autoUpdate, 'видимость и shadow state восстановлены даже после ошибки')
 pipeline.dispose(); rt.dispose()
+delete (globalThis as { location?: unknown }).location
 console.log('ok   AO: небо/стекло/декали/FX не пишутся в g-buffer, видимость и shadow state восстанавливаются')
 
 // Оружие рисуется после композиции мира, своим FOV и без world depth/AO.
@@ -114,9 +122,10 @@ const offset = new THREE.Vector3(80, 120, 45), dir = offset.clone().normalize()
 const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize()
 const up = new THREE.Vector3().crossVectors(dir, right).normalize()
 for (const size of [1024, 2048, 4096]) {
-  const texel = 140 / size
+  const span = shadowHalfSpanForSize(size)
+  const texel = (span * 2) / size
   for (const pos of [new THREE.Vector3(), new THREE.Vector3(120.125, 6, -90.25), new THREE.Vector3(-800.3, -20, 1020.7)]) {
-    const anchor = shadowAnchor(pos, offset, size, 70, new THREE.Vector3())
+    const anchor = shadowAnchor(pos, offset, size, span, new THREE.Vector3())
     for (const axis of [right, up]) {
       const grid = anchor.dot(axis) / texel
       assert.ok(Math.abs(grid - Math.round(grid)) < 1e-8)
@@ -136,6 +145,30 @@ const first = atmosphere.sun.position.clone().sub(atmosphere.sun.target.position
 atmosphere.update(new THREE.Vector3(10.2, 1.7, 20.1), 9.5, 0, 1)
 assert.ok(atmosphere.sun.position.clone().sub(atmosphere.sun.target.position).distanceTo(first) < 1e-8, 'ходьба не меняет направление солнца')
 console.log('ok   тени: привязка в плоскости света, ошибка ≤ половины текселя, отрицательные координаты и вертикальный свет')
+
+// Глубина резкости встаёт перед FinishPass даже с SMAA последним; при blur=0 проход выгружается.
+pipeline.configure('medium')
+const passNames = () => pipeline.composer!.passes.map((p) => p.constructor.name)
+pipeline.setFocus(12, 0.6)
+assert.deepEqual(passNames(), ['RenderPass', 'ContactAOPass', 'FocusPass', 'FinishPass', 'SMAAPass'])
+pipeline.setFocus(0, 0)
+assert.deepEqual(passNames(), ['RenderPass', 'ContactAOPass', 'FinishPass', 'SMAAPass'])
+pipeline.dispose()
+console.log('ok   SMAA/фокус: SMAA последний после FinishPass, фокус — перед ним и выгружается при blur=0')
+
+// Анизотропия по качеству: предел устройства, общая текстура считается один раз, повтор не трогает GPU.
+const texA = new THREE.Texture(); texA.anisotropy = 4
+const texB = new THREE.Texture(); texB.anisotropy = 16
+const anisoScene = new THREE.Scene()
+anisoScene.add(new THREE.Mesh(new THREE.BoxGeometry(), [
+  new THREE.MeshStandardMaterial({ map: texA, normalMap: texA }),
+  new THREE.MeshStandardMaterial({ map: texB }),
+]))
+assert.equal(applyAnisotropyToScene(anisoScene, qualityAnisotropy(16, 8)), 2)
+assert.equal(texA.anisotropy, 8); assert.equal(texB.anisotropy, 8)
+assert.equal(applyAnisotropyToScene(anisoScene, 8), 0, 'повторная установка не перезагружает текстуры')
+assert.equal(qualityAnisotropy(0, 16), 1); assert.equal(qualityAnisotropy(64, 4), 4)
+console.log('ok   анизотропия: предел устройства, уникальные текстуры, идемпотентность')
 
 // Загруженная титульная иллюстрация не должна скрывать работающий WebGL-pass.
 const oldRAF=globalThis.requestAnimationFrame, previousScreen=useGame.getState().screen

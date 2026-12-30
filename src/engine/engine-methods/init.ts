@@ -10,7 +10,10 @@ import { G } from '../../game/store'
 import { X } from '../ctx'
 import { clearActorSpatialIndex } from '../actors/spatial-index'
 import type { Engine } from '../engine'
-import { DYN, MAX_LIGHTS } from '../engine-config'
+import { DYN, MAX_LIGHTS, QUALITY } from '../engine-config'
+import { CSM_STORAGE_KEY, CsmSun, activateCsm, csmEnabled } from '../shadow-csm'
+import { startWebGPUProbe } from '../webgpu-probe'
+import { registerKtx2Renderer } from '../../utils/decoders'
 import type { Chunk } from '../world/chunk'
 import { despawnChunk, spawnSpec } from '../interact'
 import { Physics } from '../physics'
@@ -60,7 +63,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  // PCFSoft: мягкое ядро без радиуса — края теней не «шагают» при ходьбе (привязка в shadow-anchor.ts).
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     this.contextLost = true
@@ -70,6 +74,8 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
     this.contextLost = false
     G().note('Графика восстановлена', 'good')
   })
+  // glTF-текстуры KTX2 транскодируются под расширения именно этого рендерера.
+  registerKtx2Renderer(renderer)
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(s.fov, 1, 0.08, 6500)
   // Вторая камера только для view-model: у мира FOV 75°, и оружие на близком плане
@@ -112,6 +118,17 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   report(38, 'Сборка атмосферы и освещения')
   await yieldToFrame()
   X.atmo = new Atmosphere(scene, 1024)
+  // Каскадные тени за флагом `?csm=1`: драйвер создаётся до первого построения мира,
+  // чтобы фабрики материалов успели подключить свои материалы при рождении.
+  X.csmSun?.dispose()
+  activateCsm(null)
+  X.csmSun = null
+  if (csmEnabled(globalThis.location?.search ?? '', globalThis.localStorage?.getItem(CSM_STORAGE_KEY) ?? null)) {
+    const csm = new CsmSun(scene, camera, { shadowMapSize: QUALITY[s.quality].shadow || 1024 })
+    activateCsm(csm)
+    X.atmo.attachCsm(csm)
+    X.csmSun = csm
+  }
   X.world = new World(scene, X.phys)
   X.mega = new MegaManager(scene, X.phys)
   X.far = new FarTerrain(scene)
@@ -205,7 +222,12 @@ export async function EngineInit(this: Engine, canvas: HTMLCanvasElement): Promi
   this.applyQuality()
   this.bindEvents()
   ;(window as any).__archon = { X, engine: this, tune: VM_TUNE, G: G, audio }
-  this.resize()
+  // Разведка WebGPU для QA и будущего перехода: только читает возможности браузера,
+  // игру не трогает; итог — в __archon.webgpu (см. webgpu-probe.ts).
+  void startWebGPUProbe().then((result) => {
+    const archon = (window as any).__archon as Record<string, unknown> | undefined
+    if (archon) archon.webgpu = result
+  })
   report(88, 'Загрузка стартовой сцены')
   await yieldToFrame()
   await this.startTitleBackdrop()

@@ -35,7 +35,10 @@ export function Library() {
   const tab = useStudio((state) => state.libraryTab), assets = useStudio((state) => state.document?.assets)
   const [query, setQuery] = useState(''), search = useRef<HTMLInputElement>(null), picker = useRef<HTMLInputElement>(null)
   useEffect(() => search.current?.focus(), [])
-  const models = useMemo((): LibraryItem[] => (assets ?? []).map((asset) => ({ id: `asset:${asset.id}`, tab: 'project', name: asset.name, preview: { load: () => loadModelAsset(asset.id) }, make: () => ({ object: { ...baseObject('', asset.name.slice(0, 80), 'model'), asset: asset.id, body: 'static' } }) })), [assets])
+  const models = useMemo((): LibraryItem[] => (assets ?? []).map((asset) => {
+    const caption = [asset.source && `${asset.source}`, asset.license && `лицензия: ${asset.license}`].filter(Boolean).join(' · ') || undefined
+    return { id: `asset:${asset.id}`, tab: 'project', name: asset.name, caption, preview: { load: () => loadModelAsset(asset.id) }, make: () => ({ object: { ...baseObject('', asset.name.slice(0, 80), 'model'), asset: asset.id, body: 'static' } }) }
+  }), [assets])
   const items = useMemo(() => (tab === 'project' && !query ? models : searchLibrary(query, tab)), [query, tab, models])
   return (
     <section className="st-library" aria-label="Библиотека">
@@ -48,7 +51,7 @@ export function Library() {
         <IconButton icon="close" size={13} label="Закрыть" keys="Space" onClick={() => setStudio({ library: false })} />
       </header>
       <div className="st-cards">
-        {items.map((item) => <button key={item.id} type="button" className="st-card" draggable title={item.group ? `${item.group} · ${item.name}` : item.name} onDragStart={(event) => { event.dataTransfer.setData('archon/library', item.id); dragged = item }} onDragEnd={() => { dragged = null }} onClick={() => void applyItem(item)}><Thumb preview={item.preview} icon={iconOf(item)} /><span>{item.name}</span></button>)}
+        {items.map((item) => <button key={item.id} type="button" className="st-card" draggable title={item.caption ? `${item.name} · ${item.caption}` : item.group ? `${item.group} · ${item.name}` : item.name} onDragStart={(event) => { event.dataTransfer.setData('archon/library', item.id); dragged = item }} onDragEnd={() => { dragged = null }} onClick={() => void applyItem(item)}><Thumb preview={item.preview} icon={iconOf(item)} /><span className="st-card-name">{item.name}</span>{item.caption && <span className="st-card-note">{item.caption}</span>}</button>)}
         {!items.length && <p className="st-hint">{tab === 'project' && !query ? `Перетащите файл в окно: ${MODEL_EXTENSIONS.join(', ')}. Модель сохранится в проекте как GLB.` : 'Ничего не найдено'}</p>}
       </div>
     </section>

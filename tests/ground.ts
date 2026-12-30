@@ -88,6 +88,8 @@ X.props=[];X.actors=[];X.interactables=[];X.projectiles=[];X.noises=[];X.propMod
 X.ctrl=X.phys.world.createCharacterController(.02);X.ctrl.setUp({x:0,y:1,z:0});X.ctrl.enableAutostep(.42,.2,false);X.ctrl.enableSnapToGround(.3)
 useGame.setState({character:withArchetype(newCharacter(),'fighter'),screen:'game',locked:true,paused:false,dialogue:null,terminal:null,menu:null,intro:false})
 createPlayer(4,1.05,35);X.world=new World(X.scene,X.phys);X.world.warm(0,0,1)
+// warm() готовит физику и террейн; визуальную постройку (плиты — из спеков) догоняет стриминг.
+for(let i=0;i<4000&&!X.world.chunks.get('0,0')?.rendered;i++)X.world.update(0,0,Infinity)
 for(let i=0;i<40;i++){stepPlayer(1/60);X.phys.step()}
 assert.equal(footstepSurface(X.phys,X.player.pos,X.player.body,STAND_H),'dust')
 const moveTo=(x:number,z:number)=>{

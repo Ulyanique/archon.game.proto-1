@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RIVER_MOUTH, riverWidth, riverZ } from '../geography/region'
+import { setupCsmMaterial } from '../shadow-csm'
 import { SKY_COLOR_GLSL } from '../shaders/sky-color'
 import { waves, WIND_ANGLE } from './state'
 import { WAVES_GLSL } from './waves'
@@ -136,5 +137,6 @@ export function createWaterMaterial(kind: Kind, look: WaterLook = SEA_LOOK, rati
         ${river ? 'diffuseColor.rgb *= vec3(.95, 1.02, 1.);' : 'diffuseColor.rgb = mix(uShallow, uDeep, 1. - exp(-wDepth / (uClarity * 1.6)));'}`)
   }
   material.customProgramCacheKey = () => `water-v8:${kind}`
+  setupCsmMaterial(material)
   return material
 }

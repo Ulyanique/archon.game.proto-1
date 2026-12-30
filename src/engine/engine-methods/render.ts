@@ -131,7 +131,8 @@ export function EngineRender(this: Engine, dt: number, alpha: number, ui: boolea
   updateFx(dt)
   updateTerminalsGlow(X.now)
   // мир
-  X.world.update(P.pos.x, P.pos.z, ui ? 0 : 1)
+  // Бюджет стриминга — миллисекунды кадра (STREAM_BUDGET_MS), не «шаги»: кольцо чанков обязано поспевать за движением.
+  X.world.update(P.pos.x, P.pos.z, ui ? 0 : Infinity)
   this.chunkActivations.update(ui ? 0 : 1)
   X.caves?.update()
   updateHomeFixtureEffects(dt)

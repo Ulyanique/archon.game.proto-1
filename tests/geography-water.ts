@@ -113,6 +113,17 @@ const x = 3400,
   z = riverZ(x) + riverWidth(x) + 6,
   level = riverLevel(x)
 X.world.warm(x, z, 1)
+// warm() готовит физику и террейн; вода и остальной визуал достраивает стриминг.
+for (let i = 0; i < 4000; i++) {
+  X.world.update(x, z, Infinity)
+  let done = true
+  for (let j = -1; j <= 1; j++)
+    for (let k = -1; k <= 1; k++) {
+      const c = X.world.chunks.get(`${Math.floor(x / 64) + k},${Math.floor(z / 64) + j}`)
+      if (c && !c.rendered) done = false
+    }
+  if (done) break
+}
 X.phys.step()
 const bottomHit = X.phys.raycast(new THREE.Vector3(x, level + 2, riverZ(x)), new THREE.Vector3(0, -1, 0), 10)
 assert.ok(bottomHit && bottomHit.point.y < level - 2, 'вода — объём, не твёрдый горизонтальный коллайдер')

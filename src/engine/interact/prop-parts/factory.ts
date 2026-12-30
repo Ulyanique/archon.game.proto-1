@@ -54,7 +54,10 @@ export function spawnProp(
     mesh = pickupMesh(opts.cat ?? 'component')
   } else return null
   desc.setFriction(0.75).setRestitution(type === 'grenade' ? 0.45 : 0.12)
-  const { rb, col } = X.phys.dynamicBody(x, y, z, desc, { kind: 'prop' }, { ccd: type === 'grenade', ld: 0.05, ad: 0.5 })
+  // CCD у всех метаемых тел, не только гранат: бочку или ящик, отброшенные взрывом,
+  // Rapier иначе на одном шаге 60 Гц проводит сквозь тонкие стены и полы.
+  // У спящих и медленных тел CCD не включается и не стоит ничего.
+  const { rb, col } = X.phys.dynamicBody(x, y, z, desc, { kind: 'prop' }, { ccd: true, ld: 0.05, ad: 0.5 })
   mesh.position.set(x, y, z)
   X.scene.add(mesh)
   const p: Prop = {

@@ -1,6 +1,6 @@
 import { physicsChunkBounds } from './physics-footprint'
 import { COLLIDER_ACTIVATION_SOFT_BUDGET_MS, WorldActivatePhys } from './streaming-methods/activate-phys'
-import { WorldBuild } from './streaming-methods/build'
+import { WorldBuild, WorldBuildTerrainStage } from './streaming-methods/build'
 import { WorldBuildPhysicsData } from './streaming-methods/build-physics'
 import { WorldDeactivatePhys } from './streaming-methods/deactivate-phys'
 import { effectiveStreamingRadius, planChunkUpdates, type PreparationPin } from './streaming-methods/update-plan'
@@ -16,6 +16,15 @@ const PATH_PRIORITY_THRESHOLD = -0.15
 const PATH_TERRAIN_ROW_BUDGET = 32
 const PATH_ROAD_GEOMETRY_OPERATION_BUDGET = 22
 const PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS = 8
+
+/**
+ * Потолок времени стриминга за кадр в игровом цикле. Прежний бюджет «1 шаг фазы в
+ * кадр» означал ~80 секунд на кольцо чанков после телепорта: физика съедала шаг,
+ * визуальная постройка не начиналась, пока не готова вся физика кольца. Теперь
+ * бюджет — миллисекунды (и конечный лимит шагов для вызывающих из QA), а ближайший
+ * чанк достраивается в пределах кадра.
+ */
+export const STREAM_BUDGET_MS = 3
 
 export class World {
   chunks = new Map<string, Chunk>()
@@ -92,7 +101,8 @@ export class World {
     for (const f of c.fires ?? []) (f.sparks.material as THREE.PointsMaterial).dispose()
   }
 
-  /** синхронно строит окрестность — для старта/телепорта */
+  /** Синхронно готовит окрестность для старта/телепорта: физика и террейн —
+   * сразу, полная визуальная постройка — стримингом следующих кадров. */
   warm(px: number, pz: number, r = 1) {
     const pc = Math.floor(px / CHUNK),
       pz2 = Math.floor(pz / CHUNK)
@@ -115,9 +125,14 @@ export class World {
     let c = this.chunks.get(key)
     if (!c) {
       c = new Chunk(cx, cz)
-      this.build(c)
       this.chunks.set(key, c)
-    } else this.build(c)
+    }
+    // Синхронно в точке спавна/телепорта нужно только то, без чего нельзя стоять:
+    // физические данные с коллайдерами и видимый террейн. Полная визуальная
+    // постройка (пропсы, слияния, лампы) остаётся стримингу ближайших кадров —
+    // иначе загрузка платит полную цену девяти чанков одним подвисанием.
+    WorldBuildPhysicsData.call(this, c)
+    WorldBuildTerrainStage.call(this, c)
     if (!c.phys) this.activatePhys(c)
   }
 
@@ -161,11 +176,11 @@ export class World {
     this.preparations.delete(owner)
   }
 
-  update(px: number, pz: number, budget = 1) {
-    this.stream(px, pz, budget)
+  update(px: number, pz: number, budget = 1, budgetMs = STREAM_BUDGET_MS) {
+    this.stream(px, pz, budget, budgetMs)
     this.forest.update(px, pz)
   }
-  private stream(px: number, pz: number, budget: number) {
+  private stream(px: number, pz: number, budget: number, budgetMs: number) {
     const pc = Math.floor(px / CHUNK),
       pr = Math.floor(pz / CHUNK)
     const viewRadius = this.effectiveViewRadius
@@ -174,10 +189,21 @@ export class World {
     const preparations = this.streamingLimit === null ? this.preparations.values() : []
     const { ordered, pinned } = planChunkUpdates(pc, pr, viewRadius, physRadius, preparations)
     let spent = 0
+    // Физика получает первые 60% бюджета, визуал — остаток гарантированно: иначе
+    // после телепорта земля не появляется, пока не достроена вся физика кольца.
+    const started = performance.now()
+    const physDeadline = started + budgetMs * 0.6
+    const deadline = started + budgetMs
+    const alive = () => spent < budget && performance.now() < physDeadline
+    const aliveVisual = () => spent < budget && performance.now() < deadline
     // Collision preparation wins over cosmetic work for every requested physical
     // chunk. Do not spend the only turn rendering chunk A while chunk B remains unsafe.
-    for (const { cx, cz, physical, pathPriority } of ordered) {
-      if (!physical || spent >= budget) continue
+    // Ближайший чанк достраиваем целиком в пределах бюджета, а не по одному шагу
+    // на кадр по кругу: иначе кольцо физически не поспевает за движением.
+    outer: for (const { cx, cz, physical, pathPriority } of ordered) {
+      if (!physical) continue
+      // Нулевой бюджет/истёкший дедлайн не создают чанков вовсе (контракт вызывающих).
+      if (spent >= budget || performance.now() >= physDeadline) break
       const key = `${cx},${cz}`
       let c = this.chunks.get(key)
       if (c?.phys) continue
@@ -188,26 +214,30 @@ export class World {
       // Each generator step is deterministic; give only near projected chunks a larger
       // segment batch so their exact road data can finish before the approach.
       const pathFocused = pathPriority <= PATH_PRIORITY_THRESHOLD
-      WorldBuildPhysicsData.call(
-        this,
-        c,
-        pathFocused ? PATH_TERRAIN_ROW_BUDGET : 16,
-        16,
-        pathFocused ? PATH_ROAD_GEOMETRY_OPERATION_BUDGET : 1,
-        pathFocused ? PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS : COLLIDER_ACTIVATION_SOFT_BUDGET_MS,
-      )
-      spent++
+      // Предохранитель: закрытый шлюз чанка не даёт шагам прогресса — не крутим вечно.
+      for (let guard = 0; guard < 512 && !c.phys && alive(); guard++) {
+        WorldBuildPhysicsData.call(
+          this,
+          c,
+          pathFocused ? PATH_TERRAIN_ROW_BUDGET : 16,
+          16,
+          pathFocused ? PATH_ROAD_GEOMETRY_OPERATION_BUDGET : 1,
+          pathFocused ? PATH_COLLIDER_ACTIVATION_SOFT_BUDGET_MS : COLLIDER_ACTIVATION_SOFT_BUDGET_MS,
+        )
+        spent++
+      }
+      if (!alive()) break outer
     }
     // Visual chunks and render promotion use only the remaining shared budget.
     for (const { cx, cz } of ordered) {
-      if (spent >= budget) break
+      if (!aliveVisual()) break
       const key = `${cx},${cz}`
       let c = this.chunks.get(key)
       if (!c) {
         c = new Chunk(cx, cz)
         this.chunks.set(key, c)
       }
-      if (!c.rendered) {
+      for (let guard = 0; guard < 512 && !c.rendered && aliveVisual(); guard++) {
         this.build(c, true)
         spent++
       }

@@ -2,6 +2,7 @@ import { groundBumpPixels } from './bump'
 import * as THREE from 'three'
 import { groundLayerPixels } from './layers'
 import { groundMaskPixels } from './mask'
+import { setupCsmMaterial } from '../shadow-csm'
 import { GROUND_KEY, groundDetail } from '../shaders/ground-detail'
 
 export function texture(data: Uint8Array, size: number, color: boolean, repeat = true) {
@@ -70,5 +71,8 @@ export function hubGroundMaterial(base: THREE.MeshStandardMaterial) {
     groundDetail(shader)
   }
   material.customProgramCacheKey = () => `hub-ground-splat-v2:${GROUND_KEY}`
+  // Клон базового грунта не наследует ни обработчик, ни CSM-подключение: ставим заново
+  // поверх хаб-обработчика, иначе двор в CSM-режиме освещается всеми каскадами сразу.
+  setupCsmMaterial(material)
   return material
 }
