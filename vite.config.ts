@@ -141,7 +141,6 @@ export default defineConfig(({ command }) => ({
       'three/examples/jsm/loaders/USDLoader.js',
       'three/examples/jsm/loaders/VRMLLoader.js',
       'three/examples/jsm/postprocessing/EffectComposer.js',
-      'three/examples/jsm/postprocessing/GTAOPass.js',
       'three/examples/jsm/postprocessing/OutputPass.js',
       'three/examples/jsm/postprocessing/RenderPass.js',
       'three/examples/jsm/utils/BufferGeometryUtils.js',
